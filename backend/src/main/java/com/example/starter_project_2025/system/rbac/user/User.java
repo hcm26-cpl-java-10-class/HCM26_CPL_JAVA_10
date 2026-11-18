@@ -19,10 +19,12 @@ import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 
 @Entity
+@Inheritance(strategy = InheritanceType.JOINED)
 @Getter
 @Setter
 @SuperBuilder
@@ -66,7 +68,7 @@ public class User extends BaseEntity {
      */
     @Column(nullable = false)
     @ImportHash
-    @ImportField(name = "Password", required = true)
+    @ImportField(name = "Password")
     String passwordHash;
 
     @Column(nullable = false, length = 100)
@@ -75,7 +77,9 @@ public class User extends BaseEntity {
     String firstName;
 
     @Column(length = 100)
-    String lastName;
+@ImportField(name = "Last Name")
+@ExportField(name = "Last Name")
+String lastName;
 
     @Column(name = "tenant_id")
     Long tenantId;
@@ -104,9 +108,24 @@ public class User extends BaseEntity {
     @ExportField(name = "Description")
     String description;
 
+   @Column(name = "date_of_birth")
+@ImportField(name = "DOB")
+@ExportField(name = "DOB")
+LocalDate dateOfBirth;
+
+@Enumerated(EnumType.STRING)
+@Column(length = 10)
+@ImportField(name = "Gender")
+@ExportField(name = "Gender")
+Gender gender;
+
     @Builder.Default
     @Column(nullable = false)
     Boolean locked = false;
+
+    @Builder.Default
+    @Column(name = "must_change_password")
+    Boolean mustChangePassword = false;
 
     @Column(name = "last_login_at")
     LocalDateTime lastLoginAt;

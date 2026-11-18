@@ -4,9 +4,11 @@ import com.example.starter_project_2025.base.crud.dto.BaseDTO;
 import com.example.starter_project_2025.base.crud.dto.OnCreate;
 import com.example.starter_project_2025.base.crud.dto.OnUpdate;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonProperty.Access;
 import jakarta.validation.constraints.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
+
 
 import java.util.Set;
 import java.util.UUID;
@@ -36,7 +38,10 @@ public class UserDTO extends BaseDTO {
     @NotBlank(groups = OnCreate.class, message = "Employee code is required")
     @Size(max = 50, groups = {OnCreate.class, OnUpdate.class}, message = "Employee code must not exceed 50 characters")
     String employeeCode;
-
+    
+    @JsonProperty(access = READ_ONLY)
+    String studentCode;
+    
     @Size(max = 30, groups = {OnCreate.class, OnUpdate.class}, message = "Phone must not exceed 30 characters")
     String phone;
 

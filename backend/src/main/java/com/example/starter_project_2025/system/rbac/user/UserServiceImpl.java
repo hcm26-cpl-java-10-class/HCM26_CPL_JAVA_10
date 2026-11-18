@@ -4,6 +4,11 @@ import com.example.starter_project_2025.base.crud.domain.BaseCrudRepository;
 import com.example.starter_project_2025.base.crud.mapper.BaseCrudMapper;
 import com.example.starter_project_2025.base.crud.service.BaseCrudServiceImpl;
 import com.example.starter_project_2025.base.crud.validation.ValidationContext;
+import com.example.starter_project_2025.exception.ResourceNotFoundException;
+import com.example.starter_project_2025.system.auth.token.onetime.OneTimeTokenRepository;
+import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenRepository;
+import com.example.starter_project_2025.system.auth.util.PasswordPolicy;
+import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.demo.department.Department;
 import com.example.starter_project_2025.system.demo.department.DepartmentRepository;
 import com.example.starter_project_2025.system.rbac.role.Role;
@@ -12,13 +17,17 @@ import com.example.starter_project_2025.system.project.tenant.TenantRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -34,7 +43,11 @@ public class UserServiceImpl
     RoleRepository roleRepository;
     TenantRepository tenantRepository;
     DepartmentRepository departmentRepository;
+    RefreshTokenRepository refreshTokenRepository;
+    OneTimeTokenRepository oneTimeTokenRepository;
+    CourseEnrollmentRepository courseEnrollmentRepository;
     PasswordEncoder passwordEncoder;
+    JdbcTemplate jdbcTemplate;
 
     @Override
     protected BaseCrudRepository<User, Long> getRepository() {
@@ -48,7 +61,7 @@ public class UserServiceImpl
 
     @Override
     protected String[] searchableFields() {
-        return new String[]{"email", "username", "employeeCode", "firstName", "lastName"};
+        return new String[]{"email", "firstName", "lastName"};
     }
 
     @Override
@@ -57,24 +70,32 @@ public class UserServiceImpl
         normalize(request);
 
         validateEmailUnique(request.getEmail(), null, ctx);
-        validateUsernameUnique(request.getUsername(), null, ctx);
-        validateEmployeeCodeUnique(request.getEmployeeCode(), null, ctx);
         validatePhone(request.getPhone(), ctx);
         validateRoles(request.getRoleIds(), ctx);
         validateTenant(request.getTenantId(), ctx);
+        validateDepartments(request.getDepartmentIds(), ctx);
+
+        if (request.getPassword() == null || request.getPassword().isBlank()) {
+            ctx.add("password", "Password is required");
+        } else {
+            validatePassword(request.getPassword(), ctx);
+        }
 
         user.setUsername(request.getUsername());
         user.setEmployeeCode(request.getEmployeeCode());
         user.setPhone(request.getPhone());
         user.setDescription(request.getDescription());
-
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setTenantId(request.getTenantId());
 
-        Set<Role> roles = getRoles(request.getRoleIds());
-        user.setRoles(roles);
-        assignDepartment(user, request, ctx);
-        user.setRoles(getRoles(request.getRoleIds()));
+        if (!ctx.hasErrors()) {
+            user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+            user.setRoles(getRoles(request.getRoleIds()));
+            if (request.getDepartmentIds() != null) {
+                user.setDepartments(getDepartments(request.getDepartmentIds()));
+            } else {
+                assignDepartment(user, request, ctx);
+            }
+        }
     }
 
     @Override
@@ -86,18 +107,18 @@ public class UserServiceImpl
             validateEmailUnique(request.getEmail(), user.getId(), ctx);
         }
 
-        if (request.getUsername() != null) {
-            validateUsernameUnique(request.getUsername(), user.getId(), ctx);
-        }
-
-        if (request.getEmployeeCode() != null) {
-            validateEmployeeCodeUnique(request.getEmployeeCode(), user.getId(), ctx);
-        }
-
         validatePhone(request.getPhone(), ctx);
+
+        if (request.getPassword() != null) {
+            validatePassword(request.getPassword(), ctx);
+        }
 
         if (request.getRoleIds() != null) {
             validateRoles(request.getRoleIds(), ctx);
+        }
+
+        if (request.getDepartmentIds() != null) {
+            validateDepartments(request.getDepartmentIds(), ctx);
         }
 
         if (request.getTenantId() != null) {
@@ -114,6 +135,7 @@ public class UserServiceImpl
 
         if (request.getPassword() != null) {
             user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+            user.setMustChangePassword(false);
         }
 
         if (request.getRoleIds() != null) {
@@ -121,12 +143,40 @@ public class UserServiceImpl
             user.getRoles().addAll(getRoles(request.getRoleIds()));
         }
 
-        assignDepartment(user, request, ctx);
+        if (request.getDepartmentIds() != null) {
+            user.setDepartments(getDepartments(request.getDepartmentIds()));
+        } else {
+            assignDepartment(user, request, ctx);
+        }
+    }
+
+    @Override
+    protected void beforeDelete(User user) {
+        if (refreshTokenRepository.existsByUser_IdAndRevokedFalseAndExpiryDateAfter(user.getId(), Instant.now())) {
+            ValidationContext ctx = new ValidationContext();
+            ctx.add("id", "Cannot delete a user who is signed in. Ask them to sign out, or wait until their session ends");
+            ctx.throwIfErrors();
+        }
+
+        if (courseEnrollmentRepository.existsByUser_Id(user.getId())) {
+            ValidationContext ctx = new ValidationContext();
+            ctx.add("id", "Cannot delete a user who is enrolled in courses");
+            ctx.throwIfErrors();
+        }
+
+        // Xóa các bản ghi liên kết vị trí trước khi xóa User trong bảng users.
+        // Chỉ xóa liên kết của User hiện tại, không xóa dữ liệu Location.
+        jdbcTemplate.update(
+                "DELETE FROM user_locations WHERE user_id = ?",
+                user.getId()
+        );
+
+        refreshTokenRepository.deleteAllByUserId(user.getId());
+        oneTimeTokenRepository.deleteAllByUserId(user.getId());
     }
 
     private void normalize(UserDTO request) {
-        request.setUsername(trimToNull(request.getUsername()));
-        request.setEmployeeCode(trimToNull(request.getEmployeeCode()));
+        request.setPassword(trimToNull(request.getPassword()));
 
         if (request.getEmail() != null) {
             request.setEmail(request.getEmail().trim());
@@ -145,6 +195,13 @@ public class UserServiceImpl
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void validatePassword(String password, ValidationContext ctx) {
+        String problem = PasswordPolicy.validate(password);
+        if (problem != null) {
+            ctx.add("password", problem);
+        }
     }
 
     private void validatePhone(String phone, ValidationContext ctx) {
@@ -195,36 +252,6 @@ public class UserServiceImpl
         }
     }
 
-    private void validateUsernameUnique(String username, Long currentUserId, ValidationContext ctx) {
-
-        if (username == null) {
-            return;
-        }
-
-        Optional<User> existing = userRepository.findByUsernameIgnoreCase(username);
-
-        if (existing.isPresent()
-                && (currentUserId == null || !existing.get().getId().equals(currentUserId))) {
-
-            ctx.add("username", "Username is already in use");
-        }
-    }
-
-    private void validateEmployeeCodeUnique(String employeeCode, Long currentUserId, ValidationContext ctx) {
-
-        if (employeeCode == null) {
-            return;
-        }
-
-        Optional<User> existing = userRepository.findByEmployeeCodeIgnoreCase(employeeCode);
-
-        if (existing.isPresent()
-                && (currentUserId == null || !existing.get().getId().equals(currentUserId))) {
-
-            ctx.add("employeeCode", "Employee code is already in use");
-        }
-    }
-
     private void validateRoles(Set<Long> roleIds, ValidationContext ctx) {
 
         if (roleIds == null || roleIds.isEmpty()) {
@@ -249,14 +276,32 @@ public class UserServiceImpl
         return new HashSet<>(roleRepository.findAllById(roleIds));
     }
 
+    private void validateDepartments(Set<Long> departmentIds, ValidationContext ctx) {
+        if (departmentIds == null || departmentIds.isEmpty()) {
+            return;
+        }
+
+        long found = departmentRepository.countByIdIn(departmentIds);
+        if (found != departmentIds.size()) {
+            ctx.add("departmentIds", "One or more departments are invalid");
+        }
+    }
+
+    private Set<Department> getDepartments(Set<Long> departmentIds) {
+        if (departmentIds == null || departmentIds.isEmpty()) {
+            return new HashSet<>();
+        }
+        return new HashSet<>(departmentRepository.findAllById(departmentIds));
+    }
+
+
     @Override
     public void lockUser(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new com.example.starter_project_2025.exception.ResourceNotFoundException(
-                                "User not found with id: " + userId
-                        ));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
+        // LOCKED = đang hoạt động nhưng bị khóa đăng nhập.
+        user.setIsActive(true);
         user.setLocked(true);
         userRepository.save(user);
     }
@@ -264,11 +309,10 @@ public class UserServiceImpl
     @Override
     public void unlockUser(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new com.example.starter_project_2025.exception.ResourceNotFoundException(
-                                "User not found with id: " + userId
-                        ));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
+        // Mở khóa = trở lại ACTIVE (kể cả tài khoản cũ đang ở trạng thái ngưng hoạt động).
+        user.setIsActive(true);
         user.setLocked(false);
         userRepository.save(user);
     }

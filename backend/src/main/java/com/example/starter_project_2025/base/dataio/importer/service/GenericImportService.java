@@ -1,3 +1,4 @@
+
 package com.example.starter_project_2025.base.dataio.importer.service;
 
 import com.example.starter_project_2025.base.dataio.importer.annotation.ImportHash;
@@ -6,7 +7,9 @@ import com.example.starter_project_2025.base.dataio.importer.parser.FileParser;
 import com.example.starter_project_2025.base.dataio.importer.parser.ParserFactory;
 import com.example.starter_project_2025.base.dataio.importer.result.ImportResult;
 import com.example.starter_project_2025.base.dataio.importer.result.RowError;
+
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,14 +21,13 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class GenericImportService implements ImportService {
 
-    /** First data row of the spreadsheet (row 1 is the header). */
     private static final int FIRST_DATA_ROW = 2;
-
     private static final int MAX_ERROR_MESSAGE_LENGTH = 500;
 
     private final ParserFactory parserFactory;
@@ -58,14 +60,19 @@ public class GenericImportService implements ImportService {
 
                 repository.save(entity);
 
-                result.setSuccessCount(result.getSuccessCount() + 1);
+                result.setSuccessCount(
+                        result.getSuccessCount() + 1
+                );
 
             } catch (Exception e) {
 
                 result.getErrors().add(
-                        new RowError(rowIndex, rootMessage(e)));
+                        new RowError(rowIndex, rootMessage(e))
+                );
 
-                result.setFailureCount(result.getFailureCount() + 1);
+                result.setFailureCount(
+                        result.getFailureCount() + 1
+                );
             }
 
             rowIndex++;
@@ -78,8 +85,7 @@ public class GenericImportService implements ImportService {
     public <T, ID> ImportResult importFileAtomic(
             MultipartFile file,
             Class<T> entityClass,
-            JpaRepository<T, ID> repository
-    ) {
+            JpaRepository<T, ID> repository) {
 
         ImportResult result = new ImportResult();
 
@@ -91,8 +97,7 @@ public class GenericImportService implements ImportService {
             throw new RuntimeException("Import failed", e);
         }
 
-        // Phase 1: map / validate every row in memory. Nothing is written yet,
-        // so a validation error leaves the database untouched.
+        // Bước 1: Đọc và kiểm tra toàn bộ dữ liệu.
         List<T> entities = new ArrayList<>(rows.size());
 
         int rowIndex = FIRST_DATA_ROW;
@@ -101,36 +106,59 @@ public class GenericImportService implements ImportService {
 
             try {
                 entities.add(toEntity(row, entityClass));
+
             } catch (Exception e) {
-                result.getErrors().add(new RowError(rowIndex, rootMessage(e)));
+
+                result.getErrors().add(
+                        new RowError(rowIndex, rootMessage(e))
+                );
             }
 
             rowIndex++;
         }
 
         if (!result.getErrors().isEmpty()) {
+
             result.setSuccessCount(0);
             result.setFailureCount(rows.size());
+
             return result;
         }
 
-        // Phase 2: persist every entity in one transaction. A failure on any
-        // row rolls the whole transaction back, so nothing of the file is kept.
+        // Bước 2: Lưu toàn bộ dữ liệu trong một transaction.
         try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                for (int i = 0; i < entities.size(); i++) {
-                    try {
-                        repository.saveAndFlush(entities.get(i));
-                    } catch (Exception e) {
-                        throw new RowPersistenceException(FIRST_DATA_ROW + i, e);
-                    }
-                }
-            });
+
+            new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(status -> {
+
+                        for (int i = 0; i < entities.size(); i++) {
+
+                            try {
+
+                                repository.saveAndFlush(entities.get(i));
+
+                            } catch (Exception e) {
+
+                                throw new RowPersistenceException(
+                                        FIRST_DATA_ROW + i,
+                                        e
+                                );
+                            }
+                        }
+                    });
+
         } catch (RowPersistenceException e) {
+
             result.setSuccessCount(0);
             result.setFailureCount(rows.size());
+
             result.getErrors().add(
-                    new RowError(e.getRowNumber(), rootMessage(e.getCause())));
+                    new RowError(
+                            e.getRowNumber(),
+                            rootMessage(e.getCause())
+                    )
+            );
+
             return result;
         }
 
@@ -140,26 +168,34 @@ public class GenericImportService implements ImportService {
         return result;
     }
 
-    private List<Map<String, String>> parse(MultipartFile file) throws Exception {
-        FileParser parser = parserFactory.getParser(file.getOriginalFilename());
+    private List<Map<String, String>> parse(
+            MultipartFile file) throws Exception {
+
+        FileParser parser = parserFactory.getParser(
+                file.getOriginalFilename()
+        );
+
         return parser.parse(file.getInputStream());
     }
 
-    private <T> T toEntity(Map<String, String> row, Class<T> entityClass) throws IllegalAccessException {
+    private <T> T toEntity(
+            Map<String, String> row,
+            Class<T> entityClass) throws IllegalAccessException {
+
         T entity = mapper.map(row, entityClass);
+
         applyHash(entity);
+
         return entity;
     }
 
-    /**
-     * Message of the deepest cause, trimmed to a readable length for the
-     * per-row error list of the import result.
-     */
     private String rootMessage(Throwable throwable) {
 
         Throwable root = throwable;
 
-        while (root.getCause() != null && root.getCause() != root) {
+        while (root.getCause() != null
+                && root.getCause() != root) {
+
             root = root.getCause();
         }
 
@@ -178,11 +214,8 @@ public class GenericImportService implements ImportService {
                 : message;
     }
 
-    /**
-     * Carries the spreadsheet row number of the row that could not be stored,
-     * so the transaction can be rolled back and the failure reported.
-     */
-    private static final class RowPersistenceException extends RuntimeException {
+    private static class RowPersistenceException
+            extends RuntimeException {
 
         private final int rowNumber;
 
@@ -196,25 +229,68 @@ public class GenericImportService implements ImportService {
         }
     }
 
-    private void applyHash(Object entity) throws IllegalAccessException {
+    /**
+     * Xử lý mật khẩu cho cả trường kế thừa từ User.
+     * Nếu Password trống thì tạo mật khẩu ngẫu nhiên và mã hóa.
+     */
+    private void applyHash(Object entity)
+            throws IllegalAccessException {
 
-        for (Field field : entity.getClass().getDeclaredFields()) {
+        List<Class<?>> hierarchy = new ArrayList<>();
 
-            ImportHash ann = field.getAnnotation(ImportHash.class);
-            if (ann == null)
-                continue;
+        Class<?> current = entity.getClass();
 
-            field.setAccessible(true);
+        while (current != null && current != Object.class) {
+            hierarchy.add(0, current);
+            current = current.getSuperclass();
+        }
 
-            Object val = field.get(entity);
+        for (Class<?> type : hierarchy) {
 
-            if (val instanceof String raw && !isHashed(raw)) {
-                field.set(entity, passwordEncoder.encode(raw));
+            for (Field field : type.getDeclaredFields()) {
+
+                ImportHash ann =
+                        field.getAnnotation(ImportHash.class);
+
+                if (ann == null) {
+                    continue;
+                }
+
+                if (field.getType() != String.class) {
+                    continue;
+                }
+
+                field.setAccessible(true);
+
+                Object value = field.get(entity);
+
+                String raw = value == null
+                        ? ""
+                        : value.toString();
+
+                // Password trống: tạo mật khẩu ngẫu nhiên.
+                if (raw.isBlank()) {
+
+                    String temporaryPassword =
+                            UUID.randomUUID().toString();
+
+                    field.set(
+                            entity,
+                            passwordEncoder.encode(temporaryPassword)
+                    );
+
+                } else if (!isHashed(raw)) {
+
+                    field.set(
+                            entity,
+                            passwordEncoder.encode(raw)
+                    );
+                }
             }
         }
     }
 
-    private boolean isHashed(String v) {
-        return v.startsWith("$2");
+    private boolean isHashed(String value) {
+        return value.startsWith("$2");
     }
 }

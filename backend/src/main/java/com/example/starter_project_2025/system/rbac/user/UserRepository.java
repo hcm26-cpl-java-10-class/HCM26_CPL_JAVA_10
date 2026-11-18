@@ -19,6 +19,8 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+
     List<User> findByEmailEndingWithIgnoreCase(String emailSuffix);
 
     List<User> findByTenantIdAndIsActiveTrue(Long tenantId);

@@ -119,6 +119,7 @@ import StudentSyllabusPage from "@/pages/student/StudentSyllabusPage";
 
 import CourseReportPage from "@/pages/management/demo/report";
 import StudentAnalyticsPage from "@/pages/management/analytics/StudentAnalyticsPage";
+import StudentTablePage from "@/pages/management/student/StudentTablePage";
 import CourseAnalyticsPage from "@/pages/management/demo/analytics";
 import { CourseEnrollmentDetailPage } from "@/pages/management/demo/course/pages/CourseEnrollmentDetailPage";
 import UnansweredQuestionsPage from "@/pages/management/demo/unanswered-questions";
@@ -134,6 +135,7 @@ export interface RouteConfig {
   component: ComponentType;
   requiredPermission?: string;
   requiredPermissions?: string[];
+  requireAll?: boolean;
   isPublic?: boolean;
   isModuleDriven?: boolean;
 }
@@ -685,6 +687,12 @@ export const routes: RouteConfig[] = [
   },
 
   // COURSE REPORT
+  {
+    path: "/students/table",
+    component: StudentTablePage,
+    requiredPermissions: ["STUDENT_READ", "USER_READ", "DEPARTMENT_READ"],
+    requireAll: true,
+  },
   {
     path: "/analytics/students",
     component: StudentAnalyticsPage,
