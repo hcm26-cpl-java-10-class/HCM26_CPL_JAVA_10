@@ -61,7 +61,6 @@ const studentSchema: EntitySchema = {
       type: "date", 
       sortable: true
     },
-    
     { 
       name: "gender", 
       label: "Giới tính", 
