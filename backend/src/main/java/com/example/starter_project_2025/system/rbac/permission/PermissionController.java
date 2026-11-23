@@ -8,7 +8,11 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -20,6 +24,7 @@ public class PermissionController
 
     PermissionService permissionService;
     PermissionRepository permissionRepository;
+    PermissionMapper permissionMapper;
 
     @Override
     protected BaseCrudService<Long, PermissionDTO, PermissionFilter> getService() {
@@ -34,5 +39,13 @@ public class PermissionController
     @Override
     protected Class<Permission> getEntityClass() {
         return Permission.class;
+    }
+
+    @GetMapping("/matrix")
+    @PreAuthorize("hasAuthority('PERMISSION_READ')")
+    public List<PermissionDTO> getMatrix() {
+        return permissionRepository.findAll().stream()
+                .map(permissionMapper::toResponse)
+                .toList();
     }
 }

@@ -238,6 +238,11 @@ export function FormModal({
 
   const mergedErrors: Record<string, string[]> = { ...serverErrors, ...clientErrors };
 
+  const getSubmitValues = () =>
+    Object.fromEntries(
+      Object.entries(form).filter(([name]) => !editableFieldMap.get(name)?.transient),
+    );
+
   touchedServerErrorFields.forEach((fieldName) => {
     if (!clientErrors[fieldName]) {
       delete mergedErrors[fieldName];
@@ -269,7 +274,7 @@ export function FormModal({
         return;
       }
       setClientErrors({});
-      onSubmit({ ...form, email });
+      onSubmit({ ...getSubmitValues(), email });
       return;
     }
 
@@ -277,7 +282,7 @@ export function FormModal({
   const errors = validateCurrentForm(form);
     setClientErrors(errors);
     if (Object.keys(errors).length > 0) return;
-    onSubmit(form);
+    onSubmit(getSubmitValues());
   };
 
   const getFieldErrors = (fieldName: string) => mergedErrors[fieldName];

@@ -73,6 +73,9 @@ interface ProTableProps<TData = any> {
         schema: any;
         initial: TData | null;
         onSubmit: (data: any) => void;
+        isSubmitting: boolean;
+        relationOptions: Record<string, any[]>;
+        fieldErrors: Record<string, string[]>;
     }) => React.ReactNode;
 
     onRowClick?: (row: TData) => void;
@@ -640,6 +643,9 @@ export function ProTable<TData = any>({
                             table.create(data);
                         }
                     },
+                    isSubmitting: table.isSubmitting,
+                    relationOptions: table.relationOptions,
+                    fieldErrors: table.fieldErrors,
                 })
             ) : (
                 <FormModal

@@ -71,6 +71,8 @@ export interface FieldSchema {
 
   type: FieldType;
 
+  placeholder?: string;
+
   sortable?: boolean;
 
   filterable?: boolean;
@@ -104,6 +106,9 @@ export interface FieldSchema {
 
   /** Client-side: hide the field from the edit form. */
   hideOnEdit?: boolean;
+
+  /** Exclude form-only fields from the submitted payload. */
+  transient?: boolean;
 
   booleanLabels?: {
     true: string;

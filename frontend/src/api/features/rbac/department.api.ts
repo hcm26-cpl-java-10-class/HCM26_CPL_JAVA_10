@@ -1,9 +1,19 @@
 import { createBaseApiService } from "@/api/base-service.api";
-import type { DepartmentDTO, DepartmentFilter } from "@/types";
+import axiosInstance from "@/api/axios";
+import type {
+  DepartmentDTO,
+  DepartmentFilter,
+  DepartmentTreeNode,
+} from "@/types/features/rbac/department";
 
-// TODO: TV5 (T15) hoàn thiện BE Department; file này chỉ dùng để form User lấy danh sách chọn.
 const path = "/departments";
 
 const base = createBaseApiService<DepartmentDTO, DepartmentFilter>({ path });
 
-export const departmentApi = Object.assign({}, base, {});
+export const departmentApi = Object.assign({}, base, {
+  /** Cây phòng ban (các nút gốc, mỗi nút có children). */
+  getTree: async (): Promise<DepartmentTreeNode[]> => {
+    const response = await axiosInstance.get<DepartmentTreeNode[]>(`${path}/tree`);
+    return response.data;
+  },
+});

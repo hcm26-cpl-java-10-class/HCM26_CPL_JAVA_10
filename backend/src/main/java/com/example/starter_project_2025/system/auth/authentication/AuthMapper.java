@@ -9,6 +9,5 @@ import org.mapstruct.Mapping;
 public interface AuthMapper {
 
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "tenantId", ignore = true)
     User toEntity(RegisterRequest request);
 }

@@ -6,7 +6,21 @@ import java.util.Map;
 
 public interface FileParser {
 
+    String ROW_NUMBER_KEY = "#row";
+
     List<Map<String, String>> parse(InputStream inputStream);
 
     boolean supports(String filename);
+
+    static int rowNumberOf(Map<String, String> row, int fallback) {
+        String value = row.get(ROW_NUMBER_KEY);
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
 }

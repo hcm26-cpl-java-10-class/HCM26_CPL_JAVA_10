@@ -113,6 +113,10 @@ import VerifyCertificatePage from "@/pages/student/VerifyCertificatePage";
 import EnrollmentLogPage from "@/pages/management/demo/enrollment/EnrollmentLogPage.tsx";
 import DepartmentManagementPage from "@/pages/management/demo/department";
 import CourseGradeDetailPage from "@/pages/student/CourseGradeDetailPage";
+import { AutoCrudPage } from "@/pages/management/AutoCrudPage";
+import { entityConfig as rbacDepartmentConfig } from "@/pages/management/rbac/department";
+import LocationPage from "@/pages/management/rbac/location";
+import { UserDetailPage } from "@/pages/management/rbac/user/pages/UserDetailPage";
 
 export interface RouteConfig {
   path: string;
@@ -199,6 +203,21 @@ export const routes: RouteConfig[] = [
   },
 
   // RBAC
+  {
+    path: "/departments",
+    component: () => createElement(AutoCrudPage, { entity: rbacDepartmentConfig }),
+    requiredPermission: "DEPARTMENT_READ",
+  },
+  {
+    path: "/locations",
+    component: LocationPage,
+    requiredPermission: "LOCATION_READ",
+  },
+  {
+    path: "/users/:id",
+    component: UserDetailPage,
+    requiredPermission: "USER_READ",
+  },
   {
     path: "/role-permissions",
     component: RolePermissionMatrixPage,

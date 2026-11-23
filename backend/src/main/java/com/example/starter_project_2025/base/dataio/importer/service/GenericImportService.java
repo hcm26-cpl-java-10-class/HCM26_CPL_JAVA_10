@@ -1,6 +1,7 @@
 package com.example.starter_project_2025.base.dataio.importer.service;
 
 import com.example.starter_project_2025.base.dataio.importer.annotation.ImportHash;
+import com.example.starter_project_2025.base.dataio.importer.hook.ImportHandler;
 import com.example.starter_project_2025.base.dataio.importer.mapper.GenericImportMapper;
 import com.example.starter_project_2025.base.dataio.importer.parser.FileParser;
 import com.example.starter_project_2025.base.dataio.importer.parser.ParserFactory;
@@ -32,6 +33,7 @@ public class GenericImportService implements ImportService {
     private final GenericImportMapper mapper;
     private final PasswordEncoder passwordEncoder;
     private final PlatformTransactionManager transactionManager;
+    private final List<ImportHandler<?>> handlers;
 
     @Override
     public <T, ID> ImportResult importFile(
@@ -47,6 +49,12 @@ public class GenericImportService implements ImportService {
             rows = parse(file);
         } catch (Exception e) {
             throw new RuntimeException("Import failed", e);
+        }
+
+        ImportHandler<T> handler = findHandler(entityClass);
+        if (handler != null) {
+            return new TransactionTemplate(transactionManager)
+                    .execute(status -> importWithHandler(rows, entityClass, repository, handler, status));
         }
 
         int rowIndex = FIRST_DATA_ROW;
@@ -72,6 +80,70 @@ public class GenericImportService implements ImportService {
         }
 
         return result;
+    }
+
+    private <T, ID> ImportResult importWithHandler(
+            List<Map<String, String>> rows,
+            Class<T> entityClass,
+            JpaRepository<T, ID> repository,
+            ImportHandler<T> handler,
+            org.springframework.transaction.TransactionStatus transactionStatus
+    ) {
+        ImportResult result = new ImportResult();
+        result.setTotalCount(rows.size());
+        int rowIndex = FIRST_DATA_ROW;
+
+        try {
+            handler.beforeImport(rows);
+            for (Map<String, String> row : rows) {
+                rowIndex = FileParser.rowNumberOf(row, rowIndex);
+                try {
+                    if (handler.shouldSkip(row)) {
+                        result.setSkippedCount(result.getSkippedCount() + 1);
+                        rowIndex++;
+                        continue;
+                    }
+
+                    T entity = handler.resolveExisting(row).orElse(null);
+                    if (entity == null) {
+                        entity = mapper.map(row, entityClass);
+                    }
+
+                    handler.beforeSave(entity, row);
+                    applyHash(entity);
+                    repository.save(entity);
+                    result.setSuccessCount(result.getSuccessCount() + 1);
+                    handler.afterSave(entity, row, rowIndex, result);
+                } catch (Exception e) {
+                    result.getErrors().add(new RowError(rowIndex, rootMessage(e)));
+                    result.setFailureCount(result.getFailureCount() + 1);
+                }
+                rowIndex++;
+            }
+        } finally {
+            handler.afterImport();
+        }
+
+        if (result.getFailureCount() > 0) {
+            transactionStatus.setRollbackOnly();
+            result.setRolledBack(true);
+            result.setSuccessCount(0);
+            result.setUpdatedCount(0);
+            result.setEmailsSent(0);
+            result.setEmailsFailed(0);
+            result.setEmailsSkipped(0);
+            result.setMessage("Nothing was imported because one or more rows have errors.");
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> ImportHandler<T> findHandler(Class<T> entityClass) {
+        return handlers.stream()
+                .filter(handler -> handler.entityType().equals(entityClass))
+                .map(handler -> (ImportHandler<T>) handler)
+                .findFirst()
+                .orElse(null);
     }
 
     @Override

@@ -1,13 +1,10 @@
-/* eslint-disable react-refresh/only-export-components */
 import type { RootState } from "@/store/store";
 import {
-  ADMIN_ROLE,
-  STUDENT_ROLE,
-  TEACHER_ROLE,
+  availableAccountViews,
   normalizeRole,
   uniqueRoles,
 } from "@/utils/rbac.utils";
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 
 interface RoleSwitchContextType {
@@ -18,6 +15,8 @@ interface RoleSwitchContextType {
   setViewRole: (role: string | null) => void;
 }
 
+const VIEW_ROLE_STORAGE_KEY = "viewRole";
+
 const RoleSwitchContext = createContext<RoleSwitchContextType | undefined>(
   undefined,
 );
@@ -25,60 +24,70 @@ const RoleSwitchContext = createContext<RoleSwitchContextType | undefined>(
 export const RoleSwitchProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const { isAuthenticated, role, roles, rolePermissions } = useSelector(
+  const { isAuthenticated, role, roles, permissions } = useSelector(
     (state: RootState) => state.auth,
   );
 
-  const [viewRole, setViewRoleState] = useState<string | null>(null);
+  const [viewRole, setViewRoleState] = useState<string | null>(() => {
+    const storedRole = localStorage.getItem(VIEW_ROLE_STORAGE_KEY);
+    const normalizedRole = normalizeRole(storedRole);
+    return normalizedRole || null;
+  });
 
-  const primaryRole = normalizeRole(role);
+  const availableRoles = useMemo(
+    () => {
+      const assignedRoles = uniqueRoles(roles, role);
+      return [
+        ...assignedRoles,
+        ...availableAccountViews(permissions).filter(
+          (availableRole) => !assignedRoles.includes(availableRole),
+        ),
+      ];
+    },
+    [permissions, role, roles],
+  );
 
-  const availableRoles = useMemo(() => {
-    const roleCandidates = uniqueRoles(
-      [
-        ...Object.keys(rolePermissions ?? {}),
-        ...(roles ?? []),
-        primaryRole,
-      ],
-      primaryRole,
-    );
-
-    if (primaryRole === ADMIN_ROLE) {
-      if (!roleCandidates.includes(STUDENT_ROLE)) {
-        roleCandidates.push(STUDENT_ROLE);
-      }
-
-      if (!roleCandidates.includes(TEACHER_ROLE)) {
-        roleCandidates.push(TEACHER_ROLE);
-      }
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setViewRoleState(null);
+      localStorage.removeItem(VIEW_ROLE_STORAGE_KEY);
+      return;
     }
 
-    return roleCandidates;
-  }, [primaryRole, rolePermissions, roles]);
+    setViewRoleState((currentViewRole) => {
+      if (!currentViewRole || availableRoles.includes(currentViewRole)) {
+        return currentViewRole;
+      }
 
-  const setViewRole = useCallback((nextRole: string | null) => {
+      localStorage.removeItem(VIEW_ROLE_STORAGE_KEY);
+      return null;
+    });
+  }, [availableRoles, isAuthenticated]);
+
+  const setViewRole = (nextRole: string | null) => {
     const normalizedRole = normalizeRole(nextRole);
 
     if (!normalizedRole) {
       setViewRoleState(null);
+      localStorage.removeItem(VIEW_ROLE_STORAGE_KEY);
       return;
     }
 
     if (!availableRoles.includes(normalizedRole)) {
       return;
     }
-    setViewRoleState(normalizedRole);
-  }, [availableRoles]);
 
-  const activeViewRole =
-    isAuthenticated && viewRole && availableRoles.includes(viewRole) ? viewRole : null;
-  const activeRole = activeViewRole || primaryRole || availableRoles[0] || null;
-  const isPreviewMode = !!activeViewRole && normalizeRole(activeViewRole) !== primaryRole;
+    setViewRoleState(normalizedRole);
+    localStorage.setItem(VIEW_ROLE_STORAGE_KEY, normalizedRole);
+  };
+
+  const activeRole = viewRole && availableRoles.includes(viewRole) ? viewRole : availableRoles[0] || null;
+  const isPreviewMode = false;
 
   return (
     <RoleSwitchContext.Provider
       value={{
-        viewRole: activeViewRole,
+        viewRole,
         activeRole,
         availableRoles,
         isPreviewMode,

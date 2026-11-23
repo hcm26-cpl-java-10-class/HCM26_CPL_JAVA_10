@@ -14,5 +14,12 @@ public class ImportResult {
     int totalCount;
     int successCount;
     int failureCount;
+    int updatedCount;
+    int skippedCount;
+    int emailsSent;
+    int emailsFailed;
+    int emailsSkipped;
+    boolean rolledBack;
+    String message;
     List<RowError> errors = new ArrayList<>();
 }

@@ -206,7 +206,7 @@ export function FormFieldRenderer({
               if (rule.max !== undefined && n > rule.max) return;
               onChange(field.name, n);
             }}
-            placeholder={`Enter ${field.label.toLowerCase()}...`}
+            placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}...`}
           />
           <FieldHint field={field} rule={rule} />
           <FieldError errors={fieldErrors} />
@@ -270,7 +270,7 @@ export function FormFieldRenderer({
             className={errorClass}
             value={value || ""}
             onChange={(e) => onChange(field.name, e.target.value)}
-            placeholder={`Enter ${field.label.toLowerCase()}...`}
+            placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}...`}
             autoComplete="new-password"
             maxLength={rule.maxLength}
           />
@@ -303,7 +303,7 @@ export function FormFieldRenderer({
                   maxLength ? nextValue.slice(0, maxLength) : nextValue,
                 );
               }}
-              placeholder={`Enter ${field.label.toLowerCase()}...`}
+              placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}...`}
               rows={rows}
               maxLength={maxLength}
             />
@@ -334,7 +334,10 @@ export function FormFieldRenderer({
             value={value || ""}
             onChange={(e) => onChange(field.name, e.target.value)}
             maxLength={rule.maxLength}
-            placeholder={field.name === "email" ? "name@gmail.com" : `Enter ${field.label.toLowerCase()}...`}
+            placeholder={
+              field.placeholder
+                ?? (field.name === "email" ? "name@gmail.com" : `Enter ${field.label.toLowerCase()}...`)
+            }
           />
           <FieldHint field={field} rule={rule} />
           <FieldError errors={fieldErrors} />
