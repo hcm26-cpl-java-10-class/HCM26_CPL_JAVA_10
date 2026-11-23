@@ -162,26 +162,19 @@ public class User extends BaseEntity {
 
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
+    @ExportField(name = "Departments", relation = true, path = "code")
+    @ImportField(
+            name = "Departments",
+            lookupEntity = Department.class,
+            lookupField = "code",
+            separator = ","
+    )
     @JoinTable(
             name = "user_departments",
             joinColumns = @JoinColumn(name = "user_id"),
             inverseJoinColumns = @JoinColumn(name = "department_id")
     )
     Set<Department> departments = new HashSet<>();
-
-    @Builder.Default
-    @ManyToMany(fetch = FetchType.LAZY)
-    @ExportField(name = "Departments", relation = true, path = "code")
-    @ImportField(
-            name = "Departments",
-            lookupEntity = com.example.starter_project_2025.system.rbac.department.Department.class,
-            lookupField = "code",
-            separator = ","
-    )
-    @JoinTable( name = "user_rbac_departments",
-                joinColumns = @JoinColumn(name = "user_id"),
-                inverseJoinColumns = @JoinColumn(name = "department_id"))
-    Set<com.example.starter_project_2025.system.rbac.department.Department> rbacDepartments = new HashSet<>();
 
     @Builder.Default
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)

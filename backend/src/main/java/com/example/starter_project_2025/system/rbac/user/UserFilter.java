@@ -21,6 +21,6 @@ public class UserFilter extends BaseFilter {
         @FilterField(entityField = "roles.id", operator = FilterOperator.IN)
         List<Long> roleIds;
 
-        @FilterField(entityField = "rbacDepartments.id", operator = FilterOperator.IN)
+        @FilterField(entityField = "departments.id", operator = FilterOperator.IN)
         List<Long> departmentIds;
 }

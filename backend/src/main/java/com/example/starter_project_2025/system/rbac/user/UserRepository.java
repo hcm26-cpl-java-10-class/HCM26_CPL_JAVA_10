@@ -45,7 +45,7 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
 
     @Query("""
             select (count(u) > 0) from User u
-            left join u.rbacDepartments department
+            left join u.departments department
             where lower(trim(u.department)) = lower(trim(:code))
                or lower(trim(u.department)) = lower(trim(:name))
                or lower(trim(department.code)) = lower(trim(:code))

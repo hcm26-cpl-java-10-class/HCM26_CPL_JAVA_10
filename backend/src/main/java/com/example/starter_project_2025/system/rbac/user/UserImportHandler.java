@@ -9,7 +9,7 @@ import com.example.starter_project_2025.base.dataio.importer.result.RowError;
 import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenService;
 import com.example.starter_project_2025.system.auth.util.PasswordPolicy;
 import com.example.starter_project_2025.system.auth.util.InitialPassword;
-import com.example.starter_project_2025.system.rbac.department.Department;
+import com.example.starter_project_2025.system.demo.department.Department;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -444,12 +444,12 @@ public class UserImportHandler implements ImportHandler<User> {
         LocalDate dateOfBirth;
         Gender gender;
         Set<Role> roles;
-        Set<Department> rbacDepartments;
+        Set<Department> departments;
 
         boolean any() {
             return firstName != null || lastName != null || phone != null || description != null
                     || dateOfBirth != null || gender != null
-                    || roles != null || rbacDepartments != null;
+                    || roles != null || departments != null;
         }
     }
 
@@ -494,9 +494,9 @@ public class UserImportHandler implements ImportHandler<User> {
 
         String rawDepartments = value(row, "Departments");
         if (rawDepartments != null) {
-            Set<Department> wanted = resolveRelation("rbacDepartments", rawDepartments);
-            if (!ids(wanted, Department::getId).equals(ids(user.getRbacDepartments(), Department::getId))) {
-                changes.rbacDepartments = wanted;
+            Set<Department> wanted = resolveRelation("departments", rawDepartments);
+            if (!ids(wanted, Department::getId).equals(ids(user.getDepartments(), Department::getId))) {
+                changes.departments = wanted;
             }
         }
 
@@ -515,9 +515,9 @@ public class UserImportHandler implements ImportHandler<User> {
             user.getRoles().clear();
             user.getRoles().addAll(changes.roles);
         }
-        if (changes.rbacDepartments != null) {
-            user.getRbacDepartments().clear();
-            user.getRbacDepartments().addAll(changes.rbacDepartments);
+        if (changes.departments != null) {
+            user.getDepartments().clear();
+            user.getDepartments().addAll(changes.departments);
         }
     }
 

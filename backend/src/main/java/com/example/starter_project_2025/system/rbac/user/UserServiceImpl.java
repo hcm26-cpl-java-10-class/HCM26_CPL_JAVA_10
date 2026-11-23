@@ -11,8 +11,8 @@ import com.example.starter_project_2025.system.auth.token.onetime.OneTimeTokenRe
 import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenRepository;
 import com.example.starter_project_2025.system.auth.util.PasswordPolicy;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
-import com.example.starter_project_2025.system.rbac.department.Department;
-import com.example.starter_project_2025.system.rbac.department.DepartmentRepository;
+import com.example.starter_project_2025.system.demo.department.Department;
+import com.example.starter_project_2025.system.demo.department.DepartmentRepository;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import lombok.AccessLevel;
@@ -89,7 +89,7 @@ public class UserServiceImpl
         }
 
         user.setRoles(getRoles(request.getRoleIds()));
-        user.setRbacDepartments(getDepartments(request.getDepartmentIds()));
+        user.setDepartments(getDepartments(request.getDepartmentIds()));
     }
 
     @Override
@@ -133,8 +133,8 @@ public class UserServiceImpl
 
         // null = giữ nguyên, [] = bỏ hết phòng ban.
         if (request.getDepartmentIds() != null) {
-            user.getRbacDepartments().clear();
-            user.getRbacDepartments().addAll(getDepartments(request.getDepartmentIds()));
+            user.getDepartments().clear();
+            user.getDepartments().addAll(getDepartments(request.getDepartmentIds()));
         }
     }
 
@@ -229,7 +229,7 @@ public class UserServiceImpl
 
     private void validateDepartments(Set<Long> departmentIds, ValidationContext ctx) {
         if (departmentIds != null && !departmentIds.isEmpty()
-                && departmentRepository.countByIdIn(departmentIds) != departmentIds.size()) {
+                && departmentRepository.findAllById(departmentIds).size() != departmentIds.size()) {
             ctx.add("departmentIds", "One or more departments are invalid");
         }
     }

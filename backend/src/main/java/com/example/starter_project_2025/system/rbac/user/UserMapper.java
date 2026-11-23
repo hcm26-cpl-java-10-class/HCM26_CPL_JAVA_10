@@ -3,7 +3,7 @@ package com.example.starter_project_2025.system.rbac.user;
 import com.example.starter_project_2025.base.crud.mapper.BaseCrudMapper;
 import com.example.starter_project_2025.base.crud.mapper.BaseMapperConfig;
 import com.example.starter_project_2025.base.crud.mapper.IgnoreAuditFields;
-import com.example.starter_project_2025.system.rbac.department.Department;
+import com.example.starter_project_2025.system.demo.department.Department;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import org.mapstruct.*;
 
@@ -18,7 +18,7 @@ public interface UserMapper extends BaseCrudMapper<User, UserDTO> {
     @Mapping(target = "passwordHash", ignore = true)
     @Mapping(target = "password", ignore = true)
     @Mapping(target = "mustChangePassword", ignore = true)
-    @Mapping(target = "rbacDepartments", ignore = true)
+    @Mapping(target = "departments", ignore = true)
     User toEntity(UserDTO request);
 
     @Override
@@ -33,7 +33,7 @@ public interface UserMapper extends BaseCrudMapper<User, UserDTO> {
     @Mapping(target = "passwordHash", ignore = true)
     @Mapping(target = "password", ignore = true)
     @Mapping(target = "mustChangePassword", ignore = true)
-    @Mapping(target = "rbacDepartments", ignore = true)
+    @Mapping(target = "departments", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void update(@MappingTarget User user, UserDTO dto);
 
@@ -49,11 +49,11 @@ public interface UserMapper extends BaseCrudMapper<User, UserDTO> {
     }
 
     default Set<Long> mapDepartmentIds(User user) {
-        if (user.getRbacDepartments() == null) {
+        if (user.getDepartments() == null) {
             return null;
         }
 
-        return user.getRbacDepartments()
+        return user.getDepartments()
                 .stream()
                 .map(Department::getId)
                 .collect(Collectors.toSet());

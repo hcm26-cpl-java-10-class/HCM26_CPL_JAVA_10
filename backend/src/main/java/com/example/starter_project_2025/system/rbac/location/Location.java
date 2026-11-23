@@ -177,6 +177,17 @@ public class Location extends BaseEntity {
         this.status = LocationStatus.ACTIVE;
     }
 
+    public void changeStatus(LocationStatus newStatus) {
+        if (newStatus == null) {
+            return;
+        }
+        if (newStatus == LocationStatus.INACTIVE) {
+            deactivate();
+        } else {
+            activate();
+        }
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

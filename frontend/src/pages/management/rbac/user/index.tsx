@@ -1,5 +1,4 @@
-import { userApi } from "@/api";
-import { departmentApi } from "@/api/features/rbac/department.api";
+import { departmentApi, userApi } from "@/api";
 import { roleApi } from "@/api/features/rbac/role.api";
 import {
   auditableFieldsSchema,
