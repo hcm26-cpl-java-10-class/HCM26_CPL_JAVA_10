@@ -1,29 +1,33 @@
 import { permissionApi, roleApi } from "@/api";
 import { ProTable } from "@/components/datatable/ProTable";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { CardItem } from "@/components/datatable/table/card/CardItem";
+import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
+import ActionButton from "@/components/datatable/common/ActionButton";
+import { ConfirmDeleteModal } from "@/components/datatable/modal/ConfirmDeleteModal";
+import { PermissionGate } from "@/components/PermissionGate";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { useProTable } from "@/components/datatable/hook/useProTable";
 import { usePermissions } from "@/hooks/usePermissions";
-import type { EntityConfig, EntitySchema } from "@/types";
+import type { EntityConfig, EntitySchema, Pagination } from "@/types";
+import type { PageResponse } from "@/types/common/pageable";
 import type { PermissionDTO } from "@/types/features/rbac/permission";
+import type { RoleDTO, RoleFilter } from "@/types/features/rbac/role";
 import { normalizeRole, STUDENT_ROLE } from "@/utils/rbac.utils";
-import { useEffect, useMemo, useState } from "react";
+import { Copy, Eye, Pen, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 // Role page fields are intentionally limited to the columns shown in the UI:
-// Name, Description, Permissions, Status, and Created At.
+// Name, Description, Permissions, Users, Status, and Created At.
 const roleSchema: EntitySchema = {
   entityName: "role",
   idField: "id",
@@ -36,8 +40,19 @@ const roleSchema: EntitySchema = {
       filterable: true,
       filterType: "text",
       bold: true,
-      width: 180,
-      minWidth: 140,
+      width: 260,
+      minWidth: 230,
+      renderCell: (value, row) => (
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-semibold">{String(value ?? "—")}</span>
+          <Badge
+            variant={row?.isSystem === true ? "default" : "secondary"}
+            className="shrink-0"
+          >
+            {row?.isSystem === true ? "System" : "Custom"}
+          </Badge>
+        </div>
+      ),
     },
     {
       name: "description",
@@ -46,16 +61,16 @@ const roleSchema: EntitySchema = {
       sortable: true,
       filterable: true,
       filterType: "text",
-      width: 270,
-      minWidth: 180,
+      width: 180,
+      minWidth: 150,
     },
     {
       name: "permissionIds",
       label: "Permissions",
       type: "relation",
       editable: true,
-      width: 380,
-      minWidth: 220,
+      width: 190,
+      minWidth: 150,
       relation: {
         api: permissionApi,
         valueField: "id",
@@ -66,10 +81,21 @@ const roleSchema: EntitySchema = {
       filterType: "select",
     },
     {
+      name: "userCount",
+      label: "Users",
+      type: "number",
+      width: 70,
+      minWidth: 60,
+      editable: false,
+      renderCell: (value) => (
+        <span className="tabular-nums">{Number(value ?? 0)}</span>
+      ),
+    },
+    {
       name: "isActive",
       label: "Status",
       type: "boolean",
-       width: 110,
+      width: 90,
       booleanLabels: {
         true: "Active",
         false: "Inactive",
@@ -85,6 +111,26 @@ const roleSchema: EntitySchema = {
       type: "date",
       sortable: true,
       editable: false,
+      width: 210,
+      minWidth: 200,
+      renderCell: (value) => {
+        if (!value) return <span className="text-muted-foreground">—</span>;
+        const date = new Date(String(value));
+        if (Number.isNaN(date.getTime())) {
+          return <span className="text-muted-foreground">—</span>;
+        }
+        const time = date.toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        });
+        const day = date.toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+        return <span className="whitespace-nowrap">{time} {day}</span>;
+      },
     },
   ],
 };
@@ -96,275 +142,108 @@ export const entityConfig: EntityConfig = {
   schema: roleSchema,
 };
 
-interface RoleFormModalProps {
-  open: boolean;
-  onClose: (open: boolean) => void;
-  initial: Record<string, unknown> | null;
-  onSubmit: (data: Record<string, unknown>) => void;
-  isSubmitting: boolean;
-  relationOptions: Record<string, PermissionDTO[]>;
-  fieldErrors: Record<string, string[]>;
-}
+type RoleListFilter = RoleFilter & {
+  name?: string;
+  description?: string;
+};
 
-interface PermissionGroup {
-  resource: string;
-  label: string;
-  permissions: PermissionDTO[];
-}
+const roleTableApi = Object.assign({}, roleApi, {
+  getPage: async (
+    pagination: Pagination,
+    search?: string,
+    filter?: RoleListFilter,
+  ): Promise<PageResponse<RoleDTO>> => {
+    const { name, description, ...serverFilters } = filter ?? { ids: [] };
+    const nameQuery = name?.trim().toLowerCase();
+    const descriptionQuery = description?.trim().toLowerCase();
 
-function getGroupLabel(resource: string) {
-  const words = resource
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0) + word.slice(1).toLowerCase());
-  const title = words.join(" ");
-  return /management$/i.test(title) ? title : `${title} Management`;
-}
-
-function RoleFormModal({
-  open,
-  onClose,
-  initial,
-  onSubmit,
-  isSubmitting,
-  relationOptions,
-  fieldErrors,
-}: RoleFormModalProps) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [isActive, setIsActive] = useState(true);
-  const [selectedPermissionIds, setSelectedPermissionIds] = useState<string[]>([]);
-
-  const permissionGroups = useMemo(() => {
-    const groups = new Map<string, PermissionGroup>();
-    for (const permission of relationOptions.permissionIds ?? []) {
-      const resource = permission.resource?.trim() || "OTHER";
-      const group = groups.get(resource) ?? {
-        resource,
-        label: getGroupLabel(resource),
-        permissions: [],
-      };
-      group.permissions.push(permission);
-      groups.set(resource, group);
+    if (!nameQuery && !descriptionQuery) {
+      return roleApi.getPage(pagination, search, serverFilters);
     }
 
-    return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [relationOptions.permissionIds]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    setName(typeof initial?.name === "string" ? initial.name : "");
-    setDescription(typeof initial?.description === "string" ? initial.description : "");
-    setIsActive(typeof initial?.isActive === "boolean" ? initial.isActive : true);
-    setSelectedPermissionIds(
-      Array.isArray(initial?.permissionIds)
-        ? initial.permissionIds.map(String)
-        : [],
+    const response = await roleApi.getPage(
+      { ...pagination, page: 0, size: 9999 },
+      search,
+      serverFilters,
     );
-  }, [initial, open]);
+    const matchingRoles = response.content.filter((role) => {
+      const matchesName =
+        !nameQuery || role.name?.toLowerCase().includes(nameQuery);
+      const matchesDescription =
+        !descriptionQuery ||
+        role.description?.toLowerCase().includes(descriptionQuery);
+      return matchesName && matchesDescription;
+    });
+    const page = Math.max(0, pagination.page ?? 0);
+    const size = Math.max(1, pagination.size ?? 10);
+    const content = matchingRoles.slice(page * size, (page + 1) * size);
+    const totalPages = Math.ceil(matchingRoles.length / size);
 
-  const togglePermission = (id: string, checked: boolean) => {
-    setSelectedPermissionIds((current) =>
-      checked
-        ? current.includes(id)
-          ? current
-          : [...current, id]
-        : current.filter((value) => value !== id),
+    return {
+      ...response,
+      content,
+      items: content,
+      page,
+      size,
+      totalElements: matchingRoles.length,
+      totalPages,
+      hasNext: page + 1 < totalPages,
+      hasPrevious: page > 0,
+    };
+  },
+});
+
+function renderPermissionBadges(
+  value: unknown,
+  permissions: PermissionDTO[],
+) {
+  const ids = Array.isArray(value) ? value : [];
+  const labels = ids.map((id) => {
+    const permission = permissions.find(
+      (item) => item.id?.toString() === id?.toString(),
     );
-  };
+    return {
+      id: String(id),
+      name: permission?.name ?? String(id),
+    };
+  });
 
-  const toggleGroup = (group: PermissionGroup, checked: boolean) => {
-    const groupIds = group.permissions
-      .map((permission) => permission.id)
-      .filter((id): id is number => id !== undefined && id !== null)
-      .map(String);
+  if (labels.length === 0) {
+    return <span className="text-muted-foreground">—</span>;
+  }
 
-    setSelectedPermissionIds((current) => {
-      const next = new Set(current);
-      groupIds.forEach((id) => {
-        if (checked) next.add(id);
-        else next.delete(id);
-      });
-      return [...next];
-    });
-  };
-
-  const submit = () => {
-    onSubmit({
-      name: name.trim(),
-      description,
-      permissionIds: selectedPermissionIds.map(Number),
-      isActive,
-    });
-  };
-
-  const nameErrors = fieldErrors.name ?? [];
+  const visible = labels.slice(0, 2);
+  const hiddenCount = labels.length - visible.length;
 
   return (
-    <Sheet open={open} onOpenChange={onClose}>
-      <SheetContent side="right" className="flex w-full flex-col sm:max-w-2xl">
-        <SheetHeader className="border-b">
-          <SheetTitle>{initial ? "Edit Role" : "Create New Role"}</SheetTitle>
-          <SheetDescription>
-            Set the role details, status, and permissions for each module.
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="role-name">
-              Name <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              id="role-name"
-              maxLength={100}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              aria-invalid={nameErrors.length > 0}
-              className={nameErrors.length > 0 ? "border-destructive" : ""}
-              required
-            />
-            {nameErrors.map((error) => (
-              <p key={error} className="text-sm text-destructive">
-                {error}
-              </p>
-            ))}
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="role-description">Description</Label>
-              <span className="text-xs text-muted-foreground">
-                {description.length}/1000
-              </span>
-            </div>
-            <Textarea
-              id="role-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={1000}
-              className="h-32 resize-none overflow-y-auto"
-            />
-            {(fieldErrors.description ?? []).map((error) => (
-              <p key={error} className="text-sm text-destructive">
-                {error}
-              </p>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Label htmlFor="role-status">Status</Label>
-            <Switch
-              id="role-status"
-              checked={isActive}
-              onCheckedChange={setIsActive}
-            />
-            <span className="text-sm font-medium">
-              {isActive ? "Active" : "Inactive"}
-            </span>
-          </div>
-
-          <section className="space-y-3">
-            <div>
-              <h3 className="text-sm font-semibold">Permissions</h3>
-              <p className="text-xs text-muted-foreground">
-                Choose permissions by module.
-              </p>
-            </div>
-
-            {permissionGroups.length === 0 ? (
-              <p className="rounded-md border p-4 text-sm text-muted-foreground">
-                No permissions are available.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {permissionGroups.map((group) => {
-                  const groupIds = group.permissions
-                    .map((permission) => permission.id)
-                    .filter((id): id is number => id !== undefined && id !== null)
-                    .map(String);
-                  const allSelected =
-                    groupIds.length > 0 &&
-                    groupIds.every((id) => selectedPermissionIds.includes(id));
-
-                  return (
-                    <fieldset
-                      key={group.resource}
-                      className="space-y-3 rounded-lg border p-4"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <legend className="text-sm font-semibold">
-                          {group.label}
-                        </legend>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => toggleGroup(group, !allSelected)}
-                        >
-                          {allSelected ? "Clear All" : "Select All"}
-                        </Button>
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {group.permissions.map((permission) => {
-                          const id = String(permission.id);
-                          return (
-                            <label
-                              key={id}
-                              className="flex min-w-0 items-center gap-2 text-sm"
-                            >
-                              <Checkbox
-                                checked={selectedPermissionIds.includes(id)}
-                                onCheckedChange={(checked) =>
-                                  togglePermission(id, checked === true)
-                                }
-                              />
-                              <span className="truncate font-mono">
-                                {permission.name}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </fieldset>
-                  );
-                })}
-              </div>
-            )}
-            {(fieldErrors.permissionIds ?? []).map((error) => (
-              <p key={error} className="text-sm text-destructive">
-                {error}
-              </p>
-            ))}
-          </section>
-        </div>
-
-        <SheetFooter className="border-t sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onClose(false)}
-            disabled={isSubmitting}
+    <TooltipWrapper content={labels.map(({ name }) => name).join(", ")}>
+      <div className="flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden">
+        {visible.map(({ id, name }) => (
+          <Badge
+            key={id}
+            variant="secondary"
+            className="max-w-[130px] shrink truncate text-xs"
           >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            onClick={submit}
-            disabled={isSubmitting || !name.trim()}
-          >
-            {isSubmitting ? "Saving..." : "Save"}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+            {name}
+          </Badge>
+        ))}
+        {hiddenCount > 0 && (
+          <Badge variant="outline" className="shrink-0 text-xs">
+            +{hiddenCount}
+          </Badge>
+        )}
+      </div>
+    </TooltipWrapper>
   );
 }
 
 export default function RoleManagementPage() {
-  const table = useProTable(entityConfig.api, entityConfig.schema);
+  const table = useProTable(roleTableApi, entityConfig.schema);
+  const navigate = useNavigate();
   const { activeRole } = usePermissions();
+  const [viewingRole, setViewingRole] = useState<RoleDTO | null>(null);
+  const [deletingRole, setDeletingRole] = useState<RoleDTO | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const normalizedRole = normalizeRole(activeRole);
   const isReadOnly = Boolean(table.permission?.canRead)
     && !table.permission?.canCreate
@@ -373,6 +252,43 @@ export default function RoleManagementPage() {
     && !table.permission?.canImport
     && !table.permission?.canExport;
   const browseMode = normalizedRole === STUDENT_ROLE || isReadOnly;
+  const tableWithResetFilters = {
+    ...table,
+    setFilters: (updater: unknown) => {
+      table.setPage(0);
+      table.setFilters(updater);
+    },
+    setSearch: (search: string) => {
+      table.setPage(0);
+      table.setSearch(search);
+    },
+  };
+  const createAction = table.permission?.canCreate ? (
+    <PermissionGate permission={table.permission?.keys?.create}>
+      <Button type="button" onClick={() => navigate("/roles/create")}>
+        <Plus />
+        Create
+      </Button>
+    </PermissionGate>
+  ) : undefined;
+  const viewingPermissions = (viewingRole?.permissionIds ?? [])
+    .map((id) =>
+      (table.relationOptions.permissionIds ?? []).find(
+        (permission: PermissionDTO) => permission.id?.toString() === id.toString(),
+      ),
+    )
+    .filter((permission): permission is PermissionDTO => Boolean(permission));
+
+  const confirmDelete = async () => {
+    if (!deletingRole?.id) return;
+    setDeleteLoading(true);
+    try {
+      await table.remove(deletingRole.id);
+      setDeletingRole(null);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
 
   return (
     <MainLayout pathName={{ roles: "Role" }}>
@@ -380,21 +296,133 @@ export default function RoleManagementPage() {
         <div className="mb-5">
           <h1 className="text-2xl font-bold">Role Management</h1>
         </div>
-        <ProTable
-          table={table}
+        <ProTable<RoleDTO>
+          table={tableWithResetFilters}
           mode={browseMode ? "browse" : "default"}
-          hideActions={browseMode}
-          renderFormModal={(props) => (
-            <RoleFormModal
-              open={props.open}
-              onClose={props.onClose}
-              initial={props.initial as Record<string, unknown> | null}
-              onSubmit={props.onSubmit}
-              isSubmitting={props.isSubmitting}
-              relationOptions={props.relationOptions}
-              fieldErrors={props.fieldErrors}
+          hideCreate
+          headerActions={createAction}
+          browseActions={createAction}
+          browseRowActions
+          actionsColumnWidth={180}
+          renderRowActions={(row) => (
+            <div className="flex items-center gap-1">
+              <PermissionGate permission={table.permission?.keys?.read}>
+                <ActionButton
+                  onClick={() => setViewingRole(row)}
+                  tooltip="View"
+                  icon={<Eye size={14} />}
+                />
+              </PermissionGate>
+              <PermissionGate permission={table.permission?.keys?.update}>
+                <ActionButton
+                  onClick={() => navigate(`/roles/${row.id}/edit`)}
+                  tooltip="Edit"
+                  icon={<Pen size={14} />}
+                />
+              </PermissionGate>
+              <PermissionGate permission={table.permission?.keys?.create}>
+                <ActionButton
+                  onClick={() => navigate(`/roles/${row.id}/clone`)}
+                  tooltip="Clone"
+                  icon={<Copy size={14} />}
+                />
+              </PermissionGate>
+              <PermissionGate permission={table.permission?.keys?.delete}>
+                <ActionButton
+                  onClick={() => setDeletingRole(row)}
+                  tooltip="Delete"
+                  icon={<Trash2 size={14} />}
+                />
+              </PermissionGate>
+            </div>
+          )}
+          renderCell={(row, field) =>
+            field.name === "permissionIds"
+              ? renderPermissionBadges(
+                  row.permissionIds,
+                  table.relationOptions.permissionIds ?? [],
+                )
+              : undefined
+          }
+          renderCard={(props) => (
+            <CardItem
+              {...props}
+              visibleFields={props.visibleFields.map((field) =>
+                field.name === "permissionIds"
+                  ? {
+                      ...field,
+                      renderCell: (value) =>
+                        renderPermissionBadges(
+                          value,
+                          props.relationOptions.permissionIds ?? [],
+                        ),
+                    }
+                  : field,
+              )}
             />
           )}
+        />
+        <Sheet
+          open={Boolean(viewingRole)}
+          onOpenChange={(open) => {
+            if (!open) setViewingRole(null);
+          }}
+        >
+          <SheetContent side="right" className="flex w-full flex-col sm:max-w-xl">
+            <SheetHeader className="border-b">
+              <SheetTitle className="flex items-center gap-2">
+                {viewingRole?.name ?? "Role details"}
+                {viewingRole && (
+                  <Badge variant={viewingRole.isSystem ? "default" : "secondary"}>
+                    {viewingRole.isSystem ? "System" : "Custom"}
+                  </Badge>
+                )}
+              </SheetTitle>
+              <SheetDescription>Role details and assigned permissions.</SheetDescription>
+            </SheetHeader>
+            {viewingRole && (
+              <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+                <div className="grid gap-1">
+                  <span className="text-xs font-medium text-muted-foreground">Description</span>
+                  <p className="text-sm">{viewingRole.description || "—"}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Status</span>
+                  <Badge variant={viewingRole.isActive ? "default" : "secondary"}>
+                    {viewingRole.isActive ? "Active" : "Inactive"}
+                  </Badge>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Users</span>
+                  <span className="text-sm tabular-nums">{viewingRole.userCount ?? 0}</span>
+                </div>
+                <div className="grid gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Permissions</span>
+                  {viewingPermissions.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {viewingPermissions.map((permission) => (
+                        <Badge key={permission.id} variant="secondary">
+                          {permission.name}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">No permissions assigned.</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </SheetContent>
+        </Sheet>
+        <ConfirmDeleteModal
+          open={Boolean(deletingRole)}
+          onOpenChange={(open) => {
+            if (!open) setDeletingRole(null);
+          }}
+          onConfirm={confirmDelete}
+          title="Delete Role"
+          description={`Are you sure you want to delete "${deletingRole?.name ?? "this role"}"? This action cannot be undone.`}
+          loading={deleteLoading}
         />
       </div>
     </MainLayout>

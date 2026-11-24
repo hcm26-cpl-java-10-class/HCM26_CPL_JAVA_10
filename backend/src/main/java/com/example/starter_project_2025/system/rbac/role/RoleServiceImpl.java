@@ -8,11 +8,12 @@ import com.example.starter_project_2025.base.dataio.importer.parser.FileParser;
 import com.example.starter_project_2025.base.dataio.importer.parser.ParserFactory;
 import com.example.starter_project_2025.base.dataio.importer.result.ImportResult;
 import com.example.starter_project_2025.base.dataio.importer.result.RowError;
-import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.system.rbac.permission.Permission;
 import com.example.starter_project_2025.system.rbac.permission.PermissionRepository;
+import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -26,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,14 +43,12 @@ public class RoleServiceImpl
         extends BaseCrudServiceImpl<Role, Long, RoleDTO, RoleFilter>
         implements RoleService {
 
-    private static final List<String> PROTECTED_ROLES =
-            List.of("ADMIN", "ROLE_SYSTEM_ADMIN");
-
     RoleMapper roleMapper;
     RoleRepository roleRepository;
     PermissionRepository permissionRepository;
     UserRepository userRepository;
     ParserFactory parserFactory;
+    EntityManager entityManager;
 
     @Override
     protected BaseCrudRepository<Role, Long> getRepository() {
@@ -69,8 +69,8 @@ public class RoleServiceImpl
     public Page<RoleDTO> searchRoles(String keyword, Pageable pageable) {
         check("ROLE_READ");
         if (keyword == null || keyword.isBlank()) {
-            return roleRepository.findAll(pageable)
-                    .map(roleMapper::toResponse);
+            return withUserCounts(roleRepository.findAll(pageable)
+                    .map(roleMapper::toResponse));
         }
 
         String pattern = "%" + keyword.toLowerCase(Locale.ROOT) + "%";
@@ -83,8 +83,13 @@ public class RoleServiceImpl
                                 criteriaBuilder.lower(root.<String>get("description")),
                                 pattern));
 
-        return roleRepository.findAll(specification, pageable)
-                .map(roleMapper::toResponse);
+        return withUserCounts(roleRepository.findAll(specification, pageable)
+                .map(roleMapper::toResponse));
+    }
+
+    @Override
+    public Page<RoleDTO> getAll(Pageable pageable, String search, RoleFilter filter) {
+        return withUserCounts(super.getAll(pageable, search, filter));
     }
 
     @Override
@@ -92,10 +97,6 @@ public class RoleServiceImpl
         check("ROLE_UPDATE");
         Role role = roleRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
-
-        if (!isActive && isProtectedRole(role)) {
-            throw new BadRequestException("System roles (ADMIN) cannot be deactivated.");
-        }
 
         role.setIsActive(isActive);
         return roleMapper.toResponse(roleRepository.save(role));
@@ -264,17 +265,32 @@ public class RoleServiceImpl
         return response;
     }
 
-    @Override
-    protected void beforeDelete(Role role) {
-        if (isProtectedRole(role)) {
-            throw new BadRequestException(
-                    "System roles (ADMIN) cannot be deleted to prevent system lockout.");
+    private Page<RoleDTO> withUserCounts(Page<RoleDTO> roles) {
+        List<Long> roleIds = roles.getContent().stream()
+                .map(RoleDTO::getId)
+                .toList();
+        if (roleIds.isEmpty()) {
+            return roles;
         }
 
-        if (userRepository.countByRolesId(role.getId()) > 0) {
-            throw new BadRequestException(
-                    "Roles assigned to users cannot be deleted.");
-        }
+        Map<Long, Long> userCounts = new HashMap<>();
+        roleRepository.countUsersByRoleIds(roleIds).forEach(count ->
+                userCounts.put(count.getRoleId(), count.getUserCount()));
+
+        return roles.map(role -> {
+            role.setUserCount(userCounts.getOrDefault(role.getId(), 0L));
+            return role;
+        });
+    }
+
+    @Override
+    protected void beforeDelete(Role role) {
+        List<User> assignedUsers = entityManager.createQuery(
+                        "select distinct u from User u join u.roles assignedRole where assignedRole = :role",
+                        User.class)
+                .setParameter("role", role)
+                .getResultList();
+        assignedUsers.forEach(user -> user.getRoles().remove(role));
     }
 
     private void validateRoleNameUnique(String name, Long currentId, ValidationContext ctx) {
@@ -314,12 +330,6 @@ public class RoleServiceImpl
 
         role.getPermissions().clear();
         role.getPermissions().addAll(permissions);
-    }
-
-    private boolean isProtectedRole(Role role) {
-        return Boolean.TRUE.equals(role.getIsSystem())
-                || (role.getName() != null
-                && PROTECTED_ROLES.contains(role.getName().toUpperCase(Locale.ROOT)));
     }
 
     private Boolean parseActiveStatus(String value, List<String> errors) {

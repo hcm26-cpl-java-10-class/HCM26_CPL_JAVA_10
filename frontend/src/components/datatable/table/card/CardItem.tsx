@@ -11,6 +11,7 @@ interface CardItemProps {
   index: number;
   idField: string;
   isSelected: boolean;
+  canSelect?: boolean;
   showActions?: boolean;
   visibleFields: FieldSchema[];
   relationOptions: Record<string, any[]>;
@@ -31,6 +32,7 @@ export function CardItem({
   index,
   idField,
   isSelected,
+  canSelect = true,
   showActions = true,
   visibleFields,
   relationOptions,
@@ -88,6 +90,7 @@ export function CardItem({
             {selectable && (
               <Checkbox
                 checked={isSelected}
+                disabled={!canSelect}
                 onCheckedChange={() => onSelect(id)}
                 aria-label="Select card"
               />
@@ -120,6 +123,7 @@ export function CardItem({
                 <CardFieldValue
                   field={f}
                   value={row[f.name]}
+                  row={row}
                   relationOptions={relationOptions}
                   disableBooleanToggle={disableBooleanToggle}
                   onBooleanToggle={(fieldName, newValue) =>

@@ -14,6 +14,7 @@ interface CardViewProps {
   onBooleanToggle: (id: any, fieldName: string, newValue: boolean) => void;
   disableBooleanToggle?: boolean;
   selectable?: boolean;
+  isRowSelectable?: (row: unknown) => boolean;
   showIndex?: boolean;
   renderCard?: (props: EntityCardRendererProps) => React.ReactNode;
   /** "list" stacks full-width cards vertically instead of a responsive grid. */
@@ -31,14 +32,19 @@ export function CardView({
   showActions = true,
   disableBooleanToggle = false,
   selectable = true,
+  isRowSelectable,
   showIndex = true,
   renderCard,
   layout = "grid",
 }: CardViewProps) {
   const { schema } = table;
 
-  const allIds = (table.data ?? []).map((row: any) => row[schema.idField]);
-  const selectedCount = table.selected?.length ?? 0;
+  const selectableRows = (table.data ?? []).filter(
+    (row: any) => !isRowSelectable || isRowSelectable(row),
+  );
+  const allIds = selectableRows.map((row: any) => row[schema.idField]);
+  const selectedCount =
+    table.selected?.filter((id: any) => allIds.includes(id)).length ?? 0;
   const allSelected =
     allIds.length > 0 &&
     allIds.every((id: any) => table.selected?.includes(id));
@@ -63,6 +69,10 @@ export function CardView({
 
   const toggleSelect = (id: any) => {
     if (!selectable) {
+      return;
+    }
+    const row = table.data?.find((item: any) => item[schema.idField] === id);
+    if (row && isRowSelectable && !isRowSelectable(row)) {
       return;
     }
 
@@ -93,18 +103,19 @@ export function CardView({
       >
         {table.data?.map((row: any, idx: number) => {
           const id = row[schema.idField];
+          const canSelect = !isRowSelectable || isRowSelectable(row);
 
           const cardProps: EntityCardRendererProps = {
             row,
             index: (table.page || 0) * (table.size || 10) + idx,
             idField: schema.idField,
-            isSelected: selectable ? table.selected?.includes(id) || false : false,
+            isSelected: selectable && canSelect ? table.selected?.includes(id) || false : false,
             showActions,
-            selectable,
+            selectable: selectable && canSelect,
             showIndex,
             visibleFields: table.visibleFields as FieldSchema[],
             relationOptions: table.relationOptions,
-            onSelect: toggleSelect,
+            onSelect: canSelect ? toggleSelect : () => {},
             onRowClick,
             renderRowActions,
             onView,
@@ -128,6 +139,7 @@ export function CardView({
           return (
             <CardItem
               key={id}
+              canSelect={canSelect}
               {...cardProps}
             />
           );

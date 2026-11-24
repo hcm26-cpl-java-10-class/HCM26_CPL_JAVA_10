@@ -27,6 +27,7 @@ import BacklogPage from "@/pages/management/backlog";
 import { Dashboard } from "@/pages/management/dashboard";
 import CurriculumManagementPage from "@/pages/management/demo/curriculum";
 import RolePermissionMatrixPage from "@/pages/management/rbac/permission/RolePermissionMatrixPage";
+import RoleFormPage from "@/pages/management/rbac/role/RoleFormPage";
 import ExamManagementPage from "@/pages/management/exam";
 import ExamDetailPage from "@/pages/management/exam/ExamDetailPage";
 import ExamTemplatesPage from "@/pages/management/exam/templates";
@@ -114,6 +115,7 @@ import EnrollmentLogPage from "@/pages/management/demo/enrollment/EnrollmentLogP
 import DepartmentManagementPage from "@/pages/management/demo/department";
 import CourseGradeDetailPage from "@/pages/student/CourseGradeDetailPage";
 import LocationPage from "@/pages/management/rbac/location";
+import RoleAccessRequestsPage from "@/pages/management/rbac/role-request";
 import { UserDetailPage } from "@/pages/management/rbac/user/pages/UserDetailPage";
 
 export interface RouteConfig {
@@ -121,6 +123,7 @@ export interface RouteConfig {
   component: ComponentType<any>;
   requiredPermission?: string;
   requiredPermissions?: string[];
+  requireAll?: boolean;
   isPublic?: boolean;
   isModuleDriven?: boolean;
 }
@@ -202,6 +205,28 @@ export const routes: RouteConfig[] = [
 
   // RBAC
   {
+    path: "/role-requests",
+    component: RoleAccessRequestsPage,
+  },
+  {
+    path: "/roles/create",
+    component: RoleFormPage,
+    requiredPermissions: ["ROLE_CREATE", "PERMISSION_READ"],
+    requireAll: true,
+  },
+  {
+    path: "/roles/:id/edit",
+    component: RoleFormPage,
+    requiredPermissions: ["ROLE_READ", "ROLE_UPDATE", "PERMISSION_READ"],
+    requireAll: true,
+  },
+  {
+    path: "/roles/:id/clone",
+    component: RoleFormPage,
+    requiredPermissions: ["ROLE_READ", "ROLE_CREATE", "PERMISSION_READ"],
+    requireAll: true,
+  },
+  {
     path: "/departments",
     component: DepartmentManagementPage,
     requiredPermission: "DEPARTMENT_READ",
@@ -219,7 +244,8 @@ export const routes: RouteConfig[] = [
   {
     path: "/role-permissions",
     component: RolePermissionMatrixPage,
-    requiredPermission: "ROLE_UPDATE",
+    requiredPermissions: ["ROLE_READ", "PERMISSION_READ", "ROLE_UPDATE"],
+    requireAll: true,
   },
 
   // EXAMS

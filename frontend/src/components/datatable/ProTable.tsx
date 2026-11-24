@@ -45,6 +45,12 @@ interface ProTableProps<TData = any> {
      */
     renderExtraRowActions?: (row: TData) => React.ReactNode;
 
+    /** Optional row-level guard for selection and bulk actions. */
+    isRowSelectable?: (row: unknown) => boolean;
+
+    /** Optional reason to disable a row's Delete action. */
+    getDeleteDisabledReason?: (row: TData) => string | undefined;
+
     /** Optional: per-field cell override (Task table). */
     renderCell?: (row: TData, field: FieldSchema) => React.ReactNode;
 
@@ -134,6 +140,8 @@ export function ProTable<TData = any>({
     renderRowActions,
     actionsColumnWidth,
     renderExtraRowActions,
+    isRowSelectable,
+    getDeleteDisabledReason,
     renderCell,
     compactToolbar = false,
     responsiveCards = false,
@@ -292,6 +300,7 @@ export function ProTable<TData = any>({
             viewPermission={table.permission?.keys?.read}
             editPermission={table.permission?.keys?.update}
             deletePermission={table.permission?.keys?.delete}
+            deleteDisabledReason={getDeleteDisabledReason?.(row)}
             extra={renderExtraRowActions?.(row)}
         />
     );
@@ -351,7 +360,11 @@ export function ProTable<TData = any>({
                                     {isExpandable && <TableHead style={{ width: 40 }} />}
                                     {selectable && (
                                         <TableHead style={{ width: 20 }}>
-                                            <SelectAllCheckbox table={table} idField={schema.idField} />
+                                            <SelectAllCheckbox
+                                                table={table}
+                                                idField={schema.idField}
+                                                isRowSelectable={isRowSelectable}
+                                            />
                                         </TableHead>
                                     )}
                                     {showIndex && (
@@ -450,7 +463,11 @@ export function ProTable<TData = any>({
 
                                                     {selectable && (
                                                         <TableCell>
-                                                            <RowSelection id={id} table={table} />
+                                                            <RowSelection
+                                                                id={id}
+                                                                table={table}
+                                                                disabled={isRowSelectable ? !isRowSelectable(row) : false}
+                                                            />
                                                         </TableCell>
                                                     )}
 
@@ -591,6 +608,7 @@ export function ProTable<TData = any>({
                                     !(table.permission?.canUpdate ?? true)
                                 }
                                 selectable={!isBrowseMode && selectable}
+                                isRowSelectable={isRowSelectable}
                                 showIndex={!isBrowseMode && showIndex}
                                 renderCard={renderCard}
                                 layout={cardLayout}

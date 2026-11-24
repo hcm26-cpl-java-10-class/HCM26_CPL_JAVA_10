@@ -37,11 +37,16 @@ export function CellRenderer({
   if (field.type === "boolean") {
     const labels = field.booleanLabels || { true: "Yes", false: "No" };
     const label = value ? labels.true : labels.false;
-    const disableToggle = disableBooleanToggle || !onBooleanToggle || !!field.dynamicChild;
+    const rowToggleDisabled = field.booleanToggleDisabled?.(row) ?? false;
+    const disableToggle =
+      disableBooleanToggle || rowToggleDisabled || !onBooleanToggle || !!field.dynamicChild;
+    const tooltip = rowToggleDisabled
+      ? field.booleanToggleDisabledTooltip || label
+      : label;
 
     return (
       <TableCell>
-        <TooltipWrapper content={label}>
+        <TooltipWrapper content={tooltip}>
           <div className="inline-flex">
             <Switch
               checked={!!value}

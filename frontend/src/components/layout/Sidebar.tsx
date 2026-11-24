@@ -185,7 +185,7 @@ export function SidebarMenu({
             }
         }
 
-        return consolidatedGroups
+        const groups = consolidatedGroups
             .map((group) => {
                 const groupNameLower = (group.name ?? "").toLowerCase();
                 const isAssessmentGroup =
@@ -288,6 +288,33 @@ export function SidebarMenu({
                 };
             })
             .filter((group) => !group.hiddenInMenu && group.items.length > 0);
+
+        const accessRequestsItem: NavItem = {
+            title: "Access Requests",
+            url: "/role-requests",
+            icon: iconMap["shield-check"],
+            isActive: location.pathname === "/role-requests",
+        };
+        const rbacGroupIndex = groups.findIndex(
+            (group) => group.name.toLowerCase() === "rbac management",
+        );
+        if (rbacGroupIndex >= 0) {
+            const group = groups[rbacGroupIndex];
+            if (!group.items.some((item) => item.url === accessRequestsItem.url)) {
+                groups[rbacGroupIndex] = {
+                    ...group,
+                    items: [...group.items, accessRequestsItem],
+                };
+            }
+        } else {
+            groups.push({
+                id: "rbac-management-access-requests",
+                name: "RBAC Management",
+                hiddenInMenu: false,
+                items: [accessRequestsItem],
+            });
+        }
+        return groups;
     }, [location.pathname, moduleGroups, canSupervise]);
 
     // Restore the menu scroll position after remounts (each page renders its own layout),

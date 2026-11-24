@@ -11,6 +11,7 @@ interface RowActionsProps {
   viewPermission?: string;
   editPermission?: string;
   deletePermission?: string;
+  deleteDisabledReason?: string;
   /** Extra entity-specific buttons rendered after the default actions. */
   extra?: ReactNode;
 }
@@ -23,6 +24,7 @@ export function RowActions({
   viewPermission,
   editPermission,
   deletePermission,
+  deleteDisabledReason,
   extra,
 }: RowActionsProps) {
   return (
@@ -44,7 +46,8 @@ export function RowActions({
       <PermissionGate permission={deletePermission}>
         <ActionButton
           onClick={() => onDelete(row)}
-          tooltip="Delete"
+          tooltip={deleteDisabledReason ?? "Delete"}
+          disabled={Boolean(deleteDisabledReason)}
           icon={<Trash2 size={10} className="text-red-500" />}
         />
       </PermissionGate>
