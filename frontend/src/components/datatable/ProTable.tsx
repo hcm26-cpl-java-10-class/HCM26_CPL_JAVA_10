@@ -1,6 +1,7 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAutoPageSize } from "@/components/datatable/hook/useAutoPageSize";
 import type { EntityCardRendererProps } from "@/types";
+import type { FieldSchema } from "@/types/common/datatable";
 import { ChevronRight } from "lucide-react";
 import { EntityHistoryDialog } from "@/components/audit/EntityHistoryDialog";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -56,6 +57,23 @@ interface ProTableProps<TData = any> {
     /** Optional: Complete override of row actions. If provided, you have full control */
     renderRowActions?: (row: TData) => React.ReactNode;
 
+    /** Optional actions shown in browse mode, where the normal toolbar actions are hidden. */
+    browseActions?: React.ReactNode;
+
+    actionsColumnWidth?: number;
+
+    renderExtraRowActions?: (row: TData) => React.ReactNode;
+
+    isRowSelectable?: (row: unknown) => boolean;
+
+    getDeleteDisabledReason?: (row: TData) => string | undefined;
+
+    renderCell?: (row: TData, field: FieldSchema) => React.ReactNode;
+
+    compactToolbar?: boolean;
+
+    responsiveCards?: boolean;
+
     /** Optional: Custom card renderer for card view */
     renderCard?: (props: EntityCardRendererProps) => React.ReactNode;
 
@@ -92,8 +110,20 @@ interface ProTableProps<TData = any> {
     /** Hide default actions completely (for display-only tables) */
     hideActions?: boolean;
 
+    /** Hide only the default Create action while retaining import/export actions. */
+    hideCreate?: boolean;
+
     /** UI mode for datatable. browse mode is card-first with simplified controls. */
     mode?: "default" | "browse";
+
+    /** Enable row/card selection. */
+    selectable?: boolean;
+
+    /** Show the row number column/card index. */
+    showIndex?: boolean;
+
+    /** Allow custom row actions while in browse mode. */
+    browseRowActions?: boolean;
 
     /**
      * Optional: Expandable row configuration.
@@ -110,7 +140,15 @@ interface ProTableProps<TData = any> {
 export function ProTable<TData = any>({
     table,
     headerActions,
+    browseActions,
     renderRowActions,
+    actionsColumnWidth,
+    renderExtraRowActions,
+    isRowSelectable,
+    getDeleteDisabledReason,
+    renderCell,
+    compactToolbar = false,
+    responsiveCards = false,
     renderCard,
     onView,
     onEdit,
@@ -120,7 +158,11 @@ export function ProTable<TData = any>({
     autoPageSize = true,
     rowHeight = 49,
     hideActions = false,
+    hideCreate = false,
     mode = "default",
+    selectable = true,
+    showIndex = true,
+    browseRowActions = false,
     expandable,
 }: ProTableProps<TData>) {
     const { schema } = table;
@@ -157,13 +199,26 @@ export function ProTable<TData = any>({
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [detailRow, setDetailRow] = useState<TData | null>(null);
     const [historyRow, setHistoryRow] = useState<TData | null>(null);
-    const [viewMode, setViewMode] = useState<ViewMode>(isBrowseMode ? "card" : "table");
+    const [viewMode, setViewMode] = useState<ViewMode>(() =>
+        isBrowseMode ||
+        (responsiveCards && typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches)
+            ? "card"
+            : "table",
+    );
 
     useEffect(() => {
         if (isBrowseMode) {
             setViewMode("card");
         }
     }, [isBrowseMode]);
+
+    useEffect(() => {
+        if (!responsiveCards || isBrowseMode) return;
+        const media = window.matchMedia("(max-width: 640px)");
+        const updateViewMode = (event: MediaQueryListEvent) => setViewMode(event.matches ? "card" : "table");
+        media.addEventListener("change", updateViewMode);
+        return () => media.removeEventListener("change", updateViewMode);
+    }, [responsiveCards, isBrowseMode]);
 
     // Date format cycling per date-type column
     const [dateFormats, setDateFormats] = useState<Record<string, DateFormatKey>>({});
@@ -240,10 +295,11 @@ export function ProTable<TData = any>({
     const hasRowActions = canViewRow || canEditRow || canDeleteRow;
 
     const showActionsColumn = !hideActions && hasRowActions;
+    const allowBrowseRowActions = isBrowseMode && browseRowActions;
     // Audit history is only available to ADMIN (the audit API is admin-only)
     const canViewHistory =
         isAuditAdmin(user.roles) && !!table.permission?.resource;
-    const ACTION_COLUMN_WIDTH = canViewHistory ? 180 : 140;
+    const ACTION_COLUMN_WIDTH = actionsColumnWidth ?? (canViewHistory ? 180 : 140);
 
     // Default row actions renderer (uses internal modal system or custom overrides)
     const defaultRenderRowActions = (row: TData) => (
@@ -256,6 +312,8 @@ export function ProTable<TData = any>({
             viewPermission={table.permission?.keys?.read}
             editPermission={table.permission?.keys?.update}
             deletePermission={table.permission?.keys?.delete}
+            deleteDisabledReason={getDeleteDisabledReason?.(row)}
+            extra={renderExtraRowActions?.(row)}
         />
     );
 
@@ -270,11 +328,14 @@ export function ProTable<TData = any>({
             <Toolbar
                 table={table}
                 headerActions={headerActions}
+                browseActions={browseActions}
                 viewMode={effectiveViewMode}
                 onViewModeChange={setViewMode}
                 showViewModeToggle={!isBrowseMode}
                 showActions={!isBrowseMode}
                 showCardColumnToggle={!isBrowseMode}
+                compact={compactToolbar}
+                hideCreate={hideCreate}
             />
 
             <div
@@ -291,8 +352,8 @@ export function ProTable<TData = any>({
                         >
                             <colgroup>
                                 {isExpandable && <col style={{ width: 40 }} />}
-                                <col style={{ width: 20 }} />
-                                <col style={{ width: schema.indexColumnWidth || 50 }} />
+                                {selectable && <col style={{ width: 20 }} />}
+                                {showIndex && <col style={{ width: schema.indexColumnWidth || 50 }} />}
                                 {table.visibleFields.map((f: any) => (
                                     <col key={f.name} style={{ width: columnWidths[f.name] || 150 }} />
                                 ))}
@@ -301,12 +362,23 @@ export function ProTable<TData = any>({
                             <TableHeader className="bg-background z-10 sticky top-0 shadow-xs">
                                 <TableRow>
                                     {isExpandable && <TableHead style={{ width: 40 }} />}
-                                    <TableHead style={{ width: 20 }}>
-                                        <SelectAllCheckbox table={table} idField={schema.idField} />
-                                    </TableHead>
-                                    <TableHead style={{ width: schema.indexColumnWidth || 50 }} className="text-center">
-                                        {schema.indexColumnTitle || "#"}
-                                    </TableHead>
+                                    {selectable && (
+                                        <TableHead style={{ width: 20 }}>
+                                            <SelectAllCheckbox
+                                                table={table}
+                                                idField={schema.idField}
+                                                isRowSelectable={isRowSelectable}
+                                            />
+                                        </TableHead>
+                                    )}
+                                    {showIndex && (
+                                        <TableHead
+                                            style={{ width: schema.indexColumnWidth || 50 }}
+                                            className="text-center"
+                                        >
+                                            {schema.indexColumnTitle || "#"}
+                                        </TableHead>
+                                    )}
                                     {table.visibleFields.map((f: any) => (
                                         <SortableHeader
                                             key={f.name}
@@ -351,8 +423,8 @@ export function ProTable<TData = any>({
                                         const isExpanded = isExpandable && expandedRows.has(id);
                                         const expandColSpan =
                                             (isExpandable ? 1 : 0) +
-                                            1 +
-                                            1 +
+                                            (selectable ? 1 : 0) +
+                                            (showIndex ? 1 : 0) +
                                             table.visibleFields.length +
                                             (showActionsColumn ? 1 : 0);
 
@@ -396,34 +468,48 @@ export function ProTable<TData = any>({
                                                         </TableCell>
                                                     )}
 
-                                                    <TableCell>
-                                                        <RowSelection id={id} table={table} />
-                                                    </TableCell>
+                                                    {selectable && (
+                                                        <TableCell>
+                                                            <RowSelection
+                                                                id={id}
+                                                                table={table}
+                                                                disabled={isRowSelectable ? !isRowSelectable(row) : false}
+                                                            />
+                                                        </TableCell>
+                                                    )}
 
-                                                    <TableCell className="text-center text-muted-foreground font-medium">
-                                                        {schema.renderIndex
-                                                            ? schema.renderIndex(row, index, table.page, table.size)
-                                                            : (table.page || 0) * (table.size || 10) + index + 1}
-                                                    </TableCell>
+                                                    {showIndex && (
+                                                        <TableCell className="text-center text-muted-foreground font-medium">
+                                                            {schema.renderIndex
+                                                                ? schema.renderIndex(row, index, table.page, table.size)
+                                                                : (table.page || 0) * (table.size || 10) + index + 1}
+                                                        </TableCell>
+                                                    )}
 
-                                                    {table.visibleFields.map((f: any) => (
-                                                        <CellRenderer
-                                                            key={f.name}
-                                                            field={f}
-                                                            value={row[f.name]}
-                                                            relationOptions={table.relationOptions}
-                                                            disableBooleanToggle={!(table.permission?.canUpdate ?? true)}
-                                                            onBooleanToggle={(fieldName, newValue) => {
-                                                                if (!(table.permission?.canUpdate ?? true)) return;
-                                                                table.patchField(id, fieldName, newValue);
-                                                            }}
-                                                            dateFormat={
-                                                                f.type === "date"
-                                                                    ? (dateFormats[f.name] ?? "date")
-                                                                    : undefined
-                                                            }
-                                                        />
-                                                    ))}
+                                                    {table.visibleFields.map((f: any) => {
+                                                        const content = renderCell?.(row, f);
+                                                        return content !== undefined ? (
+                                                            <TableCell key={f.name}>{content}</TableCell>
+                                                        ) : (
+                                                            <CellRenderer
+                                                                key={f.name}
+                                                                field={f}
+                                                                value={row[f.name]}
+                                                                row={row}
+                                                                relationOptions={table.relationOptions}
+                                                                disableBooleanToggle={!(table.permission?.canUpdate ?? true)}
+                                                                onBooleanToggle={(fieldName, newValue) => {
+                                                                    if (!(table.permission?.canUpdate ?? true)) return;
+                                                                    table.patchField(id, fieldName, newValue);
+                                                                }}
+                                                                dateFormat={
+                                                                    f.type === "date"
+                                                                        ? (dateFormats[f.name] ?? "date")
+                                                                        : undefined
+                                                                }
+                                                            />
+                                                        );
+                                                    })}
 
                                                     {showActionsColumn && (
                                                         <TableCell
@@ -455,6 +541,7 @@ export function ProTable<TData = any>({
                                                                                   <CellRenderer
                                                                                       field={f}
                                                                                       value={row[f.name]}
+                                                                                      row={row}
                                                                                       relationOptions={
                                                                                           table.relationOptions
                                                                                       }
@@ -512,9 +599,11 @@ export function ProTable<TData = any>({
                             <CardView
                                 table={table}
                                 onRowClick={cardRowClickHandler}
-                                showActions={!isBrowseMode && showActionsColumn}
+                                showActions={(!isBrowseMode || allowBrowseRowActions) && showActionsColumn}
                                 renderRowActions={
-                                    !isBrowseMode && showActionsColumn ? finalRenderRowActions : undefined
+                                    (!isBrowseMode || allowBrowseRowActions) && showActionsColumn
+                                        ? finalRenderRowActions
+                                        : undefined
                                 }
                                 onView={onView || setDetailRow}
                                 onEdit={onEdit || table.openEdit}
@@ -522,8 +611,9 @@ export function ProTable<TData = any>({
                                 disableBooleanToggle={
                                     isBrowseMode || !(table.permission?.canUpdate ?? true)
                                 }
-                                selectable={!isBrowseMode}
-                                showIndex={!isBrowseMode}
+                                selectable={!isBrowseMode && selectable}
+                                isRowSelectable={isRowSelectable}
+                                showIndex={!isBrowseMode && showIndex}
                                 renderCard={renderCard}
                                 onBooleanToggle={(id, fieldName, newValue) => {
                                     if (isBrowseMode) return;
@@ -544,7 +634,7 @@ export function ProTable<TData = any>({
                 table={table}
                 isAutoSize={isAutoSize}
                 autoSize={calculatedSize}
-                showSelectionSummary={!isBrowseMode}
+                showSelectionSummary={!isBrowseMode && selectable}
                 onPageSizeChange={(value) => {
                     if (value === "auto") {
                         setIsAutoSize(true);

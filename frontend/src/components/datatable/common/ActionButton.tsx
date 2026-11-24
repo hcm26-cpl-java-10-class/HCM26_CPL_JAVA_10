@@ -1,13 +1,14 @@
 import { GripVertical } from "lucide-react";
 import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
 import { Button } from "@/components/ui/button";
+import type { ReactNode } from "react";
 
 interface ActionButtonProps {
   onClick: () => void;
   title?: string;
   tooltip?: string;
   variant?: "outline" | "ghost" | "default" | "destructive" | "secondary";
-  icon?: React.ReactNode;
+  icon?: ReactNode;
   disabled?: boolean;
   className?: string;
 }
@@ -21,19 +22,34 @@ const ActionButton = ({
   disabled = false,
   className,
 }: ActionButtonProps) => {
+  const button = (
+    <Button
+      variant={variant || "outline"}
+      size={title ? "default" : "icon"}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={title ?? tooltip}
+      className={className}
+    >
+      {icon}
+      {title && <span className="px-1">{title}</span>}
+    </Button>
+  );
+
   return (
     <TooltipWrapper content={tooltip}>
-      <Button
-        variant={variant || "outline"}
-        size={title ? "default" : "icon"}
-        aria-label={title || tooltip}
-        onClick={onClick}
-        disabled={disabled}
-        className={className}
-      >
-        {icon}
-        {title && <span className="px-1">{title}</span>}
-      </Button>
+      {disabled ? (
+        <span
+          className="inline-flex"
+          tabIndex={0}
+          aria-label={title ?? tooltip}
+          title={tooltip}
+        >
+          {button}
+        </span>
+      ) : (
+        button
+      )}
     </TooltipWrapper>
   );
 };

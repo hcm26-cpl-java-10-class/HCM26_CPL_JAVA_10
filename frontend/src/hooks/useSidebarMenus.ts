@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 
 export type SidebarModule = ModuleDTO & {
     name?: string;
+    hiddenInMenu?: boolean;
 };
 
 export type SidebarModuleGroup = ModuleGroupDTO & {

@@ -15,6 +15,7 @@ export { OverflowBadges } from "./OverflowBadges";
 interface CellRendererProps {
   field: FieldSchema;
   value: any;
+  row?: unknown;
   relationOptions?: Record<string, any[]>;
   onBooleanToggle?: (fieldName: string, newValue: boolean) => void;
   disableBooleanToggle?: boolean;
@@ -24,19 +25,30 @@ interface CellRendererProps {
 export function CellRenderer({
   field,
   value,
+  row,
   relationOptions = {},
   onBooleanToggle,
   disableBooleanToggle = false,
   dateFormat,
 }: CellRendererProps) {
+  const customCell = field.renderCell?.(value, row);
+  if (customCell !== undefined) {
+    return <TableCell>{customCell}</TableCell>;
+  }
+
   if (field.type === "boolean") {
     const labels = field.booleanLabels || { true: "Yes", false: "No" };
     const label = value ? labels.true : labels.false;
-    const disableToggle = disableBooleanToggle || !onBooleanToggle || !!field.dynamicChild;
+    const rowToggleDisabled = field.booleanToggleDisabled?.(row) ?? false;
+    const disableToggle =
+      disableBooleanToggle || rowToggleDisabled || !onBooleanToggle || !!field.dynamicChild;
+    const tooltip = rowToggleDisabled
+      ? field.booleanToggleDisabledTooltip || label
+      : label;
 
     return (
       <TableCell>
-        <TooltipWrapper content={label}>
+        <TooltipWrapper content={tooltip}>
           <div className="inline-flex">
             <Switch
               checked={!!value}

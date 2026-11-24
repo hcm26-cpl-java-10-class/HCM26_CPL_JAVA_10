@@ -8,6 +8,7 @@ import type { FieldSchema } from "@/types";
 interface CardFieldValueProps {
   field: FieldSchema;
   value: any;
+  row?: unknown;
   relationOptions: Record<string, any[]>;
   onBooleanToggle?: (fieldName: string, newValue: boolean) => void;
   disableBooleanToggle?: boolean;
@@ -18,23 +19,38 @@ const MAX_CARD_BADGES = 3;
 export function CardFieldValue({
   field,
   value,
+  row,
   relationOptions,
   onBooleanToggle,
   disableBooleanToggle = false,
 }: CardFieldValueProps) {
+  if (field.renderCell) {
+    const rendered = field.renderCell(value, row);
+    if (rendered !== undefined) return <>{rendered}</>;
+  }
+
   if (field.type === "boolean") {
     const labels = field.booleanLabels || { true: "Yes", false: "No" };
     const label = value ? labels.true : labels.false;
-    const disableToggle = disableBooleanToggle || !onBooleanToggle || !!field.dynamicChild;
+    const rowToggleDisabled = field.booleanToggleDisabled?.(row) ?? false;
+    const disableToggle =
+      disableBooleanToggle || rowToggleDisabled || !onBooleanToggle || !!field.dynamicChild;
+    const tooltip = rowToggleDisabled
+      ? field.booleanToggleDisabledTooltip || label
+      : label;
 
     return (
       <div className="flex items-center gap-2">
-        <Switch
-          checked={!!value}
-          disabled={disableToggle}
-          onCheckedChange={(checked) => onBooleanToggle?.(field.name, checked)}
-          className="data-[state=checked]:bg-primary data-[state=unchecked]:bg-primary/40 scale-90"
-        />
+        <TooltipWrapper content={tooltip}>
+          <span className="inline-flex">
+            <Switch
+              checked={!!value}
+              disabled={disableToggle}
+              onCheckedChange={(checked) => onBooleanToggle?.(field.name, checked)}
+              className="data-[state=checked]:bg-primary data-[state=unchecked]:bg-primary/40 scale-90"
+            />
+          </span>
+        </TooltipWrapper>
         <span className="text-xs text-muted-foreground">{label}</span>
       </div>
     );

@@ -26,6 +26,7 @@ import { apiErrorMessage } from "@/utils/api-error.utils";
 const DYNAMIC_FIELD_PREFIX = "__dynamic__";
 
 interface UseProTableOptions {
+  queryKeyRoot?: string;
   permissionOverrides?: Partial<{
     canRead: boolean;
     canCreate: boolean;
@@ -295,7 +296,7 @@ export function useProTable(api: any, schema: EntitySchema, options: UseProTable
   }, [relationFields, relationQueries, hasAuditUserFields, auditUsersQuery.data, schema.fields]);
 
   const queryKey = [
-    schema.entityName,
+    options.queryKeyRoot ?? schema.entityName,
     pagination.page,
     pagination.size,
     currentSort,
@@ -731,6 +732,7 @@ export function useProTable(api: any, schema: EntitySchema, options: UseProTable
     total: query.data?.totalElements ?? 0,
     loading: query.isLoading,
     isFetching: query.isFetching,
+    refetch: query.refetch,
 
     page: pagination.page,
     size: pagination.size,

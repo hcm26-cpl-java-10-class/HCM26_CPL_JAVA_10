@@ -7,6 +7,8 @@ import RegisterPage from "@/pages/auth/RegisterPage";
 import NotFoundPage from "@/pages/error/NotFoundPage";
 import { Unauthorized } from "@/pages/error/Unauthorized";
 import { Dashboard } from "@/pages/management/dashboard";
+import RolePermissionMatrixPage from "@/pages/management/rbac/permission/RolePermissionMatrixPage";
+import RoleFormPage from "@/pages/management/rbac/role/RoleFormPage";
 import ExamManagementPage from "@/pages/management/exam";
 import TopicMarkGradebookDemoPage from "@/pages/management/demo/topic_mark_gradebook";
 import StudentExamList from "@/pages/student/StudentExamList";
@@ -23,12 +25,15 @@ import type { ComponentType } from "react";
 import { buildEntityRoutes } from "./build-router";
 import AuditLogPage from "@/pages/management/audit-log";
 import LocationPage from "@/pages/management/rbac/location";
+import RoleAccessRequestsPage from "@/pages/management/rbac/role-request";
+import { UserDetailPage } from "@/pages/management/rbac/user/pages/UserDetailPage";
 
 export interface RouteConfig {
   path: string;
   component: ComponentType<any>;
   requiredPermission?: string;
   requiredPermissions?: string[];
+  requireAll?: boolean;
   isPublic?: boolean;
   isModuleDriven?: boolean;
 }
@@ -68,7 +73,29 @@ export const routes: RouteConfig[] = [
   { path: "/modules", component: ModulesPage, requiredPermission: "MENU_READ" },
 
   { path: "/dashboard", component: Dashboard, isModuleDriven: true },
-  { path: "/exams", component: ExamManagementPage, isModuleDriven: true },
+  // RBAC
+  {
+    path: "/role-requests",
+    component: RoleAccessRequestsPage,
+  },
+  {
+    path: "/roles/create",
+    component: RoleFormPage,
+    requiredPermissions: ["ROLE_CREATE", "PERMISSION_READ"],
+    requireAll: true,
+  },
+  {
+    path: "/roles/:id/edit",
+    component: RoleFormPage,
+    requiredPermissions: ["ROLE_READ", "ROLE_UPDATE", "PERMISSION_READ"],
+    requireAll: true,
+  },
+  {
+    path: "/roles/:id/clone",
+    component: RoleFormPage,
+    requiredPermissions: ["ROLE_READ", "ROLE_CREATE", "PERMISSION_READ"],
+    requireAll: true,
+  },
   {
     path: "/locations",
     component: LocationPage,  
@@ -78,6 +105,25 @@ export const routes: RouteConfig[] = [
     path: "/management/rbac/locations",
     component: LocationPage,
     requiredPermission: "LOCATION_READ",
+  },
+  {
+    path: "/users/:id",
+    component: UserDetailPage,
+    requiredPermission: "USER_READ",
+  },
+  {
+    path: "/role-permissions",
+    component: RolePermissionMatrixPage,
+    requiredPermissions: ["ROLE_READ", "PERMISSION_READ", "ROLE_UPDATE"],
+    requireAll: true,
+  },
+
+  // EXAMS
+  {
+    path: "/exams",
+    component: ExamManagementPage,
+    requiredPermission: "EXAM_READ",
+    isModuleDriven: true,
   },
 
   // TOPIC MARKS

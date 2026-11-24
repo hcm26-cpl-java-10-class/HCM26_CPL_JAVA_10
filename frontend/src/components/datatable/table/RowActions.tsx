@@ -1,4 +1,5 @@
 import { Eye, History, Pen, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 import ActionButton from "../common/ActionButton";
 import { PermissionGate } from "@/components/PermissionGate";
 
@@ -11,6 +12,8 @@ interface RowActionsProps {
   viewPermission?: string;
   editPermission?: string;
   deletePermission?: string;
+  deleteDisabledReason?: string;
+  extra?: ReactNode;
 }
 
 export function RowActions({
@@ -22,6 +25,8 @@ export function RowActions({
   viewPermission,
   editPermission,
   deletePermission,
+  deleteDisabledReason,
+  extra,
 }: RowActionsProps) {
   return (
     <>
@@ -49,10 +54,12 @@ export function RowActions({
       <PermissionGate permission={deletePermission}>
         <ActionButton
           onClick={() => onDelete(row)}
-          tooltip="Delete"
+          tooltip={deleteDisabledReason ?? "Delete"}
+          disabled={Boolean(deleteDisabledReason)}
           icon={<Trash2 size={10} className="text-red-500" />}
         />
       </PermissionGate>
+      {extra}
     </>
   );
 }

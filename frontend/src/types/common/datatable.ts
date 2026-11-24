@@ -94,7 +94,11 @@ export interface FieldSchema {
 
   filterOptions?: { label: string; value: any }[];
 
+  filterMultiple?: boolean;
+
   editable?: boolean;
+
+  required?: boolean;
 
   visible?: boolean;
 
@@ -113,6 +117,12 @@ export interface FieldSchema {
     falseColor?: string;
   };
 
+  /** Disable boolean toggling for specific rows. */
+  booleanToggleDisabled?: (row: unknown) => boolean;
+
+  /** Tooltip shown when a row-specific boolean toggle is disabled. */
+  booleanToggleDisabledTooltip?: string;
+
   relation?: RelationConfig;
 
   validation?: FieldValidation;
@@ -125,6 +135,8 @@ export interface FieldSchema {
   dynamicChild?: DynamicChildMeta;
 
   bold?: boolean;
+
+  renderCell?: (value: any, row: any) => React.ReactNode;
 
   expandable?: boolean;
 

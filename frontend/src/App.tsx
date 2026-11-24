@@ -19,33 +19,9 @@ function AppRoutes() {
 
     const homePath = isAuthenticated ? getHomePathByRole(activeRole, permissions) : "/login";
 
-    // Create component lookup map from module-driven routes
-    const explicitOverrides: Record<string, any> = {
-        "/courses": routes.find((r) => r.path === "/courses")?.component,
-        "/enrollments": routes.find((r) => r.path === "/enrollments")?.component,
-        "/course-enrollments": routes.find((r) => r.path === "/course-enrollments")?.component,
-        "/my-learning": routes.find((r) => r.path === "/my-learning")?.component,
-        "/fams/my-learning": routes.find((r) => r.path === "/fams/my-learning")?.component,
-        "/learning": routes.find((r) => r.path === "/learning")?.component,
-        "/profile": routes.find((r) => r.path === "/profile")?.component,
-        "/fams/profile": routes.find((r) => r.path === "/fams/profile")?.component,
-        "/fams/ho-so-ca-nhan-oi-mat-khau": routes.find((r) => r.path === "/fams/ho-so-ca-nhan-oi-mat-khau")?.component,
-        "/fams/ho-so-ca-nhan-doi-mat-khau": routes.find((r) => r.path === "/fams/ho-so-ca-nhan-doi-mat-khau")?.component,
-    };
-
-    const componentRegistry = {
-        ...Object.fromEntries(
-            routes.filter((r) => r.isModuleDriven).map((r) => [r.path, r.component]),
-        ),
-        ...explicitOverrides,
-    };
-
-    // Get non-module routes (frontend-controlled), ensuring essential app routes are always registered
-    const staticRoutes = [
-        ...routes.filter((r) => !r.isModuleDriven),
-        { path: "/courses", component: routes.find((r) => r.path === "/courses")?.component },
-        { path: "/enrollments", component: routes.find((r) => r.path === "/enrollments")?.component },
-    ].filter((r): r is any => !!r && !!r.component);
+    const componentRegistry = Object.fromEntries(routes.map((route) => [route.path, route]));
+    const menuPaths = new Set(moduleGroups.flatMap((group) => group.modules.map((module) => module.url)));
+    const staticRoutes = routes.filter((route) => !route.isModuleDriven && !menuPaths.has(route.path));
 
     return (
         <Routes>
@@ -56,10 +32,17 @@ function AppRoutes() {
             {moduleGroups.flatMap((group) =>
                 group.modules.map((m) => {
                     if (!m.url) return null;
-                    const Component = componentRegistry[m.url];
+                    const registered = componentRegistry[m.url];
+                    const Component = registered?.component;
 
                     if (!Component) {
-                        return <Route key={`missing-${m.id ?? m.url}`} path={m.url} element={<Navigate to="/not-found-page" replace />} />;
+                        return (
+                            <Route
+                                key={`missing-${m.id ?? m.url}`}
+                                path={m.url}
+                                element={<Navigate to="/not-found-page" replace />}
+                            />
+                        );
                     }
 
                     return (
@@ -67,7 +50,11 @@ function AppRoutes() {
                             key={m.id}
                             path={m.url}
                             element={
-                                <ProtectedRoute requiredPermission={m.requiredPermission}>
+                                <ProtectedRoute
+                                    requiredPermission={m.requiredPermission ?? registered.requiredPermission}
+                                    requiredPermissions={registered.requiredPermissions}
+                                    requireAll={registered?.requireAll}
+                                >
                                     <Component />
                                 </ProtectedRoute>
                             }
@@ -89,7 +76,11 @@ function AppRoutes() {
                         key={index}
                         path={route.path}
                         element={
-                            <ProtectedRoute requiredPermission={route.requiredPermission}>
+                            <ProtectedRoute
+                                requiredPermission={route.requiredPermission}
+                                requiredPermissions={route.requiredPermissions}
+                                requireAll={route.requireAll}
+                            >
                                 <Component />
                             </ProtectedRoute>
                         }

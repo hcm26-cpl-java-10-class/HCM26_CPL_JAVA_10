@@ -7,8 +7,7 @@ export function isEmptyValue(value: any): boolean {
 
 export function isFieldRequired(field: FieldSchema, isEdit: boolean): boolean {
   const v = field.validation;
-  if (!v) return false;
-  return !!v.required || (!!v.requiredOnCreate && !isEdit);
+  return !!field.required || !!v?.required || (!!v?.requiredOnCreate && !isEdit);
 }
 
 /** Validates one field and returns its error messages (empty array = valid). */
@@ -19,7 +18,7 @@ export function validateField(
   isEdit: boolean
 ): string[] {
   const v = field.validation;
-  if (!v) return [];
+  if (!v && !field.required) return [];
 
   const errors: string[] = [];
   const label = field.label;
@@ -33,18 +32,18 @@ export function validateField(
 
   if (!empty && typeof value === "string") {
     const text = value.trim();
-    if (v.minLength !== undefined && text.length < v.minLength) {
+    if (v?.minLength !== undefined && text.length < v.minLength) {
       errors.push(`${label} must be at least ${v.minLength} characters.`);
     }
-    if (v.maxLength !== undefined && value.length > v.maxLength) {
+    if (v?.maxLength !== undefined && value.length > v.maxLength) {
       errors.push(`${label} must be at most ${v.maxLength} characters.`);
     }
-    if (v.pattern && !v.pattern.test(text)) {
+    if (v?.pattern && !v.pattern.test(text)) {
       errors.push(v.patternMessage ?? `${label} is not valid.`);
     }
   }
 
-  const custom = v.validate?.(value, form, { isEdit });
+  const custom = v?.validate?.(value, form, { isEdit });
   if (custom) errors.push(custom);
 
   return errors;
