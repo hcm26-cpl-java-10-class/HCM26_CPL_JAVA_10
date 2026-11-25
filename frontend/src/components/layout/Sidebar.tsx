@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { LucideIcon } from "lucide-react";
-import { LogOutIcon } from "lucide-react";
+import { LogOutIcon, type LucideIcon } from "lucide-react";
 import { authApi } from "@/api/features/auth.api";
 import { iconMap } from "@/components/datatable/iconMap";
 import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
@@ -161,18 +160,37 @@ export function SidebarMenu() {
             icon: resolveIcon("shield-check"),
             isActive: location.pathname === "/role-requests",
         };
+        const roleDelegationsItem: NavItem = {
+            title: "Role Delegations",
+            url: "/role-delegations",
+            icon: resolveIcon("shield-check"),
+            isActive: location.pathname === "/role-delegations",
+        };
         const rbacGroup = groups.find((group) => group.name.toLowerCase() === "rbac management");
         if (rbacGroup) {
-            if (!rbacGroup.items.some((item) => item.url === accessRequestsItem.url)) {
-                rbacGroup.items.push(accessRequestsItem);
+            const additionalItems = [accessRequestsItem, roleDelegationsItem].filter(
+                (newItem) => !rbacGroup.items.some((item) => item.url === newItem.url),
+            );
+            if (additionalItems.length > 0) {
+                rbacGroup.items.push(...additionalItems);
             }
         } else {
             groups.push({
                 id: "rbac-management-access-requests",
                 name: "RBAC Management",
-                items: [accessRequestsItem],
+                items: [accessRequestsItem, roleDelegationsItem],
             });
         }
+
+        const seenUrls = new Set<string>();
+        for (const group of groups) {
+            group.items = group.items.filter((item) => {
+                if (seenUrls.has(item.url)) return false;
+                seenUrls.add(item.url);
+                return true;
+            });
+        }
+
         return groups;
     }, [canManageCourse, location.pathname, moduleGroups]);
 

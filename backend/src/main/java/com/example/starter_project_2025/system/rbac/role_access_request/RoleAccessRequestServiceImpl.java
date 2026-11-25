@@ -5,6 +5,7 @@ import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.CreateRoleAccessRequestRequest;
+import com.example.starter_project_2025.system.rbac.role_access_request.dto.RevokeRoleAccessRequestRequest;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.ReviewRoleAccessRequestRequest;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.RoleAccessOptionResponse;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.RoleAccessRequestResponse;
@@ -189,6 +190,30 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
     }
 
     @Override
+    public RoleAccessRequestResponse revoke(Long id, RevokeRoleAccessRequestRequest revoke) {
+        requireAdministrator();
+        User revoker = getCurrentUser();
+        RoleAccessRequest request = findRequestForUpdate(id);
+        if (request.getStatus() != RoleAccessRequestStatus.APPROVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only approved requests can be revoked");
+        }
+
+        User requester = requestRepository.findUserByIdForUpdate(request.getRequester().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The requester no longer exists"));
+        Role requestedRole = request.getRequestedRole();
+        if (requestedRole != null) {
+            requester.getRoles().removeIf(role -> role.getId().equals(requestedRole.getId()));
+            userRepository.save(requester);
+        }
+
+        request.setStatus(RoleAccessRequestStatus.REVOKED);
+        request.setRevokedBy(revoker);
+        request.setRevokedAt(LocalDateTime.now());
+        request.setRevokeReason(normalizeOptionalNote(revoke.revokeReason()));
+        return toResponse(requestRepository.save(request));
+    }
+
+    @Override
     public RoleAccessRequestResponse cancel(Long id) {
         User currentUser = getCurrentUser();
         RoleAccessRequest request = findRequestForUpdate(id);
@@ -304,6 +329,7 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
         User requester = request.getRequester();
         User reviewer = request.getReviewer();
         Role requestedRole = request.getRequestedRole();
+        User revokedBy = request.getRevokedBy();
         return new RoleAccessRequestResponse(
                 request.getId(),
                 requester.getId(),
@@ -318,6 +344,11 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
                 reviewer == null ? null : reviewer.getEmail(),
                 request.getReviewNote(),
                 request.getReviewedAt(),
+                revokedBy == null ? null : revokedBy.getId(),
+                revokedBy == null ? null : revokedBy.getFullName(),
+                revokedBy == null ? null : revokedBy.getEmail(),
+                request.getRevokedAt(),
+                request.getRevokeReason(),
                 request.getCreatedAt(),
                 request.getUpdatedAt()
         );

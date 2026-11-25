@@ -5,7 +5,8 @@ export type RoleAccessRequestStatus =
   | "PENDING"
   | "APPROVED"
   | "REJECTED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "REVOKED";
 
 export interface RoleAccessRequestDTO {
   id: number;
@@ -21,6 +22,11 @@ export interface RoleAccessRequestDTO {
   reviewerEmail: string | null;
   reviewNote: string | null;
   reviewedAt: string | null;
+  revokedById: number | null;
+  revokedByName: string | null;
+  revokedByEmail: string | null;
+  revokedAt: string | null;
+  revokeReason: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -115,6 +121,13 @@ export const roleAccessRequestApi = {
     (
       await axiosInstance.patch<RoleAccessRequestDTO>(`${path}/${id}/reject`, {
         reviewNote,
+      })
+    ).data,
+
+  revoke: async (id: number, revokeReason: string) =>
+    (
+      await axiosInstance.patch<RoleAccessRequestDTO>(`${path}/${id}/revoke`, {
+        revokeReason: revokeReason || null,
       })
     ).data,
 

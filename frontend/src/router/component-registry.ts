@@ -26,6 +26,7 @@ import { buildEntityRoutes } from "./build-router";
 import AuditLogPage from "@/pages/management/audit-log";
 import LocationPage from "@/pages/management/rbac/location";
 import RoleAccessRequestsPage from "@/pages/management/rbac/role-request";
+import RoleDelegationsPage from "@/pages/management/rbac/role-delegation";
 import { UserDetailPage } from "@/pages/management/rbac/user/pages/UserDetailPage";
 
 export interface RouteConfig {
@@ -77,6 +78,10 @@ export const routes: RouteConfig[] = [
   {
     path: "/role-requests",
     component: RoleAccessRequestsPage,
+  },
+  {
+    path: "/role-delegations",
+    component: RoleDelegationsPage,
   },
   {
     path: "/roles/create",

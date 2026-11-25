@@ -4,5 +4,6 @@ public enum RoleAccessRequestStatus {
     PENDING,
     APPROVED,
     REJECTED,
-    CANCELLED
+    CANCELLED,
+    REVOKED
 }

@@ -1,6 +1,7 @@
 package com.example.starter_project_2025.system.rbac.role_access_request;
 
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.CreateRoleAccessRequestRequest;
+import com.example.starter_project_2025.system.rbac.role_access_request.dto.RevokeRoleAccessRequestRequest;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.ReviewRoleAccessRequestRequest;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.RoleAccessOptionResponse;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.RoleAccessRequestResponse;
@@ -83,6 +84,14 @@ public class RoleAccessRequestController {
             @Valid @RequestBody ReviewRoleAccessRequestRequest request
     ) {
         return ResponseEntity.ok(service.reject(id, request));
+    }
+
+    @PatchMapping("/{id}/revoke")
+    public ResponseEntity<RoleAccessRequestResponse> revoke(
+            @PathVariable Long id,
+            @Valid @RequestBody RevokeRoleAccessRequestRequest request
+    ) {
+        return ResponseEntity.ok(service.revoke(id, request));
     }
 
     @PatchMapping("/{id}/cancel")
