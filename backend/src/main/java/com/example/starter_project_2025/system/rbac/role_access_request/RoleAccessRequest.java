@@ -75,4 +75,16 @@ public class RoleAccessRequest extends BaseEntity {
 
     @Column(name = "reviewed_at")
     LocalDateTime reviewedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "revoked_by_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    User revokedBy;
+
+    @Column(name = "revoked_at")
+    LocalDateTime revokedAt;
+
+    @Size(max = 500)
+    @Column(name = "revoke_reason", length = 500)
+    String revokeReason;
 }

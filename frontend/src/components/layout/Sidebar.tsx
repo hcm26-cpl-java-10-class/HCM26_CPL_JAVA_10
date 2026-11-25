@@ -295,15 +295,23 @@ export function SidebarMenu({
             icon: iconMap["shield-check"],
             isActive: location.pathname === "/role-requests",
         };
+        const roleDelegationsItem: NavItem = {
+            title: "Role Delegations",
+            url: "/role-delegations",
+            icon: iconMap["shield-check"],
+            isActive: location.pathname === "/role-delegations",
+        };
         const rbacGroupIndex = groups.findIndex(
             (group) => group.name.toLowerCase() === "rbac management",
         );
         if (rbacGroupIndex >= 0) {
             const group = groups[rbacGroupIndex];
-            if (!group.items.some((item) => item.url === accessRequestsItem.url)) {
+            const additionalItems = [accessRequestsItem, roleDelegationsItem]
+                .filter((newItem) => !group.items.some((item) => item.url === newItem.url));
+            if (additionalItems.length > 0) {
                 groups[rbacGroupIndex] = {
                     ...group,
-                    items: [...group.items, accessRequestsItem],
+                    items: [...group.items, ...additionalItems],
                 };
             }
         } else {
@@ -311,7 +319,7 @@ export function SidebarMenu({
                 id: "rbac-management-access-requests",
                 name: "RBAC Management",
                 hiddenInMenu: false,
-                items: [accessRequestsItem],
+                items: [accessRequestsItem, roleDelegationsItem],
             });
         }
         return groups;

@@ -35,7 +35,7 @@ import type { EntitySchema } from "@/types";
 import { ADMIN_ROLE, normalizeRole } from "@/utils/rbac.utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import axios from "axios";
-import { Ban, Check, Eye, Plus, X } from "lucide-react";
+import { Ban, Check, Eye, Plus, RotateCcw, X } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -50,6 +50,7 @@ const STATUS_OPTIONS: { label: string; value: RoleAccessRequestStatus }[] = [
   { label: "Approved", value: "APPROVED" },
   { label: "Rejected", value: "REJECTED" },
   { label: "Cancelled", value: "CANCELLED" },
+  { label: "Revoked", value: "REVOKED" },
 ];
 
 const statusStyles: Record<RoleAccessRequestStatus, string> = {
@@ -61,6 +62,8 @@ const statusStyles: Record<RoleAccessRequestStatus, string> = {
     "border-red-300 bg-red-100 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
   CANCELLED:
     "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+  REVOKED:
+    "border-violet-300 bg-violet-100 text-violet-900 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200",
 };
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -178,8 +181,8 @@ function buildRequestSchema(roles: RoleAccessOption[]): EntitySchema {
         label: "Created At",
         type: "datetime",
         sortable: true,
-        width: 180,
-        minWidth: 170,
+        width: 220,
+        minWidth: 210,
         renderCell: (value) => (
           <span className="whitespace-nowrap tabular-nums">
             {formatDateTime(value)}
@@ -209,6 +212,9 @@ export default function RoleAccessRequestsPage() {
   } | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [reviewNoteError, setReviewNoteError] = useState("");
+  const [revokeTarget, setRevokeTarget] =
+    useState<RoleAccessRequestDTO | null>(null);
+  const [revokeReason, setRevokeReason] = useState("");
 
   const rolesQuery = useQuery({
     queryKey: ["role-access-request", "roles"],
@@ -302,6 +308,22 @@ export default function RoleAccessRequestsPage() {
       toast.error(getErrorMessage(error, "Unable to cancel the request.")),
   });
 
+  const revokeMutation = useMutation({
+    mutationFn: ({ requestId, revokeReason }: { requestId: number; revokeReason: string }) =>
+      roleAccessRequestApi.revoke(requestId, revokeReason.trim()),
+    onSuccess: (response) => {
+      toast.success("Role access revoked.");
+      setRevokeTarget(null);
+      setRevokeReason("");
+      setViewingRequest((current) =>
+        current?.id === response.id ? response : current,
+      );
+      void table.refetch();
+    },
+    onError: (error) =>
+      toast.error(getErrorMessage(error, "Unable to revoke the role access.")),
+  });
+
   const openReview = (
     request: RoleAccessRequestDTO,
     action: ReviewAction,
@@ -340,6 +362,15 @@ export default function RoleAccessRequestsPage() {
     });
   };
 
+  const submitRevoke = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!revokeTarget) return;
+    revokeMutation.mutate({
+      requestId: revokeTarget.id,
+      revokeReason,
+    });
+  };
+
   const currentEmail = user.email.trim().toLowerCase();
 
   return (
@@ -365,7 +396,7 @@ export default function RoleAccessRequestsPage() {
           selectable={false}
           showIndex={false}
           headerActions={null}
-          actionsColumnWidth={isAdmin ? 250 : 150}
+          actionsColumnWidth={isAdmin ? 310 : 150}
           renderRowActions={(request) => (
             <div className="flex flex-wrap items-center gap-1">
               <ActionButton
@@ -373,6 +404,22 @@ export default function RoleAccessRequestsPage() {
                 tooltip="View"
                 icon={<Eye size={14} />}
               />
+              {request.status === "APPROVED" && isAdmin && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 border-violet-300 px-2 text-violet-700 hover:bg-violet-50 hover:text-violet-800"
+                  disabled={revokeMutation.isPending}
+                  onClick={() => {
+                    setRevokeTarget(request);
+                    setRevokeReason("");
+                  }}
+                >
+                  <RotateCcw />
+                  Revoke
+                </Button>
+              )}
               {request.status === "PENDING" && isAdmin && (
                 <>
                   <Button
@@ -597,6 +644,36 @@ export default function RoleAccessRequestsPage() {
                   ? formatDateTime(viewingRequest.reviewedAt)
                   : "—"}
               </Detail>
+              {viewingRequest.status === "REVOKED" && (
+                <>
+                  <Detail label="Revoked By">
+                    {viewingRequest.revokedByName ? (
+                      <>
+                        <span className="font-medium">
+                          {viewingRequest.revokedByName}
+                        </span>
+                        {viewingRequest.revokedByEmail && (
+                          <span className="block text-sm text-muted-foreground">
+                            {viewingRequest.revokedByEmail}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </Detail>
+                  <Detail label="Revoked At">
+                    {viewingRequest.revokedAt
+                      ? formatDateTime(viewingRequest.revokedAt)
+                      : "—"}
+                  </Detail>
+                  <Detail label="Revoke Reason">
+                    <p className="whitespace-pre-wrap break-words">
+                      {viewingRequest.revokeReason || "—"}
+                    </p>
+                  </Detail>
+                </>
+              )}
             </div>
           )}
         </SheetContent>
@@ -683,6 +760,62 @@ export default function RoleAccessRequestsPage() {
                   : reviewTarget?.action === "approve"
                     ? "Approve"
                     : "Reject"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={revokeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !revokeMutation.isPending) {
+            setRevokeTarget(null);
+            setRevokeReason("");
+          }
+        }}
+      >
+        <DialogContent>
+          <form onSubmit={submitRevoke}>
+            <DialogHeader>
+              <DialogTitle>Revoke Role Access</DialogTitle>
+              <DialogDescription>
+                Revoke {revokeTarget?.roleName} from{" "}
+                {revokeTarget?.requesterName}? This removes the role from the
+                requester.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-2 py-4">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="request-revoke-reason">Revoke Reason</Label>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {revokeReason.length} / 500
+                </span>
+              </div>
+              <Textarea
+                id="request-revoke-reason"
+                value={revokeReason}
+                maxLength={500}
+                rows={4}
+                placeholder="Optionally explain why this role is being revoked."
+                onChange={(event) => setRevokeReason(event.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRevokeTarget(null)}
+                disabled={revokeMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={revokeMutation.isPending}
+              >
+                {revokeMutation.isPending ? "Revoking..." : "Revoke Role"}
               </Button>
             </DialogFooter>
           </form>
