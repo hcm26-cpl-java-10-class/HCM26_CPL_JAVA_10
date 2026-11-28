@@ -20,11 +20,15 @@ public abstract class StudentMapper implements BaseCrudMapper<Student, StudentDT
     @Mapping(target = "passwordHash", ignore = true)
     @Mapping(target = "password", ignore = true)
     @Mapping(target = "mustChangePassword", ignore = true)
+    @Mapping(target = "locked", ignore = true)
+    @Mapping(target = "departments", ignore = true)
     public abstract Student toEntity(StudentDTO dto);
 
     @Override
+    @Mapping(target = "accountStatus", expression = "java(mapAccountStatus(entity))")
     @Mapping(target = "trainingClassIds", ignore = true)
     @Mapping(target = "trainingClass", ignore = true)
+    @Mapping(target = "departmentNames", ignore = true)
     public abstract StudentDTO toResponse(Student entity);
 
     @AfterMapping
@@ -44,11 +48,32 @@ public abstract class StudentMapper implements BaseCrudMapper<Student, StudentDT
                 .collect(java.util.stream.Collectors.joining(", ")));
     }
 
+    @AfterMapping
+    protected void mapDepartments(Student entity, @MappingTarget StudentDTO dto) {
+        if (entity == null || entity.getDepartments() == null) return;
+        dto.setDepartmentNames(entity.getDepartments().stream()
+                .map(department -> department.getName() == null || department.getName().isBlank()
+                        ? department.getCode()
+                        : department.getName())
+                .filter(name -> name != null && !name.isBlank())
+                .distinct()
+                .sorted()
+                .toList());
+    }
+
+    protected String mapAccountStatus(Student student) {
+        if (Boolean.FALSE.equals(student.getIsActive())) return "INACTIVE";
+        if (Boolean.TRUE.equals(student.getLocked())) return "LOCKED";
+        return "ACTIVE";
+    }
+
     @Override
     @IgnoreAuditFields
     @Mapping(target = "passwordHash", ignore = true)
     @Mapping(target = "password", ignore = true)
     @Mapping(target = "mustChangePassword", ignore = true)
+    @Mapping(target = "locked", ignore = true)
+    @Mapping(target = "departments", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     public abstract void update(@MappingTarget Student entity, StudentDTO dto);
 }

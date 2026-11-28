@@ -11,6 +11,8 @@ export interface StudentDTO extends BaseDTO {
   gender?: string;
   trainingClassIds?: number[];
   trainingClass?: string;
+  departmentNames?: string[];
+  accountStatus?: string;
   className?: string;
   address?: string;
   status?: StudentStatus;

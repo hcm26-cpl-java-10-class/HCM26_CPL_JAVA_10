@@ -1,6 +1,10 @@
 import { studentApi } from "@/api/features/rbac/student.api";
 import { clsApi } from "@/api/features/cls.api";
+import { PermissionGate } from "@/components/PermissionGate";
+import { Button } from "@/components/ui/button";
 import { auditableFieldsSchema, type EntityConfig, type EntitySchema } from "@/types";
+import { ChartNoAxesCombined, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const studentSchema: EntitySchema = {
   entityName: "student",
@@ -73,8 +77,27 @@ const studentSchema: EntitySchema = {
       ] 
     },
     { name: "address", label: "Địa chỉ", type: "textarea", maxLength: 1000, showCount: true },
-    ...(auditableFieldsSchema as any[]).filter((field) => field.name !== "isActive"),
+    ...auditableFieldsSchema.filter((field) => field.name !== "isActive"),
   ],
 };
 
-export const entityConfig: EntityConfig = { name: "Sinh viên", path: "/students", api: studentApi, schema: studentSchema };
+export const entityConfig: EntityConfig = {
+  name: "Sinh viên",
+  path: "/students",
+  api: studentApi,
+  schema: studentSchema,
+  headerActions: ({ table }) => (
+    <>
+      {table.permission?.canCreate && (
+        <Button onClick={() => table.openCreate()}>
+          <Plus size={16} /> Create
+        </Button>
+      )}
+      <PermissionGate permissions={["STUDENT_READ", "USER_READ", "DEPARTMENT_READ"]} requireAll>
+        <Button asChild variant="outline">
+          <Link to="/students/table"><ChartNoAxesCombined size={16} /> Student Table</Link>
+        </Button>
+      </PermissionGate>
+    </>
+  ),
+};

@@ -50,6 +50,11 @@ public class StudentDTO extends BaseDTO {
     // Danh sách mã lớp dùng để hiển thị ở bảng Students.
     String trainingClass;
 
+    // Chỉ dùng để hiển thị và phân tích; không thay đổi quan hệ khoa khi cập nhật Student.
+    List<String> departmentNames;
+
+    String accountStatus;
+
     @Size(max = 1000)
     String address;
 
