@@ -157,4 +157,16 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
             order by u.email asc
             """)
     List<User> findActiveUsersByRoleName(@Param("roleName") String roleName);
+
+    @Query("""
+            select distinct u from User u
+            join u.roles role
+            where u.tenantId = :tenantId
+              and u.isActive = true
+              and role.name in :roleNames
+            order by u.firstName, u.lastName, u.id
+            """)
+    List<User> findActiveUsersByTenantIdAndRoleNameIn(
+            @Param("tenantId") Long tenantId,
+            @Param("roleNames") java.util.Collection<String> roleNames);
 }

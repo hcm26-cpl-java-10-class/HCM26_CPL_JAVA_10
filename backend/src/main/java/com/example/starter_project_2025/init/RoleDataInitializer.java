@@ -59,6 +59,9 @@ public class RoleDataInitializer implements CommandLineRunner {
         ensurePermission("EXAM_REVIEW", "CREATE");
         ensurePermission("EXAM_REVIEW", "ASSIGN");
         ensurePermission("EXAM_REVIEW", "VIEW_ALL");
+        ensurePermission("INTERVIEW", "MANAGE");
+        ensurePermission("INTERVIEW", "SCORE");
+        ensurePermission("INTERVIEW", "PUBLISH");
         List<Permission> allPermissions = permissionRepository.findAll();
 
         upsertRole(ADMIN_ROLE, "Administrator with full system access", permissionRepository.findAll());
@@ -96,7 +99,8 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT",
                         "PROGRAM_READ",
                         "SUBJECT_READ",
-                        "SESSION_READ"
+                        "SESSION_READ",
+                        "INTERVIEW_READ"
                 )
         );
         upsertRole(
@@ -154,7 +158,8 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "WORKSPACE_ACTIVITY_READ", "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT",
                         "PROGRAM_READ", "PROGRAM_CREATE", "PROGRAM_UPDATE", "PROGRAM_DELETE",
                         "SUBJECT_READ", "SUBJECT_CREATE", "SUBJECT_UPDATE", "SUBJECT_DELETE",
-                        "SESSION_CREATE", "SESSION_READ", "SESSION_UPDATE", "SESSION_DELETE"
+                        "SESSION_CREATE", "SESSION_READ", "SESSION_UPDATE", "SESSION_DELETE",
+                        "INTERVIEW_READ", "INTERVIEW_SCORE", "INTERVIEW_PUBLISH"
                 )
         );
 
@@ -173,6 +178,7 @@ public class RoleDataInitializer implements CommandLineRunner {
                 "MENTOR", "Mentor with team allocation access");
         ensureAllocationPermissionForRole(
                 "CLASS_ADMIN", "Class administrator with team allocation access");
+        grantInterviewAccessToMentors();
         grantWorkspaceLogAccess("MENTOR");
         grantWorkspaceLogAccess("PROGRAM_MANAGER");
         grantWorkspaceLogAccess("CLASS_ADMIN");
@@ -245,6 +251,20 @@ public class RoleDataInitializer implements CommandLineRunner {
     private void grantProjectAnalyticsAccess(String roleName) {
         roleRepository.findByName(roleName).ifPresent(role -> {
             role.getPermissions().addAll(findPermissions("PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT"));
+            roleRepository.save(role);
+        });
+    }
+
+    private void grantInterviewAccessToMentors() {
+        roleRepository.findByName("MENTOR").ifPresent(role -> {
+            role.getPermissions().addAll(findPermissions(
+                    "INTERVIEW_READ",
+                    "INTERVIEW_CREATE",
+                    "INTERVIEW_UPDATE",
+                    "INTERVIEW_DELETE",
+                    "INTERVIEW_MANAGE",
+                    "INTERVIEW_SCORE",
+                    "INTERVIEW_PUBLISH"));
             roleRepository.save(role);
         });
     }

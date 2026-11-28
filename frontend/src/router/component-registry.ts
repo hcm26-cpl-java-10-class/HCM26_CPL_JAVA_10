@@ -122,6 +122,8 @@ import VerifyCertificatePage from "@/pages/student/VerifyCertificatePage";
 import EnrollmentLogPage from "@/pages/management/demo/enrollment/EnrollmentLogPage.tsx";
 import DepartmentManagementPage from "@/pages/management/demo/department";
 import CourseGradeDetailPage from "@/pages/student/CourseGradeDetailPage";
+import MockInterviewsPage from "@/pages/management/project/interviews/MockInterviewsPage";
+import StudentInterviewDetailPage from "@/pages/student/StudentInterviewDetailPage";
 
 export interface RouteConfig {
   path: string;
@@ -139,6 +141,8 @@ export const ROLE_HOME_PATHS = [
 ] as const;
 
 export const routes: RouteConfig[] = [
+  { path: "/interviews", component: MockInterviewsPage, requiredPermission: "INTERVIEW_READ", isModuleDriven: true },
+  { path: "/student/interviews/:interviewId", component: StudentInterviewDetailPage, requiredPermission: "INTERVIEW_READ" },
   { path: "/trainers", component: TrainerManagementPage, requiredPermission: "TRAINER_READ" },
   // TRAINING OPERATIONS & LMS
   { path: "/training/audit", component: AuditPage, isModuleDriven: true },
