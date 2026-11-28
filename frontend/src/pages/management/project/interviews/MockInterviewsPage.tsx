@@ -15,6 +15,7 @@ import {
   type MockInterviewTranslator,
 } from "./mock-interview-language-context";
 import { SearchableUserSelect } from "./SearchableUserSelect";
+import { RecordedInterviewSendPanel } from "./RecordedInterviewSendPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -194,7 +195,7 @@ function MockInterviewsContent() {
   const canManage = hasPermission("INTERVIEW_MANAGE");
   const canScore = hasPermission("INTERVIEW_SCORE");
   const studentView = normalizeRole(activeRole) === STUDENT_ROLE;
-  const [tab, setTab] = useState<"sessions" | "types" | "schedule" | "availability">("sessions");
+  const [tab, setTab] = useState<"sessions" | "types" | "schedule" | "availability" | "send">("sessions");
   const [typeForm, setTypeForm] = useState<TypeForm>(emptyTypeForm);
   const [competencyText, setCompetencyText] = useState("");
   const [questionText, setQuestionText] = useState("");
@@ -216,6 +217,12 @@ function MockInterviewsContent() {
     queryFn: async (): Promise<SessionRow[]> => studentView
       ? mockInterviewApi.getMySessions()
       : mockInterviewApi.getSessions(),
+    retry: false,
+  });
+  const recordedMineQuery = useQuery({
+    queryKey: ["mock-interviews", "recorded-mine"],
+    queryFn: mockInterviewApi.getMyRecordedInterviews,
+    enabled: studentView,
     retry: false,
   });
   const studentsQuery = useQuery({
@@ -475,6 +482,11 @@ function MockInterviewsContent() {
             </div>
             <div className="flex flex-wrap gap-3">
               <MockInterviewLanguageSwitcher />
+              {!studentView && (canManage || canScore) && (
+                <Button asChild variant="outline" className="rounded-xl border-slate-600 bg-slate-900/60 text-slate-100 hover:bg-slate-800 hover:text-white">
+                  <Link to="/interviews/recordings">Recorded interviews</Link>
+                </Button>
+              )}
                 {studentView && (
                   <Button
                     variant="secondary"
@@ -547,6 +559,11 @@ function MockInterviewsContent() {
           {(studentView || canManage || canScore) && (
             <Button role="tab" aria-selected={tab === "availability"} variant={tab === "availability" ? "default" : "ghost"} className="rounded-lg" onClick={() => setTab("availability")}>
               <Users className="mr-2 size-4" />{studentView ? t("Book a time") : t("Availability & requests")}
+            </Button>
+          )}
+          {!studentView && (canManage || canScore) && (
+            <Button role="tab" aria-selected={tab === "send"} variant={tab === "send" ? "default" : "ghost"} className="rounded-lg" onClick={() => setTab("send")}>
+              <Plus className="mr-2 size-4" />Send interview
             </Button>
           )}
         </div>
@@ -643,6 +660,17 @@ function MockInterviewsContent() {
                 requestConfirmation={(nextConfirmation) => setConfirmation(nextConfirmation)}
               />
             )}
+            {studentView && (
+              <Card className="rounded-2xl">
+                <CardHeader><CardTitle>Recorded interviews assigned to you</CardTitle><CardDescription>Open an assignment to review its questions and record your answers.</CardDescription></CardHeader>
+                <CardContent className="space-y-3">
+                  {recordedMineQuery.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading assignments…</p>
+                    : recordedMineQuery.isError ? <div role="alert" className="space-y-2 text-sm"><p>Could not load recorded interview assignments.</p><Button size="sm" variant="outline" onClick={() => void recordedMineQuery.refetch()}>Retry</Button></div>
+                      : recordedMineQuery.data?.length ? recordedMineQuery.data.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><div><p className="font-medium">{item.interviewTypeName}</p><p className="text-sm text-muted-foreground">{item.status === "SUBMITTED" ? "Submitted" : item.status === "EXPIRED" ? "Expired" : "Answer by recording a video"}</p></div>{item.status !== "EXPIRED" && <Button size="sm" variant="outline" asChild><Link to={`/student/interviews/recorded/${item.id}`}>{item.status === "SUBMITTED" ? "View submission" : "Open interview"}</Link></Button>}</div>)
+                        : <p className="text-sm text-muted-foreground">No recorded interviews have been assigned to you.</p>}
+                </CardContent>
+              </Card>
+            )}
             {studentView && <InterviewProgressPanel sessions={studentSessions} />}
           </section>
         )}
@@ -657,6 +685,8 @@ function MockInterviewsContent() {
             interviewersLoading={interviewersQuery.isPending}
           />
         )}
+
+        {tab === "send" && !studentView && (canManage || canScore) && <RecordedInterviewSendPanel />}
 
         {tab === "types" && canManage && (
           <section className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(340px,0.9fr)]">

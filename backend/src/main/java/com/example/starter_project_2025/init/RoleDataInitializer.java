@@ -84,6 +84,7 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "LESSON_PROGRESS_READ",
                         "LESSON_PROGRESS_UPDATE",
                         "CERTIFICATE_READ",
+                        "INTERVIEW_READ",
                         "LESSON_QUESTION_READ",
                         "LESSON_QUESTION_CREATE",
                         "LESSON_QUESTION_UPDATE",
