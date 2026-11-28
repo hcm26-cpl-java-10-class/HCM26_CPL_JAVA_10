@@ -2,6 +2,7 @@ export * from "./features/auth.api";
 export * from "./features/demo/book.api";
 export * from "./features/demo/category.api";
 export * from "./features/demo/course.api";
+export * from "./features/demo/course-bookmark.api";
 export * from "./features/demo/department.api";
 export * from "./features/demo/enrollment.api";
 export * from "./features/demo/lesson.api";
@@ -35,11 +36,16 @@ export * from "./features/training-class.api";
 export * from "./features/student.api";
 export * from "./features/demo/certificate.api";
 export * from "./features/notification.api";
+export * from "./features/communication.api";
 export * from "./features/demo/qna.api";
+export * from "./features/demo/course-policy.api";
+export * from "./features/demo/learning-path.api";
+export * from "./features/demo/ai-tutor.api";
 export * from "./features/score-appeal.api";
 export * from "./features/demo/lesson-report.api";
 export * from "./features/demo/course_review.api";
 export * from "./features/ai-question-generator.api";
+export * from "./features/i18n.api";
 
 export * from "./features/exam-supervisor.api";
 export * from "./features/demo/certificate-insights.api"

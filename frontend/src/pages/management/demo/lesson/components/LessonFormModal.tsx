@@ -1,3 +1,5 @@
+import { invalidateAssessmentViews } from "@/utils/assessment-queries";
+import { ConfigureAssessmentLink } from "./ConfigureAssessmentLink";
 import { AssessmentLessonDialog } from "./AssessmentLessonDialog";
 import { lessonApi } from "@/api";
 import { aiCourseBuilderApi } from "@/api/features/demo/ai-course-builder.api";
@@ -180,7 +182,7 @@ export function LessonFormModal({
         : await lessonApi.create(payload);
     },
     onSuccess: async (saved) => {
-      await queryClient.invalidateQueries({ queryKey: ["lessons"] });
+      await invalidateAssessmentViews(queryClient);
       toast.success(isEdit ? "Lesson updated." : "Lesson created.");
       onSuccess?.(saved);
       onOpenChange(false);
@@ -602,7 +604,8 @@ export function LessonFormModal({
           )}
         </div>
 
-        <DialogFooter className="sm:justify-between">
+        <ConfigureAssessmentLink lesson={{ ...lesson, contentType: form.contentType, sectionId }} />
+      <DialogFooter className="sm:justify-between">
           <Button
             type="button"
             variant="ghost"
