@@ -1,3 +1,4 @@
+
 package com.example.starter_project_2025.system.management.student;
 
 import com.example.starter_project_2025.system.rbac.user.User;
@@ -35,7 +36,12 @@ import lombok.experimental.SuperBuilder;
 )
 public class Student extends User {
 
-    @Column(name = "student_code", unique = true, nullable = false, length = 30)
+    @Column(
+            name = "student_code",
+            unique = true,
+            nullable = false,
+            length = 30
+    )
     @ImportField(name = "Student Code", required = true)
     @ExportField(name = "Student Code")
     String studentCode;
@@ -52,7 +58,11 @@ public class Student extends User {
     @Transient
     String trainingClass;
 
-    @Builder.Default
-    @Column(name = "must_change_password")
-    boolean mustChangePassword = false;
+    /**
+     * Đảm bảo tài khoản Student luôn có user_type = STUDENT.
+     */
+    @PrePersist
+    private void initializeStudentUserType() {
+        setUserType("STUDENT");
+    }
 }

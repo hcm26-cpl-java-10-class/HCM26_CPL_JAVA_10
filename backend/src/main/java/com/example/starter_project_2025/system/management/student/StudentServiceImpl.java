@@ -1,3 +1,4 @@
+
 package com.example.starter_project_2025.system.management.student;
 
 import com.example.starter_project_2025.base.crud.domain.BaseCrudRepository;
@@ -67,24 +68,42 @@ public class StudentServiceImpl
         };
     }
 
+    /**
+     * Xử lý dữ liệu trước khi tạo Student.
+     */
     @Override
     protected void beforeCreate(
             Student student,
             StudentDTO request,
             ValidationContext ctx
     ) {
-        // Chuẩn hóa email và kiểm tra email trùng.
+
+        // Đặt loại tài khoản là STUDENT.
+        student.setUserType("STUDENT");
+
+        // Chuẩn hóa email.
         if (request.getEmail() != null) {
             request.setEmail(request.getEmail().trim());
             student.setEmail(request.getEmail());
         }
 
-        validateEmailUnique(request.getEmail(), null, ctx);
+        // Kiểm tra email trùng.
+        validateEmailUnique(
+                request.getEmail(),
+                null,
+                ctx
+        );
 
         // Kiểm tra mã sinh viên trùng.
         if (request.getStudentCode() != null
-                && studentRepository.existsByStudentCode(request.getStudentCode())) {
-            ctx.add("studentCode", "Student code already exists");
+                && studentRepository.existsByStudentCode(
+                        request.getStudentCode()
+                )) {
+
+            ctx.add(
+                    "studentCode",
+                    "Student code already exists"
+            );
         }
 
         // Mặc định kích hoạt sinh viên.
@@ -93,48 +112,69 @@ public class StudentServiceImpl
         }
 
         // Trạng thái mặc định.
-        if (student.getStatus() == null || student.getStatus().isBlank()) {
+        if (student.getStatus() == null
+                || student.getStatus().isBlank()) {
+
             student.setStatus("ACTIVE");
         }
 
-        // Tự động tạo mật khẩu tạm khi Admin không cần nhập Password.
+        // Tạo mật khẩu tạm.
         String temporaryPassword = UUID.randomUUID().toString();
+
         student.setPasswordHash(
                 passwordEncoder.encode(temporaryPassword)
         );
 
-        // Yêu cầu sinh viên đổi mật khẩu khi đăng nhập lần đầu.
+        // Yêu cầu đổi mật khẩu lần đầu.
         student.setMustChangePassword(true);
 
-        // Tự động thêm Role STUDENT, không xóa Role khác.
+        // Thêm Role STUDENT.
         assignStudentRole(student);
     }
 
+    /**
+     * Xử lý sau khi tạo Student.
+     */
     @Override
-    protected void afterCreate(Student student, StudentDTO request) {
-        syncTrainingClasses(student, request.getTrainingClassIds());
+    protected void afterCreate(
+            Student student,
+            StudentDTO request
+    ) {
+        syncTrainingClasses(
+                student,
+                request.getTrainingClassIds()
+        );
     }
 
     /**
-     * Xóa các liên kết user_locations trước khi BaseCrudService xóa bản ghi
-     * Student/User trong bảng users. Không xóa bản ghi Location.
+     * Xóa liên kết user_locations trước khi xóa Student.
+     * Không xóa bản ghi Location.
      */
     @Override
     protected void beforeDelete(Student student) {
+
         jdbcTemplate.update(
                 "DELETE FROM user_locations WHERE user_id = ?",
                 student.getId()
         );
     }
 
+    /**
+     * Xử lý dữ liệu trước khi cập nhật Student.
+     */
     @Override
     protected void beforeUpdate(
             Student student,
             StudentDTO request,
             ValidationContext ctx
     ) {
-        // Kiểm tra email khi người dùng gửi email mới.
+
+        // Đảm bảo tài khoản vẫn là STUDENT.
+        student.setUserType("STUDENT");
+
+        // Kiểm tra email khi có email mới.
         if (request.getEmail() != null) {
+
             request.setEmail(request.getEmail().trim());
 
             validateEmailUnique(
@@ -148,28 +188,50 @@ public class StudentServiceImpl
 
         // Kiểm tra mã sinh viên trùng.
         if (request.getStudentCode() != null
-                && !request.getStudentCode().equals(student.getStudentCode())
-                && studentRepository.existsByStudentCode(request.getStudentCode())) {
+                && !request.getStudentCode().equals(
+                        student.getStudentCode()
+                )
+                && studentRepository.existsByStudentCode(
+                        request.getStudentCode()
+                )) {
 
-            ctx.add("studentCode", "Student code already exists");
+            ctx.add(
+                    "studentCode",
+                    "Student code already exists"
+            );
         }
 
+        // Mặc định kích hoạt sinh viên.
         if (student.getIsActive() == null) {
             student.setIsActive(true);
         }
 
-        if (student.getStatus() == null || student.getStatus().isBlank()) {
+        // Trạng thái mặc định.
+        if (student.getStatus() == null
+                || student.getStatus().isBlank()) {
+
             student.setStatus("ACTIVE");
         }
 
-        // Đảm bảo Student luôn có Role STUDENT.
+        // Đảm bảo Student có Role STUDENT.
         assignStudentRole(student);
     }
 
+    /**
+     * Xử lý sau khi cập nhật Student.
+     */
     @Override
-    protected void afterUpdate(Student student, StudentDTO request) {
+    protected void afterUpdate(
+            Student student,
+            StudentDTO request
+    ) {
+
         if (request.getTrainingClassIds() != null) {
-            syncTrainingClasses(student, request.getTrainingClassIds());
+
+            syncTrainingClasses(
+                    student,
+                    request.getTrainingClassIds()
+            );
         }
     }
 
@@ -182,6 +244,7 @@ public class StudentServiceImpl
             Long currentStudentId,
             ValidationContext ctx
     ) {
+
         if (email == null || email.isBlank()) {
             return;
         }
@@ -202,9 +265,10 @@ public class StudentServiceImpl
     }
 
     /**
-     * Thêm Role STUDENT mà không xóa các Role hiện có.
+     * Thêm Role STUDENT mà không xóa Role hiện có.
      */
     private void assignStudentRole(Student student) {
+
         Role studentRole = roleRepository.findByName("STUDENT")
                 .orElseThrow(() -> new IllegalStateException(
                         "Role STUDENT does not exist"
@@ -224,19 +288,24 @@ public class StudentServiceImpl
             Student student,
             List<Long> requestedIds
     ) {
+
         List<Long> ids = requestedIds == null
                 ? List.of()
                 : requestedIds;
 
         Set<Long> selectedIds = new HashSet<>(ids);
 
+        // Kiểm tra ID lớp bị trùng.
         if (selectedIds.size() != ids.size()) {
+
             throw new IllegalArgumentException(
                     "Training Class contains duplicated class IDs."
             );
         }
 
+        // Kiểm tra ID lớp null.
         if (selectedIds.contains(null)) {
+
             throw new IllegalArgumentException(
                     "Training Class ID is required."
             );
@@ -244,43 +313,59 @@ public class StudentServiceImpl
 
         // Bỏ ghi danh ở các lớp đã bỏ chọn.
         for (ClassEnrollment old :
-                classEnrollmentRepository.findByTraineeIdAndIsActiveTrue(
-                        student.getId()
-                )) {
+                classEnrollmentRepository
+                        .findByTraineeIdAndIsActiveTrue(
+                                student.getId()
+                        )) {
 
-            if (!selectedIds.contains(old.getTrainingClass().getId())) {
+            if (!selectedIds.contains(
+                    old.getTrainingClass().getId()
+            )) {
+
                 old.setIsActive(false);
             }
         }
 
-        // Thêm hoặc khôi phục ghi danh ở các lớp được chọn.
+        // Thêm hoặc khôi phục ghi danh.
         for (Long classId : selectedIds) {
 
-            TrainingClass trainingClass = trainingClassRepository
-                    .findByIdAndIsActiveTrue(classId)
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "Training Class not found: " + classId
-                    ));
+            TrainingClass trainingClass =
+                    trainingClassRepository
+                            .findByIdAndIsActiveTrue(classId)
+                            .orElseThrow(() ->
+                                    new IllegalArgumentException(
+                                            "Training Class not found: "
+                                                    + classId
+                                    )
+                            );
 
-            ClassEnrollment enrollment = classEnrollmentRepository
-                    .findByTrainingClass_IdAndTraineeId(
-                            classId,
-                            student.getId()
-                    )
-                    .orElseGet(ClassEnrollment::new);
+            ClassEnrollment enrollment =
+                    classEnrollmentRepository
+                            .findByTrainingClass_IdAndTraineeId(
+                                    classId,
+                                    student.getId()
+                            )
+                            .orElseGet(ClassEnrollment::new);
 
             boolean alreadyEnrolled =
-                    Boolean.TRUE.equals(enrollment.getIsActive());
+                    Boolean.TRUE.equals(
+                            enrollment.getIsActive()
+                    );
 
-            String status = trainingClass.getStatus() == null
-                    ? ""
-                    : trainingClass.getStatus()
-                            .trim()
-                            .toLowerCase(Locale.ROOT);
+            String status =
+                    trainingClass.getStatus() == null
+                            ? ""
+                            : trainingClass.getStatus()
+                                    .trim()
+                                    .toLowerCase(Locale.ROOT);
 
+            // Chỉ cho phép ghi danh lớp phù hợp.
             if (!alreadyEnrolled
-                    && !Set.of("planning", "assigned", "active")
-                            .contains(status)) {
+                    && !Set.of(
+                            "planning",
+                            "assigned",
+                            "active"
+                    ).contains(status)) {
 
                 throw new IllegalArgumentException(
                         "Only planning, assigned or active Training Classes "
@@ -302,6 +387,7 @@ public class StudentServiceImpl
                 );
             }
 
+            // Cập nhật thông tin ghi danh.
             enrollment.setTrainingClass(trainingClass);
             enrollment.setTraineeId(student.getId());
             enrollment.setStudentId(student.getStudentCode());
@@ -321,7 +407,9 @@ public class StudentServiceImpl
             );
 
             enrollment.setIsActive(true);
-            enrollment.setStatus(ClassEnrollment.Status.ACTIVE);
+            enrollment.setStatus(
+                    ClassEnrollment.Status.ACTIVE
+            );
 
             classEnrollmentRepository.save(enrollment);
         }

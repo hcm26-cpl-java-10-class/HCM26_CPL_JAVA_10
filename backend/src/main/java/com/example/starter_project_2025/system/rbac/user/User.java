@@ -1,3 +1,4 @@
+
 package com.example.starter_project_2025.system.rbac.user;
 
 import com.example.starter_project_2025.base.crud.domain.BaseEntity;
@@ -12,14 +13,15 @@ import com.example.starter_project_2025.system.demo.department.Department;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.project.tenant.Tenant;
 import com.example.starter_project_2025.system.project.workspace.domain.MeetingNoteAttendee;
+
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
 
-import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -53,18 +55,22 @@ public class User extends BaseEntity {
     @Column(name = "user_code", unique = true, length = 64)
     String userCode;
 
+    // Loại tài khoản: USER hoặc STUDENT.
+    @Builder.Default
+    @Column(name = "user_type", nullable = false, length = 30)
+    String userType = "USER";
+
     /**
-     * Export-only column. It is deliberately transient and always null, so the exported file has an
-     * empty "Password" column that an administrator can fill in and import again. The password hash
-     * is never exported.
+     * Export-only column.
+     * Password is never exported.
      */
     @Transient
     @ExportField(name = "Password")
     String password;
 
     /**
-     * Import: the "Password" column is optional. When it is empty the account is created with a random
-     * password and the user receives an email to set their own. Passwords are never exported.
+     * Password is optional during import.
+     * The password hash is stored instead of the original password.
      */
     @Column(nullable = false)
     @ImportHash
@@ -77,15 +83,19 @@ public class User extends BaseEntity {
     String firstName;
 
     @Column(length = 100)
-@ImportField(name = "Last Name")
-@ExportField(name = "Last Name")
-String lastName;
+    @ImportField(name = "Last Name")
+    @ExportField(name = "Last Name")
+    String lastName;
 
     @Column(name = "tenant_id")
     Long tenantId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tenant_id", insertable = false, updatable = false)
+    @JoinColumn(
+            name = "tenant_id",
+            insertable = false,
+            updatable = false
+    )
     Tenant tenant;
 
     @Column(unique = true, length = 50)
@@ -108,16 +118,16 @@ String lastName;
     @ExportField(name = "Description")
     String description;
 
-   @Column(name = "date_of_birth")
-@ImportField(name = "DOB")
-@ExportField(name = "DOB")
-LocalDate dateOfBirth;
+    @Column(name = "date_of_birth")
+    @ImportField(name = "DOB")
+    @ExportField(name = "DOB")
+    LocalDate dateOfBirth;
 
-@Enumerated(EnumType.STRING)
-@Column(length = 10)
-@ImportField(name = "Gender")
-@ExportField(name = "Gender")
-Gender gender;
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    @ImportField(name = "Gender")
+    @ExportField(name = "Gender")
+    Gender gender;
 
     @Builder.Default
     @Column(nullable = false)
@@ -150,8 +160,17 @@ Gender gender;
 
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
-    @ExportField(name = "Roles", relation = true, path = "name")
-    @ImportField(name = "Roles", lookupEntity = Role.class, lookupField = "name", separator = ",")
+    @ExportField(
+            name = "Roles",
+            relation = true,
+            path = "name"
+    )
+    @ImportField(
+            name = "Roles",
+            lookupEntity = Role.class,
+            lookupField = "name",
+            separator = ","
+    )
     @JoinTable(
             name = "user_roles",
             joinColumns = @JoinColumn(name = "user_id"),
@@ -164,7 +183,10 @@ Gender gender;
     Set<Role> roles = new HashSet<>();
 
     @Builder.Default
-    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    @OneToMany(
+            mappedBy = "user",
+            fetch = FetchType.LAZY
+    )
     Set<MeetingNoteAttendee> meetingNoteAttendances = new HashSet<>();
 
     public void setTenant(Tenant tenant) {
@@ -175,7 +197,15 @@ Gender gender;
     @PrePersist
     @PreUpdate
     private void initializeTenantId() {
-        if (tenantId == null && tenant != null) tenantId = tenant.getId();
+
+        if (tenantId == null && tenant != null) {
+            tenantId = tenant.getId();
+        }
+
+        // Đảm bảo user_type không bị NULL.
+        if (userType == null || userType.isBlank()) {
+            userType = "USER";
+        }
     }
 
     public String getFullName() {
