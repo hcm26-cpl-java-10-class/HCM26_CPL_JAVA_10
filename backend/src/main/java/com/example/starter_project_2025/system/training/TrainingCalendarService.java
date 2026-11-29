@@ -24,7 +24,7 @@ public class TrainingCalendarService {
     public List<ObjectNode> list(Long classId) {
         var cls = requireClass(classId);
         var result = new ArrayList<ObjectNode>();
-        var live = sessions.findByClassId(classId).stream()
+        var live = sessions.findInternalByClassId(classId).stream()
             .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && s.getStatus() != Session.SessionStatus.CANCELLED)
             .sorted(Comparator.comparing(Session::getStartTime).thenComparing(Session::getId)).toList();
         {

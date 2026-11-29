@@ -22,15 +22,16 @@ import { ClassActivitiesTab } from "./ClassActivitiesTab";
 import { ClassBudgetTab } from "./ClassBudgetTab";
 import { ClassCalendarTab } from "./ClassCalendarTab";
 import { ClassInfoTab } from "./ClassInfoTab";
+import { classStatusLabel } from "./class-display";
 import { ClassStatusBadge } from "./ClassStatusBadge";
 import { TraineeListTab } from "./TraineeListTab";
 
 const CLASS_DETAIL_TABS = [
-    { value: "info", label: "Class Info" },
-    { value: "trainees", label: "Trainee List" },
-    { value: "calendar", label: "Calendar" },
-    { value: "budget", label: "Budget & Operation Info" },
-    { value: "activities", label: "Activities" },
+    { value: "info", label: "Thông tin lớp" },
+    { value: "trainees", label: "Danh sách học viên" },
+    { value: "calendar", label: "Lịch đào tạo" },
+    { value: "budget", label: "Ngân sách và vận hành" },
+    { value: "activities", label: "Hoạt động" },
 ] as const;
 
 export type ClassDetailTabValue = (typeof CLASS_DETAIL_TABS)[number]["value"];
@@ -49,7 +50,7 @@ type PendingNavigation =
 
 function DetailsSkeleton() {
     return (
-        <div role="status" aria-busy="true" aria-label="Loading class" className="space-y-5 p-5">
+        <div role="status" aria-busy="true" aria-label="Đang tải thông tin lớp" className="space-y-5 p-5">
             <Skeleton className="h-4 w-36" />
             <Skeleton className="h-7 w-80" />
             <Skeleton className="h-9 w-full max-w-2xl" />
@@ -128,26 +129,26 @@ export function ClassDetailView() {
                 classes: "Class List",
                 "training-operations": "Training Management",
                 "training-management": "Training Management",
-                "class-details": "Class Details",
+                "class-details": "Chi tiết lớp học",
                 ...(identifier && resolvedName ? { [identifier]: resolvedName } : {}),
             }}
         >
             <section className="w-full min-w-0 flex-1 min-h-0 rounded-xl border bg-card text-card-foreground shadow-sm flex flex-col overflow-hidden">
                 {!identifier ? (
-                    <ApiErrorState
+                    <ApiErrorState locale="vi"
                         error={undefined}
                         kind="notFound"
-                        resource="class"
-                        backTo={{ to: CLASS_LIST_PATH, label: "Back to Class List" }}
+                        resource="lớp học"
+                        backTo={{ to: CLASS_LIST_PATH, label: "Về danh sách lớp" }}
                     />
                 ) : query.isPending ? (
                     <DetailsSkeleton />
                 ) : query.isError ? (
-                    <ApiErrorState
+                    <ApiErrorState locale="vi"
                         error={query.error}
-                        resource="class"
+                        resource="lớp học"
                         onRetry={() => void query.refetch()}
-                        backTo={{ to: CLASS_LIST_PATH, label: "Back to Class List" }}
+                        backTo={{ to: CLASS_LIST_PATH, label: "Về danh sách lớp" }}
                     />
                 ) : classItem ? (
                     <>
@@ -155,15 +156,15 @@ export function ClassDetailView() {
                         <header className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
                             <div className="flex flex-wrap items-center gap-2.5">
                                 <h1 className="text-xl font-bold tracking-tight text-foreground">
-                                    Class Details : {classTitle(classItem)}
+                                    Chi tiết lớp học: {classTitle(classItem)}
                                 </h1>
                                 <ClassStatusBadge status={classItem.status} />
                                 <TooltipWrapper
-                                    content={`Current status: ${getClassStatusMeta(classItem.status).label}. Synchronized with FAMS Training Operations.`}
+                                    content={`Trạng thái hiện tại: ${classStatusLabel(getClassStatusMeta(classItem.status).label)}. Theo dữ liệu vận hành đào tạo.`}
                                 >
                                     <button
                                         type="button"
-                                        aria-label="Class status information"
+                                        aria-label="Thông tin trạng thái lớp"
                                         className="inline-flex size-5 items-center justify-center rounded-full bg-amber-400 text-white transition-opacity hover:opacity-90 focus-visible:outline-2"
                                     >
                                         <HelpCircle className="size-3.5 stroke-[2.5]" aria-hidden />
@@ -176,7 +177,7 @@ export function ClassDetailView() {
                                 onClick={handleBackLinkClick}
                                 className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-blue-800 dark:hover:text-blue-300"
                             >
-                                <ArrowLeft className="size-3.5" aria-hidden /> Back to Class List
+                                <ArrowLeft className="size-3.5" aria-hidden /> Về danh sách lớp
                             </Link>
                         </header>
 
@@ -231,16 +232,16 @@ export function ClassDetailView() {
                             </div>
                         </Tabs>
 
-                        {/* Unsaved Changes Leave Guard Modal */}
+                        {/* Thay đổi chưa lưu Leave Guard Modal */}
                         <Dialog
                             open={pendingNavigation !== null}
                             onOpenChange={(open) => !open && setPendingNavigation(null)}
                         >
                             <DialogContent className="sm:max-w-md">
                                 <DialogHeader>
-                                    <DialogTitle>Unsaved Changes</DialogTitle>
+                                    <DialogTitle>Thay đổi chưa lưu</DialogTitle>
                                     <DialogDescription>
-                                        You have unsaved changes. Are you sure you want to leave?
+                                        Bạn có thay đổi chưa lưu. Bạn có muốn rời trang?
                                     </DialogDescription>
                                 </DialogHeader>
                                 <DialogFooter>
@@ -249,10 +250,10 @@ export function ClassDetailView() {
                                         variant="outline"
                                         onClick={() => setPendingNavigation(null)}
                                     >
-                                        Stay
+                                        Ở lại
                                     </Button>
                                     <Button type="button" variant="destructive" onClick={handleConfirmLeave}>
-                                        Leave
+                                        Rời trang
                                     </Button>
                                 </DialogFooter>
                             </DialogContent>

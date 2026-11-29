@@ -86,8 +86,8 @@ describe("ClassModal Master Trainer directory contract", () => {
         expect(adminSelect().tagName).toBe("SELECT");
         expect(screen.queryByRole("option", { name: "Locked Admin" })).not.toBeInTheDocument();
         expect(screen.queryByRole("option", { name: "Inactive Admin" })).not.toBeInTheDocument();
-        await user.selectOptions(adminSelect(), "Active Admin");
-        expect(adminSelect().value).toBe("Active Admin");
+        await user.selectOptions(adminSelect(), "1");
+        expect(adminSelect().value).toBe("1");
     });
 
     for (const endpoint of ["/trainers/options", "/trainers/data-source"]) {
@@ -164,9 +164,10 @@ describe("ClassModal Master Trainer directory contract", () => {
         fakeHttp.on("post", "/classes", savedClass);
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
         await screen.findByRole("option", { name: "Verified Trainer (trainer@example.test)" });
+        await user.click(screen.getByLabelText("Tự động sinh mã lớp"));
         fireEvent.change(document.querySelector("#class-code")!, { target: { value: "NEW_CLASS" } });
         await user.selectOptions(screen.getByLabelText(/^Chương trình đào tạo/), "1");
-        await user.selectOptions(adminSelect(), "Active Admin");
+        await user.selectOptions(adminSelect(), "1");
         await user.selectOptions(trainerSelect(), "9100");
         await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));
         await waitFor(() => expect(fakeHttp.callsTo("post", "/classes")).toHaveLength(1));

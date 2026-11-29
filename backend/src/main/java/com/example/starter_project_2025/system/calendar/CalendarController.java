@@ -106,6 +106,9 @@ public class CalendarController {
             @RequestParam(value = "location", required = false)
             String location,
 
+            @RequestParam(required = false)
+            Session.ContextSource contextSource,
+
             @RequestParam(value = "page", defaultValue = "0")
             int page,
 
@@ -122,9 +125,8 @@ public class CalendarController {
                 trainerId,
                 topicId,
                 location,
+                contextSource,
                 null,
-                null,
-                false,
                 sessionPage(page, size)
         );
     }
@@ -145,6 +147,9 @@ public class CalendarController {
             @RequestParam(value = "classId", required = false)
             Long classId,
 
+            @RequestParam(required = false)
+            Session.ContextSource contextSource,
+
             @RequestParam(value = "page", defaultValue = "0")
             int page,
 
@@ -161,7 +166,7 @@ public class CalendarController {
             );
         }
 
-        CalendarPersonalScopeResolver.PersonalScope scope = personalScopeResolver.resolveFor(currentUser);
+        var scope = personalScopeResolver.resolveFor(currentUser);
         return sessionService.getCalendarSessions(
                 from,
                 to,
@@ -170,9 +175,8 @@ public class CalendarController {
                 null,
                 null,
                 null,
-                scope.trainerIds(),
-                scope.classIds(),
-                true,
+                contextSource,
+                scope,
                 sessionPage(page, size)
         );
     }

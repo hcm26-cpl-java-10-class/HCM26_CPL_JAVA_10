@@ -96,8 +96,8 @@ describe("Read-only ClassCalendarTab inside Class Details", () => {
             { route: "/classes/2?tab=calendar" },
         );
 
-        expect(await screen.findByText("Read-only")).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: /Open in Calendar/i })).toHaveAttribute(
+        expect(await screen.findByText("Chỉ xem")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Mở trong Lịch/i })).toHaveAttribute(
             "href",
             "/calendar?tab=schedule&classId=2",
         );
@@ -119,8 +119,8 @@ describe("Read-only ClassCalendarTab inside Class Details", () => {
             { route: "/classes/2?tab=calendar" },
         );
 
-        expect(await screen.findByRole("heading", { name: "No schedule yet" })).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: /Go to Calendar to create schedule/i })).toHaveAttribute(
+        expect(await screen.findByRole("heading", { name: "Chưa có lịch đào tạo" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Mở Lịch để tạo lịch đào tạo/i })).toHaveAttribute(
             "href",
             "/calendar?tab=schedule&classId=2",
         );
@@ -137,7 +137,7 @@ describe("Read-only ClassCalendarTab inside Class Details", () => {
             throw httpError(503);
         });
         renderAt(<ClassCalendarTab classItem={{ id: 1 }} />, { route: "/classes/1?tab=calendar" });
-        expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
+        expect(await screen.findByRole("button", { name: /thử lại/i })).toBeInTheDocument();
     });
 });
 

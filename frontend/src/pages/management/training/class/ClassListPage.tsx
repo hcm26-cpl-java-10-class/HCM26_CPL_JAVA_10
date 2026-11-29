@@ -18,9 +18,10 @@ import {
     Upload,
     X,
     AlertTriangle,
+    Copy,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClassKpiCards } from "./components/ClassKpiCards";
 import { matchesClassKpi, useClassStatistics } from "@/hooks/useClassInsights";
 import { Link } from "react-router-dom";
@@ -52,6 +53,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useClasses } from "@/hooks/useClasses";
+import { usePermissions } from "@/hooks/usePermissions";
 import { clsApi } from "@/api/features/cls.api";
 import { cn } from "@/lib/utils";
 import type { ExternalClass } from "@/types";
@@ -61,7 +63,6 @@ import {
     filterClasses,
     getClassStatusMeta,
     paginate,
-    programLabel,
     sortClasses,
     type ClassSortKey,
 } from "@/utils/class.utils";
@@ -69,9 +70,12 @@ import { formatDate } from "@/utils/session.utils";
 import { ClassStatusBadge } from "./components/ClassStatusBadge";
 import { ClassModal } from "./components/ClassModal";
 import { ClassImportModal } from "./components/ClassImportModal";
+import { ClassHistory } from "./components/ClassHistory";
+import { classErrorMessage } from "./class-error";
+import { classProgramLabel, classStatusLabel, trainingValue } from "./components/class-display";
 import { PAGE_SIZES, useClassListState, type ClassListState } from "./useClassListState";
 
-const UNAVAILABLE_TITLE = "Not provided by the master training system";
+const UNAVAILABLE_TITLE = "Chưa có thông tin";
 
 function Unavailable() {
     return (
@@ -114,36 +118,50 @@ function RowActions({
     listSearch,
     onEdit,
     onDelete,
+    onDuplicate,
+    canDuplicate,
+    onRestore,
+    onHistory,
+    canRestore,
 }: {
     item: ExternalClass;
     listSearch: string;
     onEdit: (item: ExternalClass) => void;
     onDelete: (item: ExternalClass) => void;
+    onDuplicate: (item: ExternalClass) => void;
+    canDuplicate: boolean;
+    onRestore: (item: ExternalClass) => void;
+    onHistory: (item: ExternalClass) => void;
+    canRestore: boolean;
 }) {
     return (
         <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${classTitle(item)}`}>
+                <Button variant="ghost" size="icon-sm" aria-label={`Thao tác lớp ${classTitle(item)}`}>
                     <MoreHorizontal />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
+                {item.isActive !== false && <>
                 <DropdownMenuItem asChild>
                     <Link to={`/classes/${item.id}`} state={{ listSearch }}>
-                        <Eye className="size-4 mr-2" /> View details
+                        <Eye className="size-4 mr-2" /> Xem chi tiết
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                     <Link to={`/classes/${item.id}?tab=calendar`} state={{ listSearch }}>
-                        <CalendarDays className="size-4 mr-2" /> View calendar
+                        <CalendarDays className="size-4 mr-2" /> Xem lịch đào tạo
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                     <Link to={`/sessions?classId=${item.id}`}>
-                        <ListChecks className="size-4 mr-2" /> View sessions
+                        <ListChecks className="size-4 mr-2" /> Xem buổi học
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+                {canDuplicate && <DropdownMenuItem onClick={() => onDuplicate(item)} className="cursor-pointer">
+                    <Copy className="size-4 mr-2" /> Nhân bản lớp học
+                </DropdownMenuItem>}
                 <DropdownMenuItem onClick={() => onEdit(item)} className="cursor-pointer">
                     <Pencil className="size-4 mr-2 text-blue-600" /> Chỉnh sửa lớp
                 </DropdownMenuItem>
@@ -151,8 +169,13 @@ function RowActions({
                     onClick={() => onDelete(item)}
                     className="cursor-pointer text-red-600 focus:text-red-600 dark:text-red-400"
                 >
-                    <Trash2 className="size-4 mr-2" /> Xóa lớp học
+                    <Trash2 className="size-4 mr-2" /> Ngừng sử dụng lớp
                 </DropdownMenuItem>
+                </>}
+                {item.isActive === false && <>
+                    <DropdownMenuItem onClick={() => onHistory(item)}>Xem lịch sử lớp</DropdownMenuItem>
+                    {canRestore && <DropdownMenuItem onClick={() => onRestore(item)}><RefreshCw className="size-4 mr-2" />Khôi phục lớp</DropdownMenuItem>}
+                </>}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -160,7 +183,7 @@ function RowActions({
 
 function ClassTableSkeleton() {
     return (
-        <div role="status" aria-busy="true" aria-label="Loading classes" className="divide-y">
+        <div role="status" aria-busy="true" aria-label="Đang tải danh sách lớp" className="divide-y">
             {Array.from({ length: 8 }, (_, row) => (
                 <div key={row} className="flex items-center gap-6 px-4 py-4">
                     <Skeleton className="h-5 w-8" />
@@ -176,16 +199,16 @@ function ClassTableSkeleton() {
     );
 }
 
-function EmptyState({ filtered, onClear, onCreate }: { filtered: boolean; onClear: () => void; onCreate: () => void }) {
+function EmptyState({ filtered, archived, onClear, onCreate }: { filtered: boolean; archived?: boolean; onClear: () => void; onCreate: () => void }) {
     return (
         <div className="flex flex-col items-center gap-3 px-6 py-14 text-center text-muted-foreground">
             <GraduationCap className="size-8" aria-hidden />
             <p className="text-sm">
-                {filtered ? "No classes match your search or filters." : "The master training system has no classes yet."}
+                {archived ? "Không có lớp đã ngừng sử dụng phù hợp." : filtered ? "Không có lớp phù hợp với bộ lọc." : "Chưa có lớp học."}
             </p>
-            {filtered ? (
-                <Button variant="outline" size="sm" onClick={onClear} aria-label="Clear search and filters">
-                    Clear search and filters
+            {filtered || archived ? (
+                <Button variant="outline" size="sm" onClick={onClear} aria-label="Xóa tìm kiếm và bộ lọc">
+                    Xóa tìm kiếm và bộ lọc
                 </Button>
             ) : (
                 <Button size="sm" onClick={onCreate} className="bg-blue-800 hover:bg-blue-900 text-white gap-1.5">
@@ -198,10 +221,16 @@ function EmptyState({ filtered, onClear, onCreate }: { filtered: boolean; onClea
 
 export default function ClassListPage() {
     const list = useClassListState();
-    const classes = useClasses();
+    const { state } = list;
+    const classes = useClasses(state.archived ? { params: { status: "all", size: 100, active: false } } : undefined);
     const statistics = useClassStatistics();
     const queryClient = useQueryClient();
-    const { state } = list;
+    const { hasPermission } = usePermissions();
+    const readinessAlerts = useQuery({
+        queryKey: ["classes", "readiness-alerts"], queryFn: clsApi.getReadinessAlerts,
+        enabled: state.urgent && !state.archived && hasPermission("CLASS_READ"), staleTime: 60_000, retry: false,
+    });
+    const urgentClasses = useMemo(() => new Map((readinessAlerts.data ?? []).map(alert => [alert.classId, alert])), [readinessAlerts.data]);
     const { filters, sortKey, sortDirection, page, pageSize } = state;
     const data = classes.data;
 
@@ -210,6 +239,21 @@ export default function ClassListPage() {
     const [editModalOpen, setEditModalOpen] = useState(false);
     const [importModalOpen, setImportModalOpen] = useState(false);
     const [editingClass, setEditingClass] = useState<ExternalClass | null>(null);
+    const [cloneSource, setCloneSource] = useState<ExternalClass | null>(null);
+    const [restoringClass, setRestoringClass] = useState<ExternalClass | null>(null);
+    const [historyClass, setHistoryClass] = useState<ExternalClass | null>(null);
+    const restore = useMutation({ mutationFn: clsApi.restore, onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: ["classes"] }); setRestoringClass(null);
+    } });
+
+    const handleOpenCreate = () => {
+        setCloneSource(null);
+        setCreateModalOpen(true);
+    };
+    const handleDuplicate = (item: ExternalClass) => {
+        setCloneSource(item);
+        setCreateModalOpen(true);
+    };
 
     // Delete confirmation state
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -227,25 +271,26 @@ export default function ClassListPage() {
     const programChoices = useMemo(
         () => [...new Map((data ?? []).flatMap(item => {
             const value = item.programId != null ? String(item.programId) : item.program;
-            return value ? [[value, { value, label: item.programId != null ? programLabel(item.programId) : value }] as const] : [];
+            return value ? [[value, { value, label: item.programId != null ? classProgramLabel(item.programId) : value }] as const] : [];
         })).values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
         [data],
     );
     const visible = useMemo(
-        () => sortClasses(filterClasses(data ?? [], filters).filter(item => matchesClassKpi(item, state.kpi, statistics.data)), sortKey, sortDirection),
-        [data, filters, sortKey, sortDirection, state.kpi, statistics.data],
+        () => sortClasses(filterClasses(data ?? [], filters).filter(item => matchesClassKpi(item, state.kpi, statistics.data)
+            && (!state.urgent || urgentClasses.has(item.id))), sortKey, sortDirection),
+        [data, filters, sortKey, sortDirection, state.kpi, state.urgent, statistics.data, urgentClasses],
     );
 
     const slice = paginate(visible, page, pageSize);
     const activeFilterCount = countActiveFilters(filters);
-    const hasCriteria = activeFilterCount > 0 || filters.search.trim() !== "" || state.kpi !== "all";
+    const hasCriteria = activeFilterCount > 0 || filters.search.trim() !== "" || state.kpi !== "all" || state.urgent;
 
     const countText = classes.isPending
-        ? "Loading…"
+        ? "Đang tải…"
         : classes.isError
-          ? "Could not load"
-          : `${visible.length} ${visible.length === 1 ? "class" : "classes"}${
-                data && visible.length !== data.length ? ` of ${data.length}` : ""
+          ? "Không thể tải"
+          : `${visible.length} lớp${
+                data && visible.length !== data.length ? ` trên ${data.length}` : ""
             }`;
 
     // Export to Excel function
@@ -256,13 +301,13 @@ export default function ClassListPage() {
             "Tên lớp (Class Name)": item.name || item.code || "",
             "Khu vực (Site)": item.site || "",
             "Đối tượng (Trainee Type)": item.traineeType || "",
-            "Chương trình đào tạo (Program)": item.program || programLabel(item.programId),
+            "Chương trình đào tạo (Program)": item.program || classProgramLabel(item.programId),
             "Quản lý lớp (Class Admin)": item.classAdmin || "—",
             "Sĩ số học viên (Trainees)": item.enrolledTrainees != null ? `${item.enrolledTrainees} / ${item.plannedSize ?? "—"}` : `— / ${item.plannedSize ?? "—"}`,
             "Ngày bắt đầu (Start Date)": item.startDate ? formatDate(item.startDate) : "—",
             "Ngày kết thúc (End Date)": item.endDate ? formatDate(item.endDate) : "—",
             "Giảng viên chính (Master Trainer)": item.masterTrainer || "—",
-            "Trạng thái (Status)": getClassStatusMeta(item.status).label,
+            "Trạng thái (Status)": classStatusLabel(getClassStatusMeta(item.status).label),
         }));
 
         const ws = XLSX.utils.json_to_sheet(exportData, { header: [
@@ -272,7 +317,7 @@ export default function ClassListPage() {
             "Giảng viên chính (Master Trainer)", "Trạng thái (Status)",
         ] });
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Class List");
+        XLSX.utils.book_append_sheet(wb, ws, "Danh sách lớp học");
         const today = new Date().toISOString().split("T")[0];
         XLSX.writeFile(wb, `FAMS_Danh_Sach_Lop_Hoc_${today}.xlsx`);
     };
@@ -299,7 +344,7 @@ export default function ClassListPage() {
             return;
         }
         if (deletingClass.status === "active" || deletingClass.status === "completed") {
-            setDeleteError(`Quy tắc xóa: Không thể xóa lớp học đang ở trạng thái '${getClassStatusMeta(deletingClass.status).label}'.`);
+            setDeleteError(`Quy tắc xóa: Không thể xóa lớp học đang ở trạng thái '${classStatusLabel(getClassStatusMeta(deletingClass.status).label)}'.`);
             return;
         }
 
@@ -308,8 +353,8 @@ export default function ClassListPage() {
             await clsApi.deleteClass(deletingClass.id);
             await queryClient.invalidateQueries({ queryKey: ["classes"] });
             setDeleteModalOpen(false);
-        } catch (err: any) {
-            setDeleteError(err.response?.data?.message || err.message || "Lỗi khi xóa lớp học.");
+        } catch (error) {
+            setDeleteError(classErrorMessage(error, "Không thể ngừng sử dụng lớp. Vui lòng thử lại."));
         } finally {
             setIsDeleting(false);
         }
@@ -336,13 +381,13 @@ export default function ClassListPage() {
     };
 
     return (
-        <MainLayout pathName={{ classes: "Class List" }}>
+        <MainLayout pathName={{ classes: "Danh sách lớp học" }}>
             <section className="w-full min-w-0 overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
                 <ClassKpiCards active={state.kpi} onSelect={list.setKpi} query={statistics} />
                 <header className="flex flex-col gap-4 border-b p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                            <h1 className="text-lg font-semibold">Class List</h1>
+                            <h1 className="text-lg font-semibold">Danh sách lớp học</h1>
                             <span title="Quản lý danh sách lớp học đào tạo FAMS">
                                 <HelpCircle className="size-4 text-muted-foreground" aria-hidden />
                             </span>
@@ -353,12 +398,21 @@ export default function ClassListPage() {
                     </div>
 
                     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                        <Button variant={state.urgent ? "default" : "outline"} aria-pressed={state.urgent}
+                            disabled={state.archived || !hasPermission("CLASS_READ")} onClick={() => list.setUrgent(!state.urgent)}>
+                            <AlertTriangle className="size-4" /> Cần xử lý gấp
+                        </Button>
+                        <NativeSelect aria-label="Phạm vi lớp" className="w-auto" value={state.archived ? "inactive" : "active"}
+                            onChange={event => list.setArchived(event.target.value === "inactive")}>
+                            <option value="active">Lớp đang sử dụng</option>
+                            <option value="inactive">Lớp đã ngừng sử dụng</option>
+                        </NativeSelect>
                         {/* Search Input */}
                         <div className="relative min-w-[12rem] flex-1 sm:w-60 sm:flex-none">
                             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                             <Input
-                                aria-label="Search classes"
-                                placeholder="Search classes..."
+                                aria-label="Tìm lớp học"
+                                placeholder="Tìm theo mã hoặc tên lớp..."
                                 value={filters.search}
                                 onChange={(event) => list.setSearch(event.target.value)}
                                 className="px-9"
@@ -366,7 +420,7 @@ export default function ClassListPage() {
                             {filters.search && (
                                 <button
                                     type="button"
-                                    aria-label="Clear search"
+                                    aria-label="Xóa tìm kiếm"
                                     onClick={() => list.setSearch("")}
                                     className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground"
                                 >
@@ -379,34 +433,34 @@ export default function ClassListPage() {
                         <Popover>
                             <PopoverTrigger asChild>
                                 <Button variant="outline">
-                                    <SlidersHorizontal /> Filter
+                                    <SlidersHorizontal /> Bộ lọc
                                     {activeFilterCount > 0 && <Badge className="bg-blue-800 text-white">{activeFilterCount}</Badge>}
                                 </Button>
                             </PopoverTrigger>
                             <PopoverContent align="end" className="w-80 space-y-4">
                                 <div className="grid gap-1.5">
-                                    <Label htmlFor="class-filter-status">Status</Label>
+                                    <Label htmlFor="class-filter-status">Trạng thái</Label>
                                     <NativeSelect
                                         id="class-filter-status"
                                         value={filters.status}
                                         onChange={(event) => list.setFilters({ status: event.target.value })}
                                     >
-                                        <option value="">All statuses</option>
+                                        <option value="">Tất cả trạng thái</option>
                                         {statusChoices.map((choice) => (
                                             <option key={choice} value={choice}>
-                                                {choice}
+                                                {classStatusLabel(choice)}
                                             </option>
                                         ))}
                                     </NativeSelect>
                                 </div>
                                 <div className="grid gap-1.5">
-                                    <Label htmlFor="class-filter-program">Program</Label>
+                                    <Label htmlFor="class-filter-program">Chương trình đào tạo</Label>
                                     <NativeSelect
                                         id="class-filter-program"
                                         value={filters.programId}
                                         onChange={(event) => list.setFilters({ programId: event.target.value })}
                                     >
-                                        <option value="">All programs</option>
+                                        <option value="">Tất cả chương trình</option>
                                         {programChoices.map(({ value, label }) => (
                                             <option key={value} value={value}>
                                                 {label}
@@ -416,7 +470,7 @@ export default function ClassListPage() {
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     <div className="grid gap-1.5">
-                                        <Label htmlFor="class-filter-from">Start date from</Label>
+                                        <Label htmlFor="class-filter-from">Ngày bắt đầu từ</Label>
                                         <Input
                                             id="class-filter-from"
                                             type="date"
@@ -425,7 +479,7 @@ export default function ClassListPage() {
                                         />
                                     </div>
                                     <div className="grid gap-1.5">
-                                        <Label htmlFor="class-filter-to">Start date to</Label>
+                                        <Label htmlFor="class-filter-to">Ngày bắt đầu đến</Label>
                                         <Input
                                             id="class-filter-to"
                                             type="date"
@@ -435,7 +489,7 @@ export default function ClassListPage() {
                                     </div>
                                 </div>
                                 <Button variant="ghost" size="sm" className="w-full" disabled={!hasCriteria} onClick={list.clearFilters}>
-                                    Clear search and filters
+                                    Xóa tìm kiếm và bộ lọc
                                 </Button>
                             </PopoverContent>
                         </Popover>
@@ -444,8 +498,8 @@ export default function ClassListPage() {
                         <Button
                             variant="outline"
                             size="icon"
-                            aria-label="Refresh class list"
-                            title="Reload from the master training system"
+                            aria-label="Làm mới danh sách lớp"
+                            title="Tải lại danh sách lớp học"
                             disabled={classes.isFetching}
                             onClick={() => void classes.refetch()}
                         >
@@ -459,7 +513,7 @@ export default function ClassListPage() {
                             title="Xuất danh sách lớp ra file Excel"
                             className="gap-1.5"
                         >
-                            <Download className="size-4 text-emerald-600" /> Export
+                            <Download className="size-4 text-emerald-600" /> Xuất Excel
                         </Button>
 
                         {/* Import Button */}
@@ -469,53 +523,56 @@ export default function ClassListPage() {
                             title="Nhập danh sách lớp từ file Excel"
                             className="gap-1.5"
                         >
-                            <Upload className="size-4 text-blue-600" /> Import
+                            <Upload className="size-4 text-blue-600" /> Nhập Excel
                         </Button>
 
                         {/* Create Class Button */}
                         <Button
-                            onClick={() => setCreateModalOpen(true)}
+                            onClick={handleOpenCreate}
                             className="bg-blue-800 hover:bg-blue-900 text-white gap-1.5"
                         >
-                            <Plus className="size-4" /> Create Class
+                            <Plus className="size-4" /> Tạo lớp học
                         </Button>
                     </div>
                 </header>
 
-                {classes.isError ? (
-                    <ApiErrorState error={classes.error} resource="class list" onRetry={() => void classes.refetch()} />
-                ) : classes.isPending ? (
+                {state.urgent && readinessAlerts.isError ? <div role="alert" className="p-4 text-sm text-destructive">
+                    Không thể kiểm tra các lớp cần xử lý gấp.
+                    <Button variant="link" onClick={() => void readinessAlerts.refetch()}>Thử lại</Button>
+                </div> : classes.isError ? (
+                    <ApiErrorState locale="vi" error={classes.error} resource="danh sách lớp học" onRetry={() => void classes.refetch()} />
+                ) : classes.isPending || (state.urgent && readinessAlerts.isPending) ? (
                     <ClassTableSkeleton />
                 ) : state.kpi === "upcoming" && !statistics.data ? (
-                    <div role="status" className="p-6 text-sm text-muted-foreground">Upcoming classes cannot be evaluated until class statistics are available.
-                        <Button variant="link" onClick={() => list.setKpi("all")}>Clear KPI filter</Button></div>
+                    <div role="status" className="p-6 text-sm text-muted-foreground">Cần tải thống kê để xác định các lớp sắp khai giảng.
+                        <Button variant="link" onClick={() => list.setKpi("all")}>Bỏ lọc theo thống kê</Button></div>
                 ) : !data || data.length === 0 ? (
-                    <EmptyState filtered={false} onClear={list.clearFilters} onCreate={() => setCreateModalOpen(true)} />
+                    <EmptyState filtered={false} archived={state.archived} onClear={list.clearFilters} onCreate={handleOpenCreate} />
                 ) : visible.length === 0 ? (
-                    <EmptyState filtered onClear={list.clearFilters} onCreate={() => setCreateModalOpen(true)} />
+                    <EmptyState filtered archived={state.archived} onClear={list.clearFilters} onCreate={handleOpenCreate} />
                 ) : (
                     <>
-                        <Table aria-label="Classes" className="min-w-[1100px] [&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
+                        <Table aria-label="Danh sách lớp học" className="min-w-[1100px] [&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
                             <TableHeader className="bg-muted/50">
                                 <TableRow>
                                     <TableHead className="w-10">
                                         <Checkbox
                                             checked={slice.items.length > 0 && slice.items.every(item => selectedIds.has(item.id))}
                                             onCheckedChange={(checked) => handleToggleSelectAll(Boolean(checked))}
-                                            aria-label="Select all classes on page"
+                                            aria-label="Chọn tất cả lớp trên trang"
                                         />
                                     </TableHead>
                                     <TableHead className="w-12">#</TableHead>
-                                    <SortHead label="Class" sortKey="code" state={state} onSort={list.toggleSort} />
-                                    <TableHead>Site</TableHead>
-                                    <TableHead>Trainee Type</TableHead>
-                                    <SortHead label="Program" sortKey="program" state={state} onSort={list.toggleSort} />
-                                    <TableHead>Class Admin</TableHead>
-                                    <SortHead label="Trainees" sortKey="trainees" state={state} onSort={list.toggleSort} />
-                                    <SortHead label="Start Date" sortKey="startDate" state={state} onSort={list.toggleSort} />
-                                    <TableHead>Master Trainer</TableHead>
-                                    <SortHead label="Status" sortKey="status" state={state} onSort={list.toggleSort} />
-                                    <TableHead className="w-20 text-center">Action</TableHead>
+                                    <SortHead label="Lớp học" sortKey="code" state={state} onSort={list.toggleSort} />
+                                    <TableHead>Khu vực</TableHead>
+                                    <TableHead>Đối tượng</TableHead>
+                                    <SortHead label="Chương trình đào tạo" sortKey="program" state={state} onSort={list.toggleSort} />
+                                    <TableHead>Quản lý lớp</TableHead>
+                                    <SortHead label="Sĩ số" sortKey="trainees" state={state} onSort={list.toggleSort} />
+                                    <SortHead label="Ngày bắt đầu" sortKey="startDate" state={state} onSort={list.toggleSort} />
+                                    <TableHead>Giảng viên chính</TableHead>
+                                    <SortHead label="Trạng thái" sortKey="status" state={state} onSort={list.toggleSort} />
+                                    <TableHead className="w-20 text-center">Thao tác</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -525,11 +582,12 @@ export default function ClassListPage() {
                                             <Checkbox
                                                 checked={selectedIds.has(item.id)}
                                                 onCheckedChange={(checked) => handleToggleSelect(item.id, Boolean(checked))}
-                                                aria-label={`Select ${classTitle(item)}`}
+                                                aria-label={`Chọn lớp ${classTitle(item)}`}
                                             />
                                         </TableCell>
                                         <TableCell className="text-muted-foreground font-medium">{slice.from + index}</TableCell>
                                         <TableCell>
+                                            {item.isActive === false ? <span className="font-medium">{classTitle(item)}</span> :
                                             <Link
                                                 to={`/classes/${item.id}`}
                                                 state={{ listSearch: list.queryString }}
@@ -537,17 +595,22 @@ export default function ClassListPage() {
                                             >
                                                 {classTitle(item)}
                                             </Link>
+                                            }
                                             {item.code && item.name && item.code !== item.name ? (
                                                 <div className="max-w-64 truncate text-xs text-muted-foreground">{item.name}</div>
                                             ) : null}
+                                            {state.urgent && urgentClasses.has(item.id) && <Link to={`/classes/${item.id}?tab=info`}
+                                                state={{ listSearch: list.queryString }} className="block text-xs text-amber-700 dark:text-amber-300">
+                                                Còn {urgentClasses.get(item.id)!.daysUntilStart} ngày · {urgentClasses.get(item.id)!.readiness.ready}/{urgentClasses.get(item.id)!.readiness.checks.length} điều kiện sẵn sàng
+                                            </Link>}
                                         </TableCell>
                                         <TableCell>
                                             {item.site || <Unavailable />}
                                         </TableCell>
                                         <TableCell>
-                                            {item.traineeType || <Unavailable />}
+                                            {trainingValue(item.traineeType) || <Unavailable />}
                                         </TableCell>
-                                        <TableCell>{item.program || programLabel(item.programId)}</TableCell>
+                                        <TableCell>{item.program || classProgramLabel(item.programId)}</TableCell>
                                         <TableCell>
                                             {item.classAdmin || <Unavailable />}
                                         </TableCell>
@@ -558,7 +621,7 @@ export default function ClassListPage() {
                                                 </span>
                                             ) : item.plannedSize != null ? (
                                                 <>
-                                                    <span className="text-muted-foreground" title="Enrolled trainees are not provided by the master training system">
+                                                    <span className="text-muted-foreground" title="Chưa có số liệu học viên">
                                                         —
                                                     </span>{" "}
                                                     / {item.plannedSize}
@@ -580,6 +643,11 @@ export default function ClassListPage() {
                                                 listSearch={list.queryString}
                                                 onEdit={handleOpenEdit}
                                                 onDelete={handleOpenDelete}
+                                                onDuplicate={handleDuplicate}
+                                                canDuplicate={hasPermission("CLASS_CREATE")}
+                                                onRestore={item => { restore.reset(); setRestoringClass(item); }}
+                                                onHistory={setHistoryClass}
+                                                canRestore={hasPermission("CLASS_UPDATE")}
                                             />
                                         </TableCell>
                                     </TableRow>
@@ -589,11 +657,11 @@ export default function ClassListPage() {
 
                         <footer className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm sm:px-5">
                             <p className="text-muted-foreground" aria-live="polite">
-                                Showing {slice.from}–{slice.to} of {visible.length} {visible.length === 1 ? "class" : "classes"}
+                                Hiển thị {slice.from}–{slice.to} trên {visible.length} lớp
                             </p>
                             <div className="flex flex-wrap items-center gap-3">
                                 <label className="flex items-center gap-2 text-muted-foreground">
-                                    Rows per page
+                                    Số dòng mỗi trang
                                     <NativeSelect
                                         className="h-8 w-[4.5rem]"
                                         value={pageSize}
@@ -607,11 +675,11 @@ export default function ClassListPage() {
                                     </NativeSelect>
                                 </label>
                                 <span className="text-muted-foreground">
-                                    Page {slice.page + 1} of {slice.totalPages}
+                                    Trang {slice.page + 1}/{slice.totalPages}
                                 </span>
                                 <div className="flex gap-1">
                                     <Button variant="outline" size="sm" disabled={slice.page === 0} onClick={() => list.setPage(slice.page - 1)}>
-                                        Previous
+                                        Trang trước
                                     </Button>
                                     <Button
                                         variant="outline"
@@ -619,7 +687,7 @@ export default function ClassListPage() {
                                         disabled={slice.page + 1 >= slice.totalPages}
                                         onClick={() => list.setPage(slice.page + 1)}
                                     >
-                                        Next
+                                        Trang sau
                                     </Button>
                                 </div>
                             </div>
@@ -629,10 +697,29 @@ export default function ClassListPage() {
             </section>
 
             {/* Create Class Modal */}
+            <Dialog open={Boolean(restoringClass)} onOpenChange={open => { if (!open && !restore.isPending) setRestoringClass(null); }}>
+                <DialogContent><DialogHeader><DialogTitle>Khôi phục lớp học</DialogTitle>
+                    <DialogDescription>Khôi phục lớp {restoringClass?.code}? ID và dữ liệu được bảo toàn; học viên, lịch học và quan hệ đã vô hiệu hóa không được tự động bật lại.</DialogDescription>
+                </DialogHeader>
+                    {restore.isError && <p role="alert" className="text-sm text-destructive">Không thể khôi phục lớp. Vui lòng kiểm tra mã lớp, trạng thái, sĩ số và lịch học.</p>}
+                    <DialogFooter>
+                        <Button variant="outline" disabled={restore.isPending} onClick={() => setRestoringClass(null)}>Hủy</Button>
+                        <Button disabled={restore.isPending || !restoringClass} onClick={() => restoringClass && restore.mutate(restoringClass.id)}>
+                            {restore.isPending ? "Đang khôi phục..." : "Xác nhận khôi phục"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={Boolean(historyClass)} onOpenChange={open => { if (!open) setHistoryClass(null); }}>
+                <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Lịch sử lớp {historyClass?.code}</DialogTitle></DialogHeader>
+                    {historyClass && <ClassHistory classId={historyClass.id} />}
+                </DialogContent>
+            </Dialog>
             <ClassModal
                 open={createModalOpen}
                 onOpenChange={setCreateModalOpen}
                 classItem={null}
+                cloneSource={cloneSource}
                 existingClasses={data ?? []}
             />
 
@@ -655,11 +742,11 @@ export default function ClassListPage() {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold flex items-center gap-2 text-red-600 dark:text-red-400">
-                            <AlertTriangle className="size-5" /> Xác nhận xóa lớp học
+                            <AlertTriangle className="size-5" /> Xác nhận ngừng sử dụng lớp
                         </DialogTitle>
                         <DialogDescription className="text-sm pt-2">
                             Bạn có chắc chắn muốn xóa lớp học <strong>{deletingClass?.code}</strong> ({deletingClass?.name}) không?
-                            Hành động này sẽ không thể khôi phục.
+                            Lớp sẽ được ngừng sử dụng. Dữ liệu được bảo toàn và có thể khôi phục khi thỏa các điều kiện.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -679,7 +766,7 @@ export default function ClassListPage() {
                             disabled={isDeleting}
                             className="bg-red-600 hover:bg-red-700 text-white"
                         >
-                            {isDeleting ? "Đang xóa..." : "Xóa vĩnh viễn"}
+                            {isDeleting ? "Đang xử lý..." : "Ngừng sử dụng"}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

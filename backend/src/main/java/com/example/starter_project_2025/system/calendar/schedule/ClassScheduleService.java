@@ -6,8 +6,6 @@ import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.system.calendar.schedule.ClassScheduleModels.*;
 import com.example.starter_project_2025.system.demo.session.Session;
 import com.example.starter_project_2025.system.demo.session.SessionRepository;
-import com.example.starter_project_2025.system.external_api.ExternalApiService;
-import com.example.starter_project_2025.system.external_api.dto.ExternalTrainerDTO;
 import com.example.starter_project_2025.system.subject.Subject;
 import com.example.starter_project_2025.system.subject.SubjectRepository;
 import com.example.starter_project_2025.system.training.ClassOperationRepository;
@@ -21,7 +19,6 @@ import com.example.starter_project_2025.system.trainingprogram.ProgramSubjectRep
 import com.example.starter_project_2025.system.trainingprogram.TrainingProgram;
 import com.example.starter_project_2025.system.trainingprogram.TrainingProgramRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +28,6 @@ import java.time.LocalTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -49,7 +45,6 @@ public class ClassScheduleService {
     private final ProgramSubjectRepository programSubjectRepository;
     private final SubjectRepository subjectRepository;
     private final SessionRepository sessionRepository;
-    private final ExternalApiService externalApiService;
     private final ScheduleConfigProvider configProvider;
 
     public ClassScheduleResponse getClassSchedule(Long classId) {
@@ -169,14 +164,14 @@ public class ClassScheduleService {
         validatedRows.sort(Comparator.comparing(ValidatedRow::date)
                 .thenComparingInt(r -> r.slotDef().slot()));
 
-        // Atomic replacement of existing sessions of this class
-        List<Session> existing = sessionRepository.findByClassId(classId);
+        // Class schedules only own sessions with a verified internal source.
+        List<Session> existing = sessionRepository.findInternalByClassId(classId);
         if (!existing.isEmpty()) {
             sessionRepository.deleteAll(existing);
             sessionRepository.flush();
         }
 
-        Long resolvedTrainerId = resolveDefaultTrainerId(cls);
+        long trainerId = cls.getMasterTrainerId() == null ? 0L : cls.getMasterTrainerId();
         String programSnapshot = program != null ? program.code() : (cls.getProgram() != null ? cls.getProgram().trim() : null);
         String location = cls.getLocation() != null && !cls.getLocation().isBlank() ? cls.getLocation().trim() : null;
         if (location != null && location.length() > 150) {
@@ -197,7 +192,8 @@ public class ClassScheduleService {
             Session session = new Session();
             session.setClassId(classId);
             session.setTopicId(row.subject().getId());
-            session.setTrainerId(resolvedTrainerId);
+            session.setTrainerId(trainerId);
+            session.setContextSource(Session.ContextSource.INTERNAL);
             session.initializeForSchedule(safeTitle, location);
             session.scheduleSlot(LocalDateTime.of(row.date(), startTime), LocalDateTime.of(row.date(), endTime));
             session.setSlotNumber(row.slotDef().slot());
@@ -230,7 +226,7 @@ public class ClassScheduleService {
     }
 
     private List<Session> findActiveNonCancelledSessions(Long classId) {
-        return sessionRepository.findByClassId(classId).stream()
+        return sessionRepository.findInternalByClassId(classId).stream()
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && s.getStatus() != Session.SessionStatus.CANCELLED)
                 .sorted(Comparator.comparing(Session::getStartTime).thenComparing(Session::getId))
                 .toList();
@@ -395,29 +391,6 @@ public class ClassScheduleService {
         }
 
         return new OutdatedCheck(false, null);
-    }
-
-    private Long resolveDefaultTrainerId(TrainingClass cls) {
-        if (cls.getMasterTrainerId() != null && cls.getMasterTrainerId() > 0) {
-            return cls.getMasterTrainerId();
-        }
-        if (cls.getMasterTrainer() != null && !cls.getMasterTrainer().isBlank()) {
-            try {
-                List<ExternalTrainerDTO> trainers = externalApiService.fetchTrainers(null);
-                if (trainers != null) {
-                    String target = cls.getMasterTrainer().trim();
-                    for (ExternalTrainerDTO t : trainers) {
-                        if (t != null && t.getId() != null &&
-                                (equalsIgnoreCaseTrim(t.getName(), target) || equalsIgnoreCaseTrim(t.getEmail(), target))) {
-                            return t.getId();
-                        }
-                    }
-                }
-            } catch (RuntimeException ex) {
-                log.debug("Could not resolve external trainer for class {}: {}", cls.getCode(), ex.getMessage());
-            }
-        }
-        return 0L;
     }
 
     private void syncClassOperationActualDates(

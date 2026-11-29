@@ -1,13 +1,14 @@
 import { fetchAllCalendarSessions } from "@/api/features/calendar.api";
+import { useInternalSessionTrainers } from "@/components/session/useInternalSessionTrainers";
 import { clsApi } from "@/api/features/cls.api";
-import { ALL_STATUSES, externalApi } from "@/api/features/external.api";
+import { useExternalClasses, useExternalTrainers } from "@/hooks/useExternalLookups";
 import type {
   CalendarSessionResponse,
   CalendarSessionsPage,
 } from "@/api/features/calendar.api";
 import { MainLayout } from "@/components/layout/MainLayout";
-import type { ExternalTrainer } from "@/types";
 import type { CalendarSessionStatus } from "@/types/features/calendar";
+import type { SessionContextSource } from "@/types/features/demo/session";
 import { isAxiosError } from "axios";
 import dayjs from "dayjs";
 import { useEffect, useState, useMemo } from "react";
@@ -97,28 +98,16 @@ export default function WeeklyCalendarPage({ embedded = false }: { embedded?: bo
   const classFilter = searchParams.get("classId") || "ALL";
 
   const [systemClasses, setSystemClasses] = useState<Array<{ id: number; code?: string; name?: string }>>([]);
-  const [trainers, setTrainers] = useState<ExternalTrainer[]>([]);
   const [systemSubjects, setSystemSubjects] = useState<Array<{ id: number; code: string; name: string }>>([]);
+  const [result, setResult] = useState<CalendarSessionsPage | null>(null);
+  const internalTrainers = useInternalSessionTrainers(result?.content.some(session => session.contextSource === "INTERNAL") ?? false);
+  const externalClasses = useExternalClasses(result?.content.some(session => session.contextSource === "EXTERNAL") ?? false);
+  const externalTrainers = useExternalTrainers(result?.content.some(session => session.contextSource === "EXTERNAL") ?? false);
 
   useEffect(() => {
     clsApi.getAllClasses().then((res) => {
       if (Array.isArray(res) && res.length > 0) {
         setSystemClasses(res);
-      }
-    }).catch(() => {
-      // Fallback for users who have SESSION_READ without CLASS_READ.
-      externalApi.getClasses(ALL_STATUSES).then((fallback) => {
-        if (Array.isArray(fallback)) {
-          setSystemClasses(fallback);
-        }
-      }).catch(() => { });
-    });
-
-    // Session.trainerId is verified against the external training directory (SessionContextVerifier),
-    // and /api/external/trainers does not require TRAINER_READ.
-    externalApi.getTrainers(ALL_STATUSES).then((res) => {
-      if (Array.isArray(res)) {
-        setTrainers(res);
       }
     }).catch(() => { });
 
@@ -134,60 +123,67 @@ export default function WeeklyCalendarPage({ embedded = false }: { embedded?: bo
     }).catch(() => { });
   }, []);
 
-  const getClassName = (classId?: number): string => {
+  const findClass = (id: number, source?: SessionContextSource | null) => {
+    if (source == null) return undefined;
+    return (source === "EXTERNAL" ? externalClasses.data : systemClasses)?.find(item => item.id === id);
+  };
+  const classFallback = (id: number, source?: SessionContextSource | null) =>
+    source === "EXTERNAL" ? `Lớp ngoài #${id}` : `Lớp #${id}`;
+
+  const getClassName = (classId?: number, source?: SessionContextSource | null): string => {
     if (!classId) return "—";
-    const found = systemClasses.find((c) => c.id === classId);
+    const found = findClass(classId, source);
     if (found) {
       return found.name ? `[${found.code}] ${found.name}` : `[${found.code}]`;
     }
-    return `Lớp #${classId}`;
+    return classFallback(classId, source);
   };
 
-  const getClassCode = (classId?: number): string => {
+  const getClassCode = (classId?: number, source?: SessionContextSource | null): string => {
     if (!classId) return "—";
-    const found = systemClasses.find((c) => c.id === classId);
-    return found?.code || `Lớp #${classId}`;
+    return findClass(classId, source)?.code || classFallback(classId, source);
   };
 
-  const getTrainerName = (trainerId?: number, note?: string | null): string => {
-    if (note?.startsWith("Trainer: ")) {
+  const getTrainerName = (trainerId?: number, note?: string | null, source?: SessionContextSource | null): string => {
+    if (source == null && note?.startsWith("Trainer: ")) {
       const fromNote = note.slice("Trainer: ".length).trim();
       if (fromNote) return fromNote;
     }
     if (!trainerId) return "Chưa phân công";
-    const found = trainers.find((t) => t.id === trainerId);
+    if (source == null) return `Trainer #${trainerId}`;
+    const directory = source === "INTERNAL" ? internalTrainers.data : externalTrainers.data;
+    const found = directory?.find((t) => t.id === trainerId);
     return found?.name || `Trainer #${trainerId}`;
   };
 
-  const getTopicName = (topicId?: number, sessionTitle?: string): string => {
+  const getTopicName = (topicId?: number, sessionTitle?: string, source?: SessionContextSource | null): string => {
     if (sessionTitle) {
       const match = sessionTitle.match(/^\[(.*?)\]/);
       if (match) {
         const code = match[1];
-        const sub = systemSubjects.find((s) => s.code === code);
+        const sub = source === "EXTERNAL" ? undefined : systemSubjects.find((s) => s.code === code);
         return sub ? `[${sub.code}] ${sub.name}` : `[${code}]`;
       }
     }
     if (topicId) {
-      const sub = systemSubjects.find((s) => s.id === topicId);
+      const sub = source === "EXTERNAL" ? undefined : systemSubjects.find((s) => s.id === topicId);
       return sub ? `[${sub.code}] ${sub.name}` : `Chủ đề #${topicId}`;
     }
     return "Chưa có";
   };
 
-  const getTopicCode = (topicId?: number, sessionTitle?: string): string => {
+  const getTopicCode = (topicId?: number, sessionTitle?: string, source?: SessionContextSource | null): string => {
     if (sessionTitle) {
       const match = sessionTitle.match(/^\[(.*?)\]/);
       if (match) return match[1];
     }
     if (topicId) {
-      const sub = systemSubjects.find((s) => s.id === topicId);
+      const sub = source === "EXTERNAL" ? undefined : systemSubjects.find((s) => s.id === topicId);
       return sub?.code || `Topic #${topicId}`;
     }
     return "—";
   };
 
-  const [result, setResult] = useState<CalendarSessionsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -227,6 +223,7 @@ export default function WeeklyCalendarPage({ embedded = false }: { embedded?: bo
             to,
             status: statusFilter === "ALL" ? undefined : statusFilter,
             classId: classFilter !== "ALL" ? Number(classFilter) : undefined,
+            contextSource: classFilter !== "ALL" ? "INTERNAL" : undefined,
             size: PAGE_SIZE,
           },
           controller.signal,
@@ -305,27 +302,28 @@ export default function WeeklyCalendarPage({ embedded = false }: { embedded?: bo
   const rawSessions = result?.content ?? [];
   const sessions = useMemo(() => {
     return rawSessions.filter((s) => {
-      if (classFilter !== "ALL" && String(s.classId) !== classFilter) {
+      if (classFilter !== "ALL" && (s.contextSource !== "INTERNAL" || String(s.classId) !== classFilter)) {
         return false;
       }
       if (keyword.trim()) {
         const q = keyword.toLowerCase();
         const matchTitle = (s.title || "").toLowerCase().includes(q);
         const matchLoc = (s.location || "").toLowerCase().includes(q);
-        const matchClass = `class-${s.classId}`.toLowerCase().includes(q) || String(s.classId).includes(q) || getClassCode(s.classId).toLowerCase().includes(q) || getClassName(s.classId).toLowerCase().includes(q);
-        const matchTrainer = `trainer-${s.trainerId}`.toLowerCase().includes(q) || String(s.trainerId).includes(q) || getTrainerName(s.trainerId, s.note).toLowerCase().includes(q);
-        const matchTopic = getTopicCode(s.topicId, s.title).toLowerCase().includes(q) || getTopicName(s.topicId, s.title).toLowerCase().includes(q);
+        const matchClass = `class-${s.classId}`.toLowerCase().includes(q) || String(s.classId).includes(q) || getClassCode(s.classId, s.contextSource).toLowerCase().includes(q) || getClassName(s.classId, s.contextSource).toLowerCase().includes(q);
+        const matchTrainer = `trainer-${s.trainerId}`.toLowerCase().includes(q) || String(s.trainerId).includes(q) || getTrainerName(s.trainerId, s.note, s.contextSource).toLowerCase().includes(q);
+        const matchTopic = getTopicCode(s.topicId, s.title, s.contextSource).toLowerCase().includes(q) || getTopicName(s.topicId, s.title, s.contextSource).toLowerCase().includes(q);
         return matchTitle || matchLoc || matchClass || matchTrainer || matchTopic;
       }
       return true;
     });
-  }, [rawSessions, keyword, classFilter, systemClasses, trainers, systemSubjects]);
+  }, [rawSessions, keyword, classFilter, systemClasses, systemSubjects,
+    externalClasses.data, internalTrainers.data, externalTrainers.data]);
 
   // Danh sách các classId có trong dữ liệu để làm filter
   const availableClasses = useMemo(() => {
     const set = new Set<number>();
     rawSessions.forEach((s) => {
-      if (s.classId) set.add(s.classId);
+      if (s.classId && s.contextSource === "INTERNAL") set.add(s.classId);
     });
     return Array.from(set).sort((a, b) => a - b);
   }, [rawSessions]);
@@ -352,9 +350,9 @@ export default function WeeklyCalendarPage({ embedded = false }: { embedded?: bo
     const rows = sessions.map((s) => [
       s.id,
       `"${(s.title || "").replace(/"/g, '""')}"`,
-      `"${getClassCode(s.classId)}"`,
-      `"${getTopicCode(s.topicId, s.title)}"`,
-      `"${getTrainerName(s.trainerId, s.note)}"`,
+      `"${getClassCode(s.classId, s.contextSource)}"`,
+      `"${getTopicCode(s.topicId, s.title, s.contextSource)}"`,
+      `"${getTrainerName(s.trainerId, s.note, s.contextSource)}"`,
       `"${(s.location || "Chưa có").replace(/"/g, '""')}"`,
       `"${formatCalendarTime(s.startTime)}"`,
       `"${formatCalendarTime(s.endTime)}"`,
@@ -966,14 +964,14 @@ export default function WeeklyCalendarPage({ embedded = false }: { embedded?: bo
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
                               <Badge variant="outline" className="font-mono text-xs">
-                                {getClassCode(s.classId)}
+                                {getClassCode(s.classId, s.contextSource)}
                               </Badge>
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">
-                              {getTopicCode(s.topicId, s.title)}
+                              {getTopicCode(s.topicId, s.title, s.contextSource)}
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">
-                              {getTrainerName(s.trainerId, s.note)}
+                              {getTrainerName(s.trainerId, s.note, s.contextSource)}
                             </td>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-1 text-xs">

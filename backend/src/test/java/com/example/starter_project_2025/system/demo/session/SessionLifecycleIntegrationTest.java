@@ -168,6 +168,18 @@ class SessionLifecycleIntegrationTest {
     }
 
     @Test
+    void create_SampleDirectory_Returns503AndWritesNothing() throws Exception {
+        when(externalApiService.isSampleData()).thenReturn(true);
+
+        var body = sessionBody(CLASS_ID, TRAINER_ID, "Intro", NINE, ELEVEN, null);
+        body.put("contextSource", "EXTERNAL");
+        performPost("/api/sessions", adminToken, body)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message", containsString("dữ liệu mẫu")));
+        assertEquals(0, sessionRepository.count());
+    }
+
+    @Test
     @DisplayName("POST /api/sessions - an upstream 401 is not forwarded as the caller's own 401")
     void create_MasterSystemRejectsOurToken_Returns502NotUnauthorized() throws Exception {
         when(externalApiService.fetchClassById(anyLong())).thenThrow(new ExternalApiException("unauthorized", 401, "{}"));
@@ -296,6 +308,25 @@ class SessionLifecycleIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Intro v2"))
                 .andExpect(jsonPath("$.status").value("SCHEDULED"));
+    }
+
+    @Test
+    void legacySessionKeepsItsSourceOnEditAndRequiresVerificationForTrainerChangeOrCopy() throws Exception {
+        Session legacy = saveSession(CLASS_ID, TRAINER_ID, "Legacy", NINE, ELEVEN, "A101", Session.SessionStatus.SCHEDULED);
+        legacy.setContextSource(null);
+        sessionRepository.saveAndFlush(legacy);
+        String path = "/api/sessions/" + legacy.getId();
+
+        performPut(path, adminToken, Map.of("title", "Legacy v2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contextSource").value(nullValue()));
+        performPut(path, adminToken, Map.of("trainerId", OTHER_TRAINER_ID))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.trainerId").exists());
+        performPost(path + "/duplicate", adminToken,
+                Map.of("startTime", NINE.plusDays(1).toString(), "endTime", ELEVEN.plusDays(1).toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.contextSource").exists());
     }
 
     @Test
@@ -792,6 +823,7 @@ class SessionLifecycleIntegrationTest {
                                 String location, Session.SessionStatus status) {
         return sessionRepository.save(Session.builder()
                 .classId(classId)
+                .contextSource(Session.ContextSource.EXTERNAL)
                 .topicId(TOPIC_ID)
                 .trainerId(trainerId)
                 .title(title)

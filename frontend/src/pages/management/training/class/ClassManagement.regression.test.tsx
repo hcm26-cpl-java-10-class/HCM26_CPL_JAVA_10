@@ -73,11 +73,11 @@ async function exportedWorkbook() {
 
 it("exports zero data rows, with headers, when the filter matches no classes", async () => {
     const { user } = renderHere(<ClassListPage />);
-    await screen.findByRole("table", { name: "Classes" });
-    const search = screen.getByRole("textbox", { name: /search/i });
+    await screen.findByRole("table", { name: "Danh sách lớp học" });
+    const search = screen.getByRole("textbox", { name: /tìm lớp học/i });
     fireEvent.change(search, { target: { value: "DOES_NOT_EXIST" } });
-    await screen.findByText("No classes match your search or filters.");
-    await user.click(screen.getByRole("button", { name: "Export" }));
+    await screen.findByText("Không có lớp phù hợp với bộ lọc.");
+    await user.click(screen.getByRole("button", { name: "Xuất Excel" }));
     const book = await exportedWorkbook();
     const rows = XLSX.utils.sheet_to_json<string[]>(book.Sheets[book.SheetNames[0]], { header: 1 });
     expect(rows).toHaveLength(1);
@@ -86,8 +86,8 @@ it("exports zero data rows, with headers, when the filter matches no classes", a
 
 it("exports actual API data without inventing site or trainee type", async () => {
     const { user } = renderHere(<ClassListPage />);
-    await screen.findByRole("table", { name: "Classes" });
-    await user.click(screen.getByRole("button", { name: "Export" }));
+    await screen.findByRole("table", { name: "Danh sách lớp học" });
+    await user.click(screen.getByRole("button", { name: "Xuất Excel" }));
     const book = await exportedWorkbook();
     const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(book.Sheets[book.SheetNames[0]]);
     expect(rows).toHaveLength(1);
@@ -105,3 +105,5 @@ it("resolves a legacy code on a later API page to the numeric detail endpoint", 
     expect(result.data.id).toBe(42);
     expect(fakeHttp.callsTo("get", "/classes/42")).toHaveLength(1);
 });
+
+vi.mock("@/hooks/usePermissions", () => import("@/test/mocks").then(m => m.permissionsModule()));

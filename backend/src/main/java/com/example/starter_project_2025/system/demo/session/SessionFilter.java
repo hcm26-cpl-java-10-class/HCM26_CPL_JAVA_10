@@ -28,6 +28,8 @@ public class SessionFilter extends BaseFilter {
     @FilterField(entityField = "classId", operator = FilterOperator.IN)
     List<Long> classId;
 
+    Session.ContextSource contextSource;
+
     @FilterField(entityField = "trainerId", operator = FilterOperator.IN)
     List<Long> trainerId;
 

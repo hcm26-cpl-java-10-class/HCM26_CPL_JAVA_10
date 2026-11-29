@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import type { CalendarSessionStatus } from "@/types/features/calendar";
+import type { SessionContextSource } from "@/types/features/demo/session";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -26,11 +27,11 @@ export function formatCalendarTime(value: string) {
 }
 
 export interface CalendarLookupContextType {
-  getClassName: (classId?: number) => string;
-  getClassCode: (classId?: number) => string;
-  getTrainerName: (trainerId?: number, note?: string | null) => string;
-  getTopicName: (topicId?: number, sessionTitle?: string) => string;
-  getTopicCode: (topicId?: number, sessionTitle?: string) => string;
+  getClassName: (classId?: number, source?: SessionContextSource | null) => string;
+  getClassCode: (classId?: number, source?: SessionContextSource | null) => string;
+  getTrainerName: (trainerId?: number, note?: string | null, source?: SessionContextSource | null) => string;
+  getTopicName: (topicId?: number, sessionTitle?: string, source?: SessionContextSource | null) => string;
+  getTopicCode: (topicId?: number, sessionTitle?: string, source?: SessionContextSource | null) => string;
 }
 
 export const CalendarLookupContext = createContext<CalendarLookupContextType>({

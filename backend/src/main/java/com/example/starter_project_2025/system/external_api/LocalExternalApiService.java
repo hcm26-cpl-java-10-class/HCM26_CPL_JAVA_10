@@ -146,6 +146,7 @@ public class LocalExternalApiService implements ExternalApiService {
     public Object fetchClassSessions(Long classId) {
         if (sessionRepository == null) return List.of();
         return sessionRepository.findByClassId(classId).stream()
+                .filter(s -> s.getContextSource() == null)
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                 .map(this::toSessionMap)
                 .toList();
@@ -169,6 +170,7 @@ public class LocalExternalApiService implements ExternalApiService {
         if (session == null) {
             return createClassSession(classId, body);
         }
+        verifySampleSession(classId, session);
         applySessionFields(session, map);
         Session saved = sessionRepository.save(session);
         return toSessionMap(saved);
@@ -178,9 +180,16 @@ public class LocalExternalApiService implements ExternalApiService {
     public void deleteClassSession(Long classId, Long sessionId) {
         if (sessionRepository != null) {
             sessionRepository.findById(sessionId).ifPresent(s -> {
+                verifySampleSession(classId, s);
                 s.setIsActive(false);
                 sessionRepository.save(s);
             });
+        }
+    }
+
+    private static void verifySampleSession(Long classId, Session session) {
+        if (!classId.equals(session.getClassId()) || session.getContextSource() != null) {
+            throw new ExternalApiException("Không tìm thấy buổi học trong danh mục mẫu.", 404, null);
         }
     }
 

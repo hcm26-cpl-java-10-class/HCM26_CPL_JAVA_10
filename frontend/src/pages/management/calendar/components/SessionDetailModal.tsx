@@ -76,19 +76,19 @@ export function SessionDetailModal({
             <dt className="text-muted-foreground flex items-center gap-1.5">
               <GraduationCap className="h-4 w-4" /> Lớp học
             </dt>
-            <dd className="font-medium text-foreground">{getClassName(session.classId)}</dd>
+            <dd className="font-medium text-foreground">{getClassName(session.classId, session.contextSource)}</dd>
           </div>
 
           <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-2 p-3">
             <dt className="text-muted-foreground flex items-center gap-1.5">
               <User className="h-4 w-4" /> Giảng viên
             </dt>
-            <dd className="font-medium text-foreground">{getTrainerName(session.trainerId, session.note)}</dd>
+            <dd className="font-medium text-foreground">{getTrainerName(session.trainerId, session.note, session.contextSource)}</dd>
           </div>
 
           <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-2 p-3">
             <dt className="text-muted-foreground">Chủ đề (Topic)</dt>
-            <dd className="font-medium text-foreground">{getTopicName(session.topicId, session.title)}</dd>
+            <dd className="font-medium text-foreground">{getTopicName(session.topicId, session.title, session.contextSource)}</dd>
           </div>
 
           {session.note && (

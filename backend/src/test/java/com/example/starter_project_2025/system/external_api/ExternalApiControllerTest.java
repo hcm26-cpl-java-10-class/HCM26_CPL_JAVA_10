@@ -3,6 +3,10 @@ package com.example.starter_project_2025.system.external_api;
 import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenService;
 import com.example.starter_project_2025.system.external_api.dto.ExternalClassDTO;
 import com.example.starter_project_2025.system.external_api.exception.ExternalApiException;
+import com.example.starter_project_2025.system.rbac.role.Role;
+import com.example.starter_project_2025.system.rbac.role.RoleRepository;
+import com.example.starter_project_2025.system.rbac.user.User;
+import com.example.starter_project_2025.system.rbac.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,12 +17,18 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.sql.DataSource;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -28,12 +38,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:external_api_controller_${random.uuid};DB_CLOSE_DELAY=-1",
+        "app.scheduling.enabled=false"
+})
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ExternalApiControllerTest {
+    private static final String RESTRICTED_EMAIL = "external-reader@example.test";
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private RefreshTokenService refreshTokenService;
@@ -44,6 +62,15 @@ class ExternalApiControllerTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
+    @Autowired
+    private RoleRepository roles;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     @MockBean
     private ExternalApiService externalApiService;
 
@@ -53,10 +80,23 @@ class ExternalApiControllerTest {
     void setUp() {
         reset(externalApiService);
         transactionTemplate.executeWithoutResult(status -> {
-            UserDetails student = userDetailsService.loadUserByUsername("student@example.com");
+            if (!users.existsByEmail(RESTRICTED_EMAIL)) {
+                var role = roles.save(Role.builder().name("EXTERNAL_API_TEST_READER").build());
+                users.saveAndFlush(User.builder().email(RESTRICTED_EMAIL).firstName("Test").lastName("Reader")
+                        .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
+                        .locked(false).roles(Set.of(role)).build());
+            }
+            UserDetails student = userDetailsService.loadUserByUsername(RESTRICTED_EMAIL);
             studentToken = refreshTokenService.generateAccessToken(
                     new UsernamePasswordAuthenticationToken(student, null, student.getAuthorities()));
         });
+    }
+
+    @Test
+    void usesAnIsolatedH2Database() throws Exception {
+        try (var connection = dataSource.getConnection()) {
+            assertThat(connection.getMetaData().getURL()).startsWith("jdbc:h2:mem:external_api_controller_");
+        }
     }
 
     @Test

@@ -117,7 +117,7 @@ public class SessionController
 
     @DeleteMapping("/class/{classId}")
     @PreAuthorize("hasAuthority('SESSION_DELETE')")
-    @Operation(summary = "Clear all sessions of a class to allow rescheduling")
+    @Operation(summary = "Clear verified INTERNAL sessions of a class to allow rescheduling")
     public ResponseEntity<Void> deleteByClassId(@PathVariable Long classId) {
         sessionService.deleteByClassId(classId);
         return ResponseEntity.noContent().build();

@@ -1,13 +1,9 @@
 import dayjs from "dayjs";
 import type { CalendarSessionResponse } from "@/api/features/calendar.api";
-import { STATUS_LABELS, TIME_ZONE } from "./calendarLookup";
+import { STATUS_LABELS, TIME_ZONE, type CalendarLookupContextType } from "./calendarLookup";
 
-export interface IcsSessionLookup {
-  getClassName: (classId?: number) => string;
-  getClassCode: (classId?: number) => string;
-  getTrainerName: (trainerId?: number, note?: string | null) => string;
-  getTopicName: (topicId?: number, sessionTitle?: string) => string;
-}
+type IcsSessionLookup = Pick<CalendarLookupContextType,
+  "getClassName" | "getClassCode" | "getTrainerName" | "getTopicName">;
 
 function escapeIcsText(value: string): string {
   return value
@@ -59,10 +55,10 @@ export function buildCalendarIcs(
   for (const session of sessions) {
     if (!session.startTime || !session.endTime) continue;
 
-    const classCode = lookup.getClassCode(session.classId);
-    const className = lookup.getClassName(session.classId);
-    const topicName = lookup.getTopicName(session.topicId, session.title);
-    const trainerName = lookup.getTrainerName(session.trainerId, session.note);
+    const classCode = lookup.getClassCode(session.classId, session.contextSource);
+    const className = lookup.getClassName(session.classId, session.contextSource);
+    const topicName = lookup.getTopicName(session.topicId, session.title, session.contextSource);
+    const trainerName = lookup.getTrainerName(session.trainerId, session.note, session.contextSource);
     const statusLabel = STATUS_LABELS[session.status] ?? session.status;
 
     const summaryRaw =

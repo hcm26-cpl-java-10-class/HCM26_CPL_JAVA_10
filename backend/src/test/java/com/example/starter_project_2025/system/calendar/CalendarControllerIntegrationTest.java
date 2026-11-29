@@ -9,6 +9,11 @@ import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import com.example.starter_project_2025.system.subject.Subject;
+import com.example.starter_project_2025.system.subject.SubjectRepository;
+import com.example.starter_project_2025.system.trainer.Trainer;
+import com.example.starter_project_2025.system.trainer.TrainerRepository;
+import com.example.starter_project_2025.system.trainer.TrainerStatus;
 import com.example.starter_project_2025.system.training.ClassEnrollment;
 import com.example.starter_project_2025.system.training.ClassEnrollmentRepository;
 import com.example.starter_project_2025.system.training.TrainingClassRepository;
@@ -36,9 +41,12 @@ import java.util.Set;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -79,6 +87,12 @@ class CalendarControllerIntegrationTest {
     @Autowired
     private ClassEnrollmentRepository classEnrollmentRepository;
 
+    @Autowired
+    private TrainerRepository trainerRepository;
+
+    @Autowired
+    private SubjectRepository subjectRepository;
+
     private String adminToken;
 
     @BeforeEach
@@ -107,17 +121,25 @@ class CalendarControllerIntegrationTest {
 
     @Test
     void createBatchAndDeleteByClassId_validateConflictsAtomically() throws Exception {
-        long testClassId = 999L;
+        long testClassId = saveClass("CAL_BATCH", LocalDate.of(2028, 6, 1), LocalDate.of(2028, 6, 30)).getId();
+        var topic = new Subject();
+        topic.setCode("CAL_BATCH_TOPIC"); topic.setName("Calendar batch topic");
+        topic.setVersion("1"); topic.setDurationHours(20);
+        topic = subjectRepository.saveAndFlush(topic);
+        var trainer = trainerRepository.saveAndFlush(Trainer.create("CAL_BATCH_TRAINER", "Calendar trainer",
+                "batch-trainer@example.test", null, TrainerStatus.ACTIVE, List.of(topic)));
 
         List<SessionDTO> validBatch = List.of(
                 SessionDTO.builder()
-                        .classId(testClassId).topicId(1L).trainerId(1L)
+                        .classId(testClassId).topicId(topic.getId()).trainerId(trainer.getId())
+                        .contextSource(Session.ContextSource.INTERNAL)
                         .title("[JAVA_CORE] Batch 1")
                         .startTime(LocalDateTime.of(2028, 6, 1, 8, 0))
                         .endTime(LocalDateTime.of(2028, 6, 1, 12, 0))
                         .location("Lab 201").build(),
                 SessionDTO.builder()
-                        .classId(testClassId).topicId(1L).trainerId(1L)
+                        .classId(testClassId).topicId(topic.getId()).trainerId(trainer.getId())
+                        .contextSource(Session.ContextSource.INTERNAL)
                         .title("[JAVA_CORE] Batch 2")
                         .startTime(LocalDateTime.of(2028, 6, 1, 13, 0))
                         .endTime(LocalDateTime.of(2028, 6, 1, 17, 0))
@@ -135,13 +157,15 @@ class CalendarControllerIntegrationTest {
 
         List<SessionDTO> conflictingBatch = List.of(
                 SessionDTO.builder()
-                        .classId(testClassId).topicId(1L).trainerId(1L)
+                        .classId(testClassId).topicId(topic.getId()).trainerId(trainer.getId())
+                        .contextSource(Session.ContextSource.INTERNAL)
                         .title("[JAVA_CORE] Overlap 1")
                         .startTime(LocalDateTime.of(2028, 6, 2, 8, 0))
                         .endTime(LocalDateTime.of(2028, 6, 2, 12, 0))
                         .location("Lab 201").build(),
                 SessionDTO.builder()
-                        .classId(testClassId).topicId(1L).trainerId(1L)
+                        .classId(testClassId).topicId(topic.getId()).trainerId(trainer.getId())
+                        .contextSource(Session.ContextSource.INTERNAL)
                         .title("[JAVA_CORE] Overlap 2")
                         .startTime(LocalDateTime.of(2028, 6, 2, 10, 0))
                         .endTime(LocalDateTime.of(2028, 6, 2, 13, 0))
@@ -165,23 +189,24 @@ class CalendarControllerIntegrationTest {
     }
 
     @Test
-    void mySessions_localProfile_trainerOneSeesOwnSessionsWithoutInheritingNoteOnlyOrUnverifiedSessionsAndTraineeSeesEnrolledClass() throws Exception {
-        TrainingClass enrolledClass = new TrainingClass();
-        enrolledClass.setCode("LOC_SCOPE_01");
-        enrolledClass.setName("Local Scope Test Class");
-        enrolledClass.setStatus("active");
-        enrolledClass.setStartDate(LocalDate.of(2028, 7, 1));
-        enrolledClass.setEndDate(LocalDate.of(2028, 9, 1));
-        enrolledClass.setPlannedSize(25);
-        enrolledClass = trainingClassRepository.saveAndFlush(enrolledClass);
+    void personalScopeAndClassDeletionRequireAnExplicitSource() throws Exception {
+        var enrolledClass = saveClass("LOC_SCOPE_01", LocalDate.of(2028, 7, 1), LocalDate.of(2028, 9, 1));
 
-        // 1. Verified session genuinely belonging to Trainer #1 (Nguyễn Ngọc Tân, trainer.tan@example.com)
+        // A legacy ID can match both directories without proving membership in either.
         sessionRepository.saveAndFlush(Session.builder()
                 .classId(enrolledClass.getId()).topicId(1L).trainerId(1L)
                 .title("[JAVA_CORE] Verified Trainer 1 Session")
                 .startTime(LocalDateTime.of(2028, 7, 10, 8, 0))
                 .endTime(LocalDateTime.of(2028, 7, 10, 10, 0))
                 .location("Lab 201").status(Session.SessionStatus.SCHEDULED).build());
+
+        for (var source : Session.ContextSource.values()) {
+            sessionRepository.saveAndFlush(Session.builder()
+                    .classId(enrolledClass.getId()).topicId(1L).trainerId(1L)
+                    .contextSource(source).title(source.name() + " collision test")
+                    .startTime(LocalDateTime.of(2028, 7, 12, 8, 0)).endTime(LocalDateTime.of(2028, 7, 12, 10, 0))
+                    .status(Session.SessionStatus.SCHEDULED).build());
+        }
 
         // 2. New local session created with an unverified trainer name -> must store UNVERIFIED_TRAINER_ID (0L), not 1L
         localExternalApiService.createClassSession(enrolledClass.getId(), Map.of(
@@ -222,16 +247,16 @@ class CalendarControllerIntegrationTest {
         String trainerToken = refreshTokenService.generateAccessToken(
                 new UsernamePasswordAuthenticationToken(trainerDetails, null, trainerDetails.getAuthorities()));
 
-        // Trainer #1 sees ONLY their verified session — neither the new unverified session nor the legacy note-only session
+        // Matching an external trainer ID never grants access to the internal trainer with that ID.
         mockMvc.perform(get("/api/calendar/my-sessions")
                         .header("Authorization", "Bearer " + trainerToken)
                         .param("from", "2028-07-01T00:00:00")
                         .param("to", "2028-07-31T00:00:00"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)))
-                .andExpect(jsonPath("$.content[0].title").value("[JAVA_CORE] Verified Trainer 1 Session"));
+                .andExpect(jsonPath("$.content[0].title").value("EXTERNAL collision test"));
 
-        // Trainee with active enrollment in the class STILL sees all 3 sessions of the class
+        // Enrollment grants access only to sessions identified as part of the internal class.
         User traineeUser = new User();
         traineeUser.setEmail("enrolled.trainee@example.com");
         traineeUser.setFirstName("Enrolled");
@@ -259,7 +284,83 @@ class CalendarControllerIntegrationTest {
                         .param("from", "2028-07-01T00:00:00")
                         .param("to", "2028-07-31T00:00:00"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(3)));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].contextSource").value("INTERNAL"));
+
+        mockMvc.perform(get("/api/sessions")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("classId", enrolledClass.getId().toString())
+                        .param("contextSource", "INTERNAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].contextSource").value("INTERNAL"));
+
+        mockMvc.perform(get("/api/sessions")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("classId", enrolledClass.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(5)));
+
+        mockMvc.perform(delete("/api/sessions/class/" + enrolledClass.getId())
+                        .header("Authorization", "Bearer " + adminToken)).andExpect(status().isNoContent());
+        var remaining = sessionRepository.findByClassId(enrolledClass.getId());
+        assertEquals(4, remaining.size());
+        assertEquals(3L, remaining.stream().filter(session -> session.getContextSource() == null).count());
+        assertEquals(1L, remaining.stream().filter(session -> session.getContextSource() == Session.ContextSource.EXTERNAL).count());
+    }
+
+    @Test
+    void savingClassScheduleReplacesOnlyInternalSessionsAndCreatesAnInternalSession() throws Exception {
+        var item = saveClass("CAL_REPLACE", LocalDate.of(2028, 6, 1), LocalDate.of(2028, 6, 30));
+        var topic = new Subject();
+        topic.setCode("CAL_REPLACE_TOPIC");
+        topic.setName("Calendar replacement topic");
+        topic.setVersion("1");
+        topic.setDurationHours(4);
+        topic = subjectRepository.saveAndFlush(topic);
+        long classId = item.getId();
+        long topicId = topic.getId();
+        LocalDateTime existingStart = LocalDateTime.of(2028, 6, 5, 8, 0);
+
+        var matchingRows = new java.util.ArrayList<Session>();
+        for (var source : new Session.ContextSource[]{Session.ContextSource.INTERNAL, Session.ContextSource.EXTERNAL, null}) {
+            var session = Session.builder()
+                    .classId(classId).topicId(topicId).trainerId(1L).contextSource(source)
+                    .title("Existing " + source).status(Session.SessionStatus.SCHEDULED)
+                    .startTime(existingStart).endTime(existingStart.plusHours(4)).build();
+            matchingRows.add(sessionRepository.saveAndFlush(session));
+        }
+
+        String path = "/api/classes/" + classId + "/schedule";
+        mockMvc.perform(put(path)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("entries",
+                                List.of(Map.of("courseId", topicId, "date", "2028-06-06", "slot", 1))))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries", hasSize(1)))
+                .andExpect(jsonPath("$.entries[0].date").value("2028-06-06"));
+
+        var saved = sessionRepository.findByClassId(classId);
+        assertEquals(3, saved.size());
+        assertFalse(sessionRepository.existsById(matchingRows.get(0).getId()));
+        assertEquals(Session.ContextSource.EXTERNAL, sessionRepository.findById(matchingRows.get(1).getId()).orElseThrow().getContextSource());
+        assertNull(sessionRepository.findById(matchingRows.get(2).getId()).orElseThrow().getContextSource());
+        var created = sessionRepository.findInternalByClassId(classId);
+        assertEquals(1, created.size());
+        assertEquals(LocalDate.of(2028, 6, 6), created.getFirst().getStartTime().toLocalDate());
+        assertEquals(0L, created.getFirst().getTrainerId());
+    }
+
+    private TrainingClass saveClass(String code, LocalDate start, LocalDate end) {
+        var item = new TrainingClass();
+        item.setCode(code);
+        item.setName("Calendar test class " + code);
+        item.setStatus("active");
+        item.setStartDate(start);
+        item.setEndDate(end);
+        item.setPlannedSize(25);
+        return trainingClassRepository.saveAndFlush(item);
     }
 }
 

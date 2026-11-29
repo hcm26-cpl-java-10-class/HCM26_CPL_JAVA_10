@@ -5,8 +5,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 public interface SessionService extends BaseCrudService<Long, SessionDTO, SessionFilter> {
 
@@ -22,11 +22,16 @@ public interface SessionService extends BaseCrudService<Long, SessionDTO, Sessio
             Long trainerId,
             Long topicId,
             String location,
-            Collection<Long> scopedTrainerIds,
-            Collection<Long> scopedClassIds,
-            boolean restrictToScope,
+            Session.ContextSource contextSource,
+            CalendarScope scope,
             Pageable pageable
     );
+
+    record CalendarScope(Set<Long> internalTrainerIds, Set<Long> externalTrainerIds, Set<Long> classIds) {
+        public boolean isEmpty() {
+            return internalTrainerIds.isEmpty() && externalTrainerIds.isEmpty() && classIds.isEmpty();
+        }
+    }
 
     SessionDTO cancelSession(Long id, SessionCancelDTO cancelDTO);
 

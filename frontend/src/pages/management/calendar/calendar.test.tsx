@@ -37,6 +37,7 @@ describe("WeeklyCalendarPage", () => {
           classId: 1,
           topicId: 1,
           trainerId: 1,
+          contextSource: "EXTERNAL",
           title: "[JAVA_CORE] OOP Lab",
           startTime: "2026-10-01T08:00:00",
           endTime: "2026-10-01T12:00:00",
@@ -64,6 +65,40 @@ describe("WeeklyCalendarPage", () => {
     expect(fakeHttp.callsTo("get", "/external/trainers")).toHaveLength(1);
     expect(fakeHttp.callsTo("get", "/trainers")).toHaveLength(0);
     expect(fakeHttp.callsTo("get", "/calendar/sessions")).toHaveLength(1);
+  });
+
+  it("resolves explicit session sources independently when both directories use the same IDs", async () => {
+    grant("SESSION_READ", "CLASS_READ");
+    fakeHttp.on("get", "/classes", [{ id: 1, code: "INT_JAVA_01", name: "Internal Class" }]);
+    fakeHttp.on("get", "/trainers/options", {
+      content: [{ id: 1, fullName: "Internal Trainer One", source: "INTERNAL", status: "ACTIVE" }],
+      totalPages: 1,
+    });
+    fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
+    const common = {
+      isActive: true, classId: 1, topicId: 1, trainerId: 1, startTime: "2026-10-01T08:00:00",
+      endTime: "2026-10-01T10:00:00", status: "SCHEDULED",
+    };
+    fakeHttp.on("get", "/calendar/sessions", {
+      content: [
+        { ...common, id: 101, title: "Internal workshop", contextSource: "INTERNAL" },
+        { ...common, id: 102, title: "External workshop", contextSource: "EXTERNAL" },
+        { ...common, id: 103, title: "Legacy workshop", contextSource: null },
+      ],
+      totalElements: 3, totalPages: 1, last: true,
+    });
+
+    renderAt(<WeeklyCalendarPage />, { route: "/calendar/preview?date=2026-10-01" });
+
+    expect(await screen.findByText(/INT_JAVA_01 · JAVA_CORE/)).toBeInTheDocument();
+    expect(await screen.findByText(/EXT_JAVA_01 · Topic #1/)).toBeInTheDocument();
+    expect(await screen.findByText("Internal Trainer One")).toBeInTheDocument();
+    expect(await screen.findByText("External Trainer One")).toBeInTheDocument();
+    expect(await screen.findByText("Legacy workshop")).toBeInTheDocument();
+    expect(screen.getByText(/Lớp #1 · JAVA_CORE/)).toBeInTheDocument();
+    expect(screen.getByText("Trainer #1")).toBeInTheDocument();
+    expect(fakeHttp.callsTo("get", "/trainers/options")).toHaveLength(1);
+    expect(fakeHttp.callsTo("get", "/external/trainers")).toHaveLength(1);
   });
 
   it("uses start of next month for month boundary and renders cross-day sessions in every intersecting day cell", async () => {
@@ -324,6 +359,7 @@ describe("WeeklyCalendarPage", () => {
           classId: 1,
           topicId: 1,
           trainerId: 1,
+          contextSource: "INTERNAL",
           title: "[JAVA_CORE] Java Core - Advanced Design Patterns",
           startTime: "2026-11-16T08:00:00",
           endTime: "2026-11-16T12:00:00",
@@ -366,6 +402,7 @@ describe("WeeklyCalendarPage", () => {
           classId: 1,
           topicId: 1,
           trainerId: 1,
+          contextSource: "EXTERNAL",
           title: "[JAVA_CORE] OOP Lab",
           startTime: "2026-10-01T08:00:00",
           endTime: "2026-10-01T12:00:00",

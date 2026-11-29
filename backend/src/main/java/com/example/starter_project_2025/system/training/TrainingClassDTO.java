@@ -8,6 +8,8 @@ import java.time.LocalDate;
 public class TrainingClassDTO {
     private Long id;
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private Boolean isActive;
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private Long enrolledTrainees;
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String traineeSource;
@@ -33,6 +35,8 @@ public class TrainingClassDTO {
     private String program;
     @NotBlank @Size(max = 255)
     private String classAdmin;
+    @Positive
+    private Long classAdminId;
     @NotBlank @Size(max = 255)
     private String masterTrainer;
     @Positive

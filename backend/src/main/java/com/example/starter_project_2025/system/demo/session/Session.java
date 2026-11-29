@@ -13,6 +13,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.proxy.HibernateProxy;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -33,6 +35,11 @@ public class Session extends BaseEntity {
     @ImportField(name = "Class ID", required = true)
     @ExportField(name = "Class ID")
     Long classId;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "context_source", length = 8)
+    ContextSource contextSource;
 
     @Column(name = "topic_id", nullable = false)
     @ImportField(name = "Topic ID", required = true)
@@ -217,6 +224,7 @@ public class Session extends BaseEntity {
         validateTimeSlot(newStartTime, newEndTime);
         return Session.builder()
                 .classId(this.classId)
+                .contextSource(this.contextSource)
                 .topicId(this.topicId)
                 .trainerId(this.trainerId)
                 .title(this.title)
@@ -273,6 +281,8 @@ public class Session extends BaseEntity {
                 ? proxy.getHibernateLazyInitializer().getPersistentClass()
                 : obj.getClass();
     }
+
+    public enum ContextSource { INTERNAL, EXTERNAL }
 
     public enum SessionStatus {
         SCHEDULED,

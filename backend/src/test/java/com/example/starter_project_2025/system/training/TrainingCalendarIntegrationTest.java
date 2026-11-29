@@ -7,10 +7,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+@ActiveProfiles({"test", "local"})
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:calendar_tests;DB_CLOSE_DELAY=-1",
     "GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
 @Transactional
@@ -104,6 +106,7 @@ class TrainingCalendarIntegrationTest {
     @Test void liveCalendarTracksRealSessionChangesAndIgnoresCancelledAndDeletedRows() {
         var c = add("LIVE");
         var s = new Session(); s.setClassId(c.getId()); s.setTopicId(1L); s.setTrainerId(1L);
+        s.setContextSource(Session.ContextSource.INTERNAL);
         s.setTitle("Actual lesson"); s.scheduleSlot(LocalDateTime.of(2026,11,10,9,0), LocalDateTime.of(2026,11,10,11,0));
         s.setLocation("A101"); sessions.saveAndFlush(s);
         var live = service.list(c.getId()).getFirst();
@@ -116,6 +119,7 @@ class TrainingCalendarIntegrationTest {
         assertEquals(0, afterCancel.path("overviewItems").size());
         assertEquals("", afterCancel.path("actualLearningStartDate").asText());
         var deleted = Session.builder()
+                .contextSource(Session.ContextSource.INTERNAL)
                 .classId(c.getId()).topicId(1L).trainerId(1L).title("Deleted lesson")
                 .startTime(LocalDateTime.of(2026,11,12,9,0)).endTime(LocalDateTime.of(2026,11,12,11,0))
                 .location("A101").status(Session.SessionStatus.SCHEDULED).isActive(false).build();
@@ -128,6 +132,7 @@ class TrainingCalendarIntegrationTest {
         LocalDateTime scheduledStart = LocalDateTime.of(2026, 11, 10, 9, 0);
         LocalDateTime scheduledEnd = LocalDateTime.of(2026, 11, 10, 11, 0);
         var scheduled = Session.builder()
+                .contextSource(Session.ContextSource.INTERNAL)
                 .classId(c.getId()).topicId(1L).trainerId(1L).title("Scheduled lesson")
                 .startTime(scheduledStart).endTime(scheduledEnd).location("A101")
                 .status(Session.SessionStatus.SCHEDULED).build();
@@ -135,6 +140,7 @@ class TrainingCalendarIntegrationTest {
         LocalDateTime completedStart = LocalDateTime.of(2026, 11, 11, 9, 0);
         LocalDateTime completedEnd = LocalDateTime.of(2026, 11, 11, 11, 0);
         var completed = Session.builder()
+                .contextSource(Session.ContextSource.INTERNAL)
                 .classId(c.getId()).topicId(1L).trainerId(1L).title("Completed lesson")
                 .startTime(completedStart).endTime(completedEnd).location("A101")
                 .status(Session.SessionStatus.COMPLETED).build();
@@ -142,6 +148,7 @@ class TrainingCalendarIntegrationTest {
         LocalDateTime cancelledStart = LocalDateTime.of(2026, 11, 12, 9, 0);
         LocalDateTime cancelledEnd = LocalDateTime.of(2026, 11, 12, 11, 0);
         var cancelled = Session.builder()
+                .contextSource(Session.ContextSource.INTERNAL)
                 .classId(c.getId()).topicId(1L).trainerId(1L).title("Cancelled lesson")
                 .startTime(cancelledStart).endTime(cancelledEnd).location("A101")
                 .status(Session.SessionStatus.CANCELLED).cancelReason("Holiday").build();

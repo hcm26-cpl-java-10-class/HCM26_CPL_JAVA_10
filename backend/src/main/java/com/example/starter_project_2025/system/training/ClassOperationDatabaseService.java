@@ -1572,7 +1572,7 @@ public class ClassOperationDatabaseService {
         }
 
         // 2. Inspect actual scheduled Session rows for this class in H2 `sessions` table
-        List<Session> classSessions = sessionRepository.findByClassId(classId).stream()
+        List<Session> classSessions = sessionRepository.findInternalByClassId(classId).stream()
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                 .sorted(Comparator.comparing(Session::getStartTime))
                 .toList();
@@ -1633,7 +1633,7 @@ public class ClassOperationDatabaseService {
         LocalDate startDate = tc.getStartDate() != null ? tc.getStartDate() : LocalDate.now().withDayOfMonth(1);
         LocalDate endDate = tc.getEndDate() != null ? tc.getEndDate() : startDate.plusMonths(3).withDayOfMonth(28);
 
-        List<Session> classSessions = sessionRepository.findByClassId(classId).stream()
+        List<Session> classSessions = sessionRepository.findInternalByClassId(classId).stream()
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && s.getStartTime() != null)
                 .sorted(Comparator.comparing(Session::getStartTime))
                 .toList();
@@ -1871,7 +1871,7 @@ public class ClassOperationDatabaseService {
         String trainer = tc.getMasterTrainer() != null ? tc.getMasterTrainer() : "Trainer";
         String admin = tc.getClassAdmin() != null ? tc.getClassAdmin() : "ClassAdmin";
         String location = tc.getLocation() != null ? tc.getLocation() : "Training Lab";
-        long sessionCount = sessionRepository.findByClassId(classId).stream()
+        long sessionCount = sessionRepository.findInternalByClassId(classId).stream()
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                 .count();
 
@@ -2011,7 +2011,7 @@ public class ClassOperationDatabaseService {
         Map<YearMonth, Map<String, LocalDate[]>> monthTopicDates = new LinkedHashMap<>();
         Map<String, LocalDate[]> overallTopicDates = new LinkedHashMap<>();
 
-        List<Session> classSessions = sessionRepository.findByClassId(classId).stream()
+        List<Session> classSessions = sessionRepository.findInternalByClassId(classId).stream()
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && s.getStartTime() != null)
                 .sorted(Comparator.comparing(Session::getStartTime))
                 .toList();

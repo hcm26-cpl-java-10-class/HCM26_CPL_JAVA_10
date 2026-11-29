@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
 import type { TraineeBatchPayload } from "@/api/features/trainee.api";
 import { fakeHttp, httpError, type RecordedCall } from "@/test/fake-http";
@@ -39,6 +39,7 @@ function renderClassFlow(route = "/classes/2") {
 }
 
 let serverTraineesState: Trainee[] = [];
+afterEach(() => vi.useRealTimers());
 
 beforeEach(() => {
     fakeHttp.reset();
@@ -136,13 +137,13 @@ describe("ClassDetailView & TraineeListTab", () => {
         });
         const { user } = renderClassFlow("/classes");
         await user.click(await screen.findByRole("link", { name: "HCM026" }));
-        await user.click(await screen.findByRole("tab", { name: "Calendar" }));
+        await user.click(await screen.findByRole("tab", { name: "Lịch đào tạo" }));
         expect((await screen.findAllByText("JAVA-ONLY-1")).length).toBeGreaterThan(0);
-        await user.click(screen.getAllByRole("link", { name: "Back to Class List" })[0]);
+        await user.click(screen.getAllByRole("link", { name: "Về danh sách lớp" })[0]);
         await user.click(await screen.findByRole("link", { name: "HCM02666" }));
-        await screen.findByRole("heading", { name: "Class Details : HCM02666" });
-        await user.click(screen.getByRole("tab", { name: "Calendar" }));
-        await screen.findByRole("heading", { name: "No schedule yet" });
+        await screen.findByRole("heading", { name: "Chi tiết lớp học: HCM02666" });
+        await user.click(screen.getByRole("tab", { name: "Lịch đào tạo" }));
+        await screen.findByRole("heading", { name: "Chưa có lịch đào tạo" });
         expect(screen.queryByText("JAVA-ONLY-1")).not.toBeInTheDocument();
         expect(fakeHttp.callsTo("get", "/classes/2/schedule")).toHaveLength(1);
     });
@@ -152,11 +153,11 @@ describe("ClassDetailView & TraineeListTab", () => {
         const classLink = await screen.findByRole("link", { name: "HCM26_FR_JAVA_03" });
         await user.click(classLink);
 
-        expect(await screen.findByRole("heading", { name: "Class Details : HCM26_FR_JAVA_03" })).toBeInTheDocument();
-        expect(screen.getByText("In progress")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Class status information" })).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Chi tiết lớp học: HCM26_FR_JAVA_03" })).toBeInTheDocument();
+        expect(screen.getByText("Đang đào tạo")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Thông tin trạng thái lớp" })).toBeInTheDocument();
 
-        for (const label of ["Class Info", "Trainee List", "Calendar", "Budget & Operation Info", "Activities"]) {
+        for (const label of ["Thông tin lớp", "Danh sách học viên", "Lịch đào tạo", "Ngân sách và vận hành", "Hoạt động"]) {
             expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
         }
     });
@@ -164,30 +165,30 @@ describe("ClassDetailView & TraineeListTab", () => {
     it("resolves class details by classCode route (/training-operations/class-details/:classCode)", async () => {
         renderClassFlow("/training-operations/class-details/HCM26_FR_JAVA_03");
 
-        expect(await screen.findByRole("heading", { name: "Class Details : HCM26_FR_JAVA_03" })).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Chi tiết lớp học: HCM26_FR_JAVA_03" })).toBeInTheDocument();
         expect(await screen.findByText("Hoàng Phương Bình")).toBeInTheDocument();
     });
 
-    it("renders all 9 Trainee List columns with Student ID, searches trainees, selects checkboxes, and navigates on Topic Mark", async () => {
+    it("renders all 9 Danh sách học viên columns with Mã học viên, searches trainees, selects checkboxes, and navigates on Topic Mark", async () => {
         const { user } = renderClassFlow("/classes/2");
 
-        const table = await screen.findByRole("table", { name: "Trainee List" });
+        const table = await screen.findByRole("table", { name: "Danh sách học viên" });
         const headers = within(table).getAllByRole("columnheader");
         expect(headers).toHaveLength(9);
         expect(headers.slice(1).map((h) => h.textContent)).toEqual([
-            "No.",
-            "Full Name",
-            "Student ID",
-            "Personal Email",
-            "DOB",
-            "Gender",
-            "Status",
-            "Action",
+            "STT",
+            "Họ tên",
+            "Mã học viên",
+            "Email cá nhân",
+            "Ngày sinh",
+            "Giới tính",
+            "Trạng thái",
+            "Thao tác",
         ]);
 
         await screen.findByText("Hoàng Phương Bình");
-        expect(screen.getByRole("button", { name: /\+ add trainee/i })).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: /save changes/i })).toBeDisabled();
+        expect(screen.getByRole("button", { name: /\+ thêm học viên/i })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /lưu thay đổi/i })).toBeDisabled();
 
         const rows = within(table).getAllByRole("row").slice(1);
         expect(rows).toHaveLength(10);
@@ -199,38 +200,38 @@ describe("ClassDetailView & TraineeListTab", () => {
         expect(firstRowCells[4]).toHaveTextContent("phuongbinh.conan@gmail.com");
         expect(firstRowCells[5]).toHaveTextContent("23-Aug-2004");
         expect(firstRowCells[6]).toHaveTextContent("Male");
-        expect(firstRowCells[7]).toHaveTextContent("Active");
+        expect(firstRowCells[7]).toHaveTextContent("Đang học");
 
         // Select all & individual selection
-        const selectAll = screen.getByRole("checkbox", { name: "Select all trainees" });
+        const selectAll = screen.getByRole("checkbox", { name: "Chọn tất cả học viên" });
         await user.click(selectAll);
-        expect(screen.getByRole("checkbox", { name: "Select Hoàng Phương Bình" })).toBeChecked();
+        expect(screen.getByRole("checkbox", { name: "Chọn học viên Hoàng Phương Bình" })).toBeChecked();
 
-        // Filter trainees via search input by FPT Student ID
-        const searchInput = screen.getByPlaceholderText("Search trainees");
+        // Filter trainees via search input by FPT Mã học viên
+        const searchInput = screen.getByPlaceholderText("Tìm học viên");
         await user.type(searchInput, "SS180102");
         const filteredRows = within(table).getAllByRole("row").slice(1);
         expect(filteredRows).toHaveLength(1);
         expect(within(filteredRows[0]).getByText("Trần Việt Anh")).toBeInTheDocument();
 
         // Row action menu (3 vertical dots)
-        await user.click(screen.getByRole("button", { name: "Actions for Trần Việt Anh" }));
+        await user.click(screen.getByRole("button", { name: "Thao tác học viên Trần Việt Anh" }));
         const menu = await screen.findByRole("menu");
-        expect(within(menu).getByRole("menuitem", { name: /view profile/i })).toBeInTheDocument();
-        expect(within(menu).getByRole("menuitem", { name: /^edit$/i })).toBeInTheDocument();
-        expect(within(menu).getByRole("menuitem", { name: /^delete$/i })).toBeInTheDocument();
+        expect(within(menu).getByRole("menuitem", { name: /xem hồ sơ/i })).toBeInTheDocument();
+        expect(within(menu).getByRole("menuitem", { name: /^sửa$/i })).toBeInTheDocument();
+        expect(within(menu).getByRole("menuitem", { name: /^xóa$/i })).toBeInTheDocument();
 
-        // Topic Mark view opens in-place with dynamic class code and returns via Back to Trainee List
-        await user.click(screen.getByRole("button", { name: "Topic Mark" }));
-        expect(await screen.findByRole("heading", { name: "Topic Mark HCM26_FR_JAVA_03" })).toBeInTheDocument();
+        // Topic Mark view opens in-place with dynamic class code and returns via Back to Danh sách học viên
+        await user.click(screen.getByRole("button", { name: "Điểm chuyên đề" }));
+        expect(await screen.findByRole("heading", { name: "Điểm chuyên đề HCM26_FR_JAVA_03" })).toBeInTheDocument();
 
-        const backButton = screen.getByRole("button", { name: /back to trainee list/i });
+        const backButton = screen.getByRole("button", { name: /về danh sách học viên/i });
         expect(backButton).toBeInTheDocument();
         await user.click(backButton);
-        expect(await screen.findByRole("table", { name: "Trainee List" })).toBeInTheDocument();
+        expect(await screen.findByRole("table", { name: "Danh sách học viên" })).toBeInTheDocument();
     });
 
-    it("enforces site-specific FPT Student ID rules (HCM: SE/SS/AI/IA, HN: HE/HS/AI/IA, Other: DE + 6 digits)", () => {
+    it("enforces site-specific FPT Mã học viên rules (HCM: SE/SS/AI/IA, HN: HE/HS/AI/IA, Other: DE + 6 digits)", () => {
         const hcmRule = getFptStudentIdRuleBySite("TP. Ho Chi Minh");
         expect(hcmRule.pattern.test("SE180101")).toBe(true);
         expect(hcmRule.pattern.test("SS180102")).toBe(true);
@@ -258,22 +259,22 @@ describe("ClassDetailView & TraineeListTab", () => {
 
     it("validates Add Trainee form and stages new, edited, and deleted trainees before persisting via Save Changes", async () => {
         const { user } = renderClassFlow("/classes/2");
-        const table = await screen.findByRole("table", { name: "Trainee List" });
+        const table = await screen.findByRole("table", { name: "Danh sách học viên" });
         await screen.findByText("Hoàng Phương Bình");
 
         // 1. Open + Add Trainee modal and trigger validation
-        await user.click(screen.getByRole("button", { name: /\+ add trainee/i }));
-        const addDialog = await screen.findByRole("dialog", { name: "Add New Trainee" });
-        await user.click(within(addDialog).getByRole("button", { name: "Add Trainee" }));
+        await user.click(screen.getByRole("button", { name: /\+ thêm học viên/i }));
+        const addDialog = await screen.findByRole("dialog", { name: "Thêm học viên mới" });
+        await user.click(within(addDialog).getByRole("button", { name: "Thêm học viên" }));
 
-        expect(within(addDialog).getByText("Full Name is required.")).toBeInTheDocument();
-        expect(within(addDialog).getByText("Student ID is required.")).toBeInTheDocument();
-        expect(within(addDialog).getByText("Personal Email is required.")).toBeInTheDocument();
+        expect(within(addDialog).getByText("Vui lòng nhập họ tên.")).toBeInTheDocument();
+        expect(within(addDialog).getByText("Vui lòng nhập mã học viên.")).toBeInTheDocument();
+        expect(within(addDialog).getByText("Vui lòng nhập email cá nhân.")).toBeInTheDocument();
         expect(within(addDialog).queryByLabelText(/National ID/i)).not.toBeInTheDocument();
-        expect(within(addDialog).getByText("Date of Birth is required.")).toBeInTheDocument();
+        expect(within(addDialog).getByText("Vui lòng nhập ngày sinh.")).toBeInTheDocument();
 
-        // Full Name hard-capped at 100 characters
-        const addNameInput = within(addDialog).getByLabelText(/Full Name/i) as HTMLInputElement;
+        // Họ tên hard-capped at 100 characters
+        const addNameInput = within(addDialog).getByLabelText(/Họ tên/i) as HTMLInputElement;
         expect(addNameInput).toHaveAttribute("maxLength", "100");
         fireEvent.change(addNameInput, { target: { value: "A".repeat(120) } });
         expect(addNameInput.value).toHaveLength(100);
@@ -281,64 +282,64 @@ describe("ClassDetailView & TraineeListTab", () => {
 
         // Reject invalid HN prefix on HCM class and DOB under 17 years old
         await user.type(addNameInput, "Nguyễn Minh Khang");
-        await user.type(within(addDialog).getByLabelText(/Student ID/i), "HE180999");
-        await user.type(within(addDialog).getByLabelText(/Personal Email/i), "khang.nguyen@gmail.com");
-        const dobInput = within(addDialog).getByLabelText(/DOB/i);
+        await user.type(within(addDialog).getByLabelText(/Mã học viên/i), "HE180999");
+        await user.type(within(addDialog).getByLabelText(/Email cá nhân/i), "khang.nguyen@gmail.com");
+        const dobInput = within(addDialog).getByLabelText(/Ngày sinh/i);
         await user.type(dobInput, "2015-05-10");
-        await user.click(within(addDialog).getByRole("button", { name: "Add Trainee" }));
+        await user.click(within(addDialog).getByRole("button", { name: "Thêm học viên" }));
         expect(
             within(addDialog).getByText(
-                "Student ID for HCM site must be SE, SS, AI, or IA followed by 6 digits (e.g. SE180101).",
+                "Mã học viên for HCM site must be SE, SS, AI, or IA followed by 6 digits (Ví dụ: SE180101).",
             ),
         ).toBeInTheDocument();
         expect(
-            within(addDialog).getByText("Trainee must be at least 17 years old (University level)."),
+            within(addDialog).getByText("Học viên phải đủ 17 tuổi."),
         ).toBeInTheDocument();
 
-        // Fill valid HCM Student ID and valid DOB (>= 17 years old)
-        const studentIdInput = within(addDialog).getByLabelText(/Student ID/i);
+        // Fill valid HCM Mã học viên and valid DOB (>= 17 years old)
+        const studentIdInput = within(addDialog).getByLabelText(/Mã học viên/i);
         await user.clear(studentIdInput);
         await user.type(studentIdInput, "SE180999");
         await user.clear(dobInput);
         await user.type(dobInput, "2004-10-15");
-        await user.selectOptions(within(addDialog).getByLabelText(/^Gender$/i), "Male");
-        await user.selectOptions(within(addDialog).getByLabelText(/^Status$/i), "Active");
-        await user.click(within(addDialog).getByRole("button", { name: "Add Trainee" }));
+        await user.selectOptions(within(addDialog).getByLabelText(/^Giới tính$/i), "Male");
+        await user.selectOptions(within(addDialog).getByLabelText(/^Trạng thái$/i), "Active");
+        await user.click(within(addDialog).getByRole("button", { name: "Thêm học viên" }));
 
         expect(await screen.findByText("Nguyễn Minh Khang")).toBeInTheDocument();
         expect(screen.getByText("SE180999")).toBeInTheDocument();
         expect(screen.getByText("15-Oct-2004")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: /save changes/i })).toBeEnabled();
+        expect(screen.getByRole("button", { name: /lưu thay đổi/i })).toBeEnabled();
 
         // 2. Edit an existing trainee ("Trần Việt Anh")
-        await user.click(screen.getByRole("button", { name: "Actions for Trần Việt Anh" }));
-        await user.click(await screen.findByRole("menuitem", { name: /^edit$/i }));
+        await user.click(screen.getByRole("button", { name: "Thao tác học viên Trần Việt Anh" }));
+        await user.click(await screen.findByRole("menuitem", { name: /^sửa$/i }));
 
-        const editDialog = await screen.findByRole("dialog", { name: "Edit Trainee" });
-        const nameInput = within(editDialog).getByLabelText(/Full Name/i);
+        const editDialog = await screen.findByRole("dialog", { name: "Sửa học viên" });
+        const nameInput = within(editDialog).getByLabelText(/Họ tên/i);
         await user.clear(nameInput);
         await user.type(nameInput, "Trần Việt Anh Updated");
-        await user.selectOptions(within(editDialog).getByLabelText(/^Status$/i), "Inactive");
-        await user.click(within(editDialog).getByRole("button", { name: "Update Trainee" }));
+        await user.selectOptions(within(editDialog).getByLabelText(/^Trạng thái$/i), "Inactive");
+        await user.click(within(editDialog).getByRole("button", { name: "Cập nhật học viên" }));
 
         expect(await screen.findByText("Trần Việt Anh Updated")).toBeInTheDocument();
-        expect(within(table).getByText("Inactive")).toBeInTheDocument();
+        expect(within(table).getByText("Tạm ngừng")).toBeInTheDocument();
 
         // 3. Delete an existing trainee ("Đỗ Gia Huy") with confirmation modal
-        await user.click(screen.getByRole("button", { name: "Actions for Đỗ Gia Huy" }));
-        await user.click(await screen.findByRole("menuitem", { name: /^delete$/i }));
+        await user.click(screen.getByRole("button", { name: "Thao tác học viên Đỗ Gia Huy" }));
+        await user.click(await screen.findByRole("menuitem", { name: /^xóa$/i }));
 
-        const deleteDialog = await screen.findByRole("dialog", { name: "Remove Trainee" });
+        const deleteDialog = await screen.findByRole("dialog", { name: "Gỡ học viên khỏi lớp" });
         expect(
-            within(deleteDialog).getByText("Are you sure you want to remove this trainee from class?"),
+            within(deleteDialog).getByText("Bạn có muốn gỡ học viên này khỏi lớp?"),
         ).toBeInTheDocument();
-        await user.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
+        await user.click(within(deleteDialog).getByRole("button", { name: "Xóa" }));
 
         expect(within(table).queryByText("Đỗ Gia Huy")).not.toBeInTheDocument();
-        expect(screen.getByText("3 unsaved changes")).toBeInTheDocument();
+        expect(screen.getByText("3 thay đổi chưa lưu")).toBeInTheDocument();
 
         // 4. Persist staged batch via Save Changes
-        await user.click(screen.getByRole("button", { name: /save changes/i }));
+        await user.click(screen.getByRole("button", { name: /lưu thay đổi/i }));
 
         await waitFor(() => {
             expect(fakeHttp.callsTo("put", "/external/classes/2/trainees/batch")).toHaveLength(1);
@@ -354,7 +355,7 @@ describe("ClassDetailView & TraineeListTab", () => {
         expect(sentPayload.deletedIds).toEqual([104]);
 
         await waitFor(() => {
-            expect(screen.getByRole("button", { name: /save changes/i })).toBeDisabled();
+            expect(screen.getByRole("button", { name: /lưu thay đổi/i })).toBeDisabled();
         });
     }, 15000);
 
@@ -363,51 +364,51 @@ describe("ClassDetailView & TraineeListTab", () => {
         await screen.findByText("Hoàng Phương Bình");
 
         // Stage a deletion
-        await user.click(screen.getByRole("button", { name: "Actions for Hoàng Phương Bình" }));
-        await user.click(await screen.findByRole("menuitem", { name: /^delete$/i }));
-        const deleteDialog = await screen.findByRole("dialog", { name: "Remove Trainee" });
-        await user.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
+        await user.click(screen.getByRole("button", { name: "Thao tác học viên Hoàng Phương Bình" }));
+        await user.click(await screen.findByRole("menuitem", { name: /^xóa$/i }));
+        const deleteDialog = await screen.findByRole("dialog", { name: "Gỡ học viên khỏi lớp" });
+        await user.click(within(deleteDialog).getByRole("button", { name: "Xóa" }));
 
         expect(screen.queryByText("Hoàng Phương Bình")).not.toBeInTheDocument();
 
-        // Attempt switching tab -> Unsaved Changes confirmation appears
-        await user.click(screen.getByRole("tab", { name: "Class Info" }));
-        const guardDialog = await screen.findByRole("dialog", { name: "Unsaved Changes" });
+        // Attempt switching tab -> Thay đổi chưa lưu confirmation appears
+        await user.click(screen.getByRole("tab", { name: "Thông tin lớp" }));
+        const guardDialog = await screen.findByRole("dialog", { name: "Thay đổi chưa lưu" });
         expect(
-            within(guardDialog).getByText("You have unsaved changes. Are you sure you want to leave?"),
+            within(guardDialog).getByText("Bạn có thay đổi chưa lưu. Bạn có muốn rời trang?"),
         ).toBeInTheDocument();
 
-        // Stay on Trainee List and click Discard -> row is restored
-        await user.click(within(guardDialog).getByRole("button", { name: "Stay" }));
-        await user.click(screen.getByRole("button", { name: /discard/i }));
+        // Stay on Danh sách học viên and click Discard -> row is restored
+        await user.click(within(guardDialog).getByRole("button", { name: "Ở lại" }));
+        await user.click(screen.getByRole("button", { name: /hủy thay đổi/i }));
 
         expect(await screen.findByText("Hoàng Phương Bình")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: /save changes/i })).toBeDisabled();
+        expect(screen.getByRole("button", { name: /lưu thay đổi/i })).toBeDisabled();
 
         // Open View Profile from row menu
-        await user.click(screen.getByRole("button", { name: "Actions for Hoàng Phương Bình" }));
-        await user.click(await screen.findByRole("menuitem", { name: /view profile/i }));
-        const profileDialog = await screen.findByRole("dialog", { name: "Trainee Profile" });
+        await user.click(screen.getByRole("button", { name: "Thao tác học viên Hoàng Phương Bình" }));
+        await user.click(await screen.findByRole("menuitem", { name: /xem hồ sơ/i }));
+        const profileDialog = await screen.findByRole("dialog", { name: "Hồ sơ học viên" });
         expect(within(profileDialog).getByText("phuongbinh.conan@gmail.com")).toBeInTheDocument();
-        await user.click(within(profileDialog).getAllByRole("button", { name: "Close" })[0]);
+        await user.click(within(profileDialog).getByRole("button", { name: "Đóng" }));
 
-        // Clicking directly on Full Name button opens View Profile dialog
+        // Clicking directly on Họ tên button opens View Profile dialog
         const traineeNameBtn = screen.getByRole("button", { name: "Trần Việt Anh" });
-        expect(traineeNameBtn).toHaveAttribute("title", "View Profile");
+        expect(traineeNameBtn).toHaveAttribute("title", "Xem hồ sơ");
         await user.click(traineeNameBtn);
-        const nameProfileDialog = await screen.findByRole("dialog", { name: "Trainee Profile" });
+        const nameProfileDialog = await screen.findByRole("dialog", { name: "Hồ sơ học viên" });
         expect(within(nameProfileDialog).getByText("anhviettran357@gmail.com")).toBeInTheDocument();
-        await user.click(within(nameProfileDialog).getAllByRole("button", { name: "Close" })[0]);
+        await user.click(within(nameProfileDialog).getByRole("button", { name: "Đóng" }));
 
         // Bulk selection: Export Selected and Delete Selected start disabled
-        const exportSelectedBtn = screen.getByRole("button", { name: /export selected/i });
-        const deleteSelectedBtn = screen.getByRole("button", { name: /delete selected/i });
+        const exportSelectedBtn = screen.getByRole("button", { name: /xuất mục đã chọn/i });
+        const deleteSelectedBtn = screen.getByRole("button", { name: /xóa mục đã chọn/i });
         expect(exportSelectedBtn).toBeDisabled();
         expect(deleteSelectedBtn).toBeDisabled();
 
         // Tick two trainees -> both buttons light up with count (2)
-        await user.click(screen.getByRole("checkbox", { name: "Select Hoàng Phương Bình" }));
-        await user.click(screen.getByRole("checkbox", { name: "Select Trần Việt Anh" }));
+        await user.click(screen.getByRole("checkbox", { name: "Chọn học viên Hoàng Phương Bình" }));
+        await user.click(screen.getByRole("checkbox", { name: "Chọn học viên Trần Việt Anh" }));
         expect(exportSelectedBtn).toBeEnabled();
         expect(deleteSelectedBtn).toBeEnabled();
         expect(exportSelectedBtn).toHaveTextContent("2");
@@ -415,42 +416,42 @@ describe("ClassDetailView & TraineeListTab", () => {
 
         // Click Delete Selected -> opens bulk delete confirmation dialog and stages deletion
         await user.click(deleteSelectedBtn);
-        const bulkDeleteDialog = await screen.findByRole("dialog", { name: "Remove Selected Trainees" });
+        const bulkDeleteDialog = await screen.findByRole("dialog", { name: "Gỡ học viên đã chọn" });
         expect(
-            within(bulkDeleteDialog).getByText(/Are you sure you want to remove 2 selected trainees from class\?/i),
+            within(bulkDeleteDialog).getByText(/Bạn có muốn gỡ 2 học viên đã chọn khỏi lớp\?/i),
         ).toBeInTheDocument();
-        await user.click(within(bulkDeleteDialog).getByRole("button", { name: /delete selected/i }));
+        await user.click(within(bulkDeleteDialog).getByRole("button", { name: /xóa mục đã chọn/i }));
 
         expect(screen.queryByText("Hoàng Phương Bình")).not.toBeInTheDocument();
         expect(screen.queryByText("Trần Việt Anh")).not.toBeInTheDocument();
-        expect(screen.getByText("2 unsaved changes")).toBeInTheDocument();
+        expect(screen.getByText("2 thay đổi chưa lưu")).toBeInTheDocument();
     });
 
-    it("renders the 3x6 General property grid inside Class Info tab", async () => {
+    it("renders the 3x6 General property grid inside Thông tin lớp tab", async () => {
         const { user } = renderClassFlow("/classes/2");
 
-        await screen.findByRole("heading", { name: "Class Details : HCM26_FR_JAVA_03" });
-        await user.click(screen.getByRole("tab", { name: "Class Info" }));
+        await screen.findByRole("heading", { name: "Chi tiết lớp học: HCM26_FR_JAVA_03" });
+        await user.click(screen.getByRole("tab", { name: "Thông tin lớp" }));
 
         const expectedPairs: Array<[string, string]> = [
-            ["Class Name", "HCM26_FR_JAVA_03"],
-            ["Delivery Type", "Class"],
-            ["Trainee Type", "Fresher"],
-            ["Format Type", "Offline"],
-            ["Skills", "Java"],
-            ["Training Program", "[NFP] Fresher Full-stack Java Developer for SCM 1.0"],
-            ["Site", "TP. Ho Chi Minh"],
-            ["Location", "Center Building, HCM"],
-            ["Expected Start Date", "23-May-2026"],
-            ["Expected End Date", "22-Nov-2026"],
-            ["Planned Trainee No.", "10"],
-            ["Subject Type", "IT Technical"],
-            ["Planned Revenue", "0 VND"],
-            ["Scope", "Unit"],
-            ["Supplier/Partner", "SCM"],
-            ["Key Program", "—"],
-            ["Global SE", "No"],
-            ["Job Recommendation", "No"],
+            ["Tên lớp học", "HCM26_FR_JAVA_03"],
+            ["Loại hình triển khai", "Lớp học"],
+            ["Đối tượng", "Nhân sự mới"],
+            ["Hình thức đào tạo", "Trực tiếp"],
+            ["Kỹ năng", "Java"],
+            ["Chương trình đào tạo", "[NFP] Fresher Full-stack Java Developer for SCM 1.0"],
+            ["Khu vực", "TP. Ho Chi Minh"],
+            ["Địa điểm", "Center Building, HCM"],
+            ["Ngày bắt đầu dự kiến", "23-May-2026"],
+            ["Ngày kết thúc dự kiến", "22-Nov-2026"],
+            ["Sĩ số dự kiến", "10"],
+            ["Loại môn học", "IT Technical"],
+            ["Doanh thu dự kiến", "0 VND"],
+            ["Phạm vi", "Unit"],
+            ["Nhà cung cấp/đối tác", "SCM"],
+            ["Chương trình trọng điểm", "—"],
+            ["Kỹ sư phần mềm toàn cầu", "No"],
+            ["Giới thiệu việc làm", "No"],
         ];
 
         for (const [label, value] of expectedPairs) {
@@ -460,14 +461,14 @@ describe("ClassDetailView & TraineeListTab", () => {
         }
     });
 
-    it("renders General section above Class Readiness section inside Class Info tab (Yêu cầu 2)", async () => {
+    it("renders General section above Mức độ sẵn sàng khai giảng section inside Thông tin lớp tab (Yêu cầu 2)", async () => {
         const { user } = renderClassFlow("/classes/2");
 
-        await screen.findByRole("heading", { name: "Class Details : HCM26_FR_JAVA_03" });
-        await user.click(screen.getByRole("tab", { name: "Class Info" }));
+        await screen.findByRole("heading", { name: "Chi tiết lớp học: HCM26_FR_JAVA_03" });
+        await user.click(screen.getByRole("tab", { name: "Thông tin lớp" }));
 
-        const generalSection = screen.getByText("General");
-        const readinessSection = screen.getByText(/Class Readiness/i);
+        const generalSection = screen.getByText("Thông tin chung");
+        const readinessSection = screen.getByText(/Mức độ sẵn sàng khai giảng/i);
         expect(generalSection).toBeInTheDocument();
         expect(readinessSection).toBeInTheDocument();
 
@@ -478,41 +479,42 @@ describe("ClassDetailView & TraineeListTab", () => {
         const { user } = renderClassFlow("/classes/2");
         await screen.findByText("Hoàng Phương Bình");
 
-        const changeStatusBtn = screen.getByRole("button", { name: /change status/i });
+        const changeStatusBtn = screen.getByRole("button", { name: /đổi trạng thái/i });
 
         expect(screen.queryByRole("button", { name: /move to class/i })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /send email/i })).not.toBeInTheDocument();
         expect(changeStatusBtn).toBeDisabled();
 
         // 1. Select two trainees
-        await user.click(screen.getByRole("checkbox", { name: "Select Hoàng Phương Bình" }));
-        await user.click(screen.getByRole("checkbox", { name: "Select Trần Việt Anh" }));
+        await user.click(screen.getByRole("checkbox", { name: "Chọn học viên Hoàng Phương Bình" }));
+        await user.click(screen.getByRole("checkbox", { name: "Chọn học viên Trần Việt Anh" }));
 
         // Selection badge appears
-        expect(screen.getByText("2 Trainees Selected")).toBeInTheDocument();
+        expect(screen.getByText("Đã chọn 2 học viên")).toBeInTheDocument();
         expect(changeStatusBtn).toBeEnabled();
 
         // 2. Change Status in bulk to "Inactive"
         await user.click(changeStatusBtn);
-        const inactiveItem = await screen.findByRole("menuitem", { name: /inactive/i });
+        const inactiveItem = await screen.findByRole("menuitem", { name: /tạm ngừng/i });
         await user.click(inactiveItem);
 
         // Status badges for both trainees should now reflect "Inactive"
-        const traineeTable = screen.getByRole("table", { name: "Trainee List" });
-        const inactiveBadges = within(traineeTable).getAllByText("Inactive");
+        const traineeTable = screen.getByRole("table", { name: "Danh sách học viên" });
+        const inactiveBadges = within(traineeTable).getAllByText("Tạm ngừng");
         expect(inactiveBadges.length).toBeGreaterThanOrEqual(2);
-        expect(screen.getByText("2 unsaved changes")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: /save changes/i })).toBeEnabled();
+        expect(screen.getByText("2 thay đổi chưa lưu")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /lưu thay đổi/i })).toBeEnabled();
     }, 15000);
 
     it("switches to Attendance Tracker view, renders 3 interactive summary cards, clickable trainee name logs, sorting, Export Report, and Take Daily Attendance", async () => {
+        vi.setSystemTime(new Date(2026, 10, 11, 12));
         const { user } = renderClassFlow("/classes/2");
         await screen.findByText("Hoàng Phương Bình");
 
         // 1. Switch to Attendance Tracker view
-        await user.click(screen.getByRole("button", { name: /^attendance$/i }));
+        await user.click(screen.getByRole("button", { name: /^điểm danh$/i }));
         expect(await screen.findByTestId("attendance-tracker-view")).toBeInTheDocument();
-        expect(screen.getByRole("heading", { name: "Attendance & Absence Statistics" })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Thống kê chuyên cần" })).toBeInTheDocument();
         expect(screen.queryByText("Attendance Tracker")).not.toBeInTheDocument();
         expect(screen.queryByText(/< 10%: Good/)).not.toBeInTheDocument();
         expect(screen.queryByTestId("summary-sessions-conducted")).not.toBeInTheDocument();
@@ -520,13 +522,13 @@ describe("ClassDetailView & TraineeListTab", () => {
         expect(screen.getByTestId("summary-at-risk")).toHaveTextContent("3 Trainees");
         expect(screen.getByTestId("summary-critical")).toHaveTextContent("2 Trainees");
 
-        // 2. Verify 9 Attendance Table columns (Full Name, Student ID & Email split, Action removed), English abbreviations, and standardized badges
-        const attTable = screen.getByRole("table", { name: "Trainee Attendance Table" });
+        // 2. Verify 9 Attendance Table columns (Họ tên, Mã học viên & Email split, Action removed), English abbreviations, and standardized badges
+        const attTable = screen.getByRole("table", { name: "Bảng điểm danh học viên" });
         expect(within(attTable).getAllByRole("columnheader")).toHaveLength(9);
-        expect(within(attTable).getByRole("columnheader", { name: "Full Name" })).toBeInTheDocument();
-        expect(within(attTable).getByRole("columnheader", { name: "Student ID" })).toBeInTheDocument();
+        expect(within(attTable).getByRole("columnheader", { name: "Họ tên" })).toBeInTheDocument();
+        expect(within(attTable).getByRole("columnheader", { name: "Mã học viên" })).toBeInTheDocument();
         expect(within(attTable).getByRole("columnheader", { name: "Email" })).toBeInTheDocument();
-        expect(within(attTable).queryByRole("columnheader", { name: "Personal Email" })).not.toBeInTheDocument();
+        expect(within(attTable).queryByRole("columnheader", { name: "Email cá nhân" })).not.toBeInTheDocument();
         expect(within(attTable).queryByRole("columnheader", { name: "Action" })).not.toBeInTheDocument();
         const firstAttRowCells = within(within(attTable).getAllByRole("row")[1]).getAllByRole("cell");
         expect(firstAttRowCells[1]).toHaveTextContent("Hoàng Phương Bình");
@@ -534,7 +536,7 @@ describe("ClassDetailView & TraineeListTab", () => {
         expect(firstAttRowCells[1]).not.toHaveTextContent("SE180101");
         expect(firstAttRowCells[2]).toHaveTextContent("SE180101");
         expect(firstAttRowCells[3]).toHaveTextContent("phuongbinh.conan@gmail.com");
-        expect(within(attTable).getByText("Absent Rate (Max 20%)")).toBeInTheDocument();
+        expect(within(attTable).getByText("Tỷ lệ vắng (tối đa 20%)")).toBeInTheDocument();
         expect(within(attTable).queryByText("Max: 20%")).not.toBeInTheDocument();
         expect(within(attTable).getAllByText(/\(.*E \/ .*U\)/).length).toBeGreaterThan(0);
         expect(within(attTable).queryByText(/\(.*P \/ .*K\)/)).not.toBeInTheDocument();
@@ -543,26 +545,26 @@ describe("ClassDetailView & TraineeListTab", () => {
         expect(within(attTable).getAllByText("Disqualified").length).toBe(2);
 
         // 2b. Interactive KPI cards sync with filter dropdown
-        const statusSelect = screen.getByLabelText("Filter by Attendance Status");
-        await user.click(screen.getByRole("button", { name: /At Risk \(10% - 19% Absent\)/i }));
+        const statusSelect = screen.getByLabelText("Lọc trạng thái chuyên cần");
+        await user.click(screen.getByRole("button", { name: /Có nguy cơ \(vắng 10%–19%\)/i }));
         expect(statusSelect).toHaveValue("At Risk");
         expect(within(attTable).getAllByRole("row").slice(1)).toHaveLength(3);
 
-        await user.click(screen.getByRole("button", { name: /Critical \(>= 20% Absent\)/i }));
+        await user.click(screen.getByRole("button", { name: /Vượt ngưỡng \(vắng từ 20%\)/i }));
         expect(statusSelect).toHaveValue("Disqualified");
         expect(within(attTable).getAllByRole("row").slice(1)).toHaveLength(2);
 
         // Clicking active KPI card again clears the filter
-        await user.click(screen.getByRole("button", { name: /Critical \(>= 20% Absent\)/i }));
+        await user.click(screen.getByRole("button", { name: /Vượt ngưỡng \(vắng từ 20%\)/i }));
         expect(statusSelect).toHaveValue("");
         expect(within(attTable).getAllByRole("row").slice(1)).toHaveLength(10);
 
         // 2c. Column sorting (desc -> asc) and Export Report
-        await user.click(screen.getByRole("button", { name: "Absent Rate (Max 20%)" }));
+        await user.click(screen.getByRole("button", { name: "Tỷ lệ vắng (tối đa 20%)" }));
         const firstSortedRow = within(attTable).getAllByRole("row")[1];
         expect(within(firstSortedRow).getByText("25%")).toBeInTheDocument();
 
-        await user.click(screen.getByRole("button", { name: /Export Report/i }));
+        await user.click(screen.getByRole("button", { name: /Xuất báo cáo/i }));
         expect(XLSX.writeFile).toHaveBeenCalled();
         const reportBook = vi.mocked(XLSX.writeFile).mock.calls[
             vi.mocked(XLSX.writeFile).mock.calls.length - 1
@@ -571,21 +573,21 @@ describe("ClassDetailView & TraineeListTab", () => {
         expect(reportCols).toHaveLength(12);
         expect(reportCols.every((c) => (c.wch ?? 0) >= 8)).toBe(true);
 
-        // 3. Click trainee's Full Name directly to open Attendance Logs modal
-        const traineeNameLink = within(attTable).getByRole("button", { name: "View Logs for Trần Vũ Gia Bảo" });
+        // 3. Click trainee's Họ tên directly to open Attendance Logs modal
+        const traineeNameLink = within(attTable).getByRole("button", { name: "Xem lịch sử điểm danh của Trần Vũ Gia Bảo" });
         expect(traineeNameLink).toHaveTextContent("Trần Vũ Gia Bảo");
-        expect(traineeNameLink).toHaveAttribute("title", "Click to view attendance logs");
+        expect(traineeNameLink).toHaveAttribute("title", "Xem lịch sử điểm danh");
         await user.click(traineeNameLink);
         const logsDialog = await screen.findByRole("dialog", {
-            name: /Attendance Logs — Trần Vũ Gia Bảo/i,
+            name: /Lịch sử điểm danh — Trần Vũ Gia Bảo/i,
         });
-        expect(within(logsDialog).getByText(/Session History \(20 Sessions\)/i)).toBeInTheDocument();
-        await user.click(within(logsDialog).getAllByRole("button", { name: "Close" })[0]);
+        expect(within(logsDialog).getByText(/Lịch sử điểm danh \(20 buổi\)/i)).toBeInTheDocument();
+        await user.click(within(logsDialog).getByRole("button", { name: "Đóng" }));
 
         // 4. Take Daily Attendance: Session Selector, Excused Note Validation, Past Session Audit Trail & Real-Time Recalculation
-        await user.click(screen.getByRole("button", { name: /take attendance/i }));
+        await user.click(screen.getByRole("button", { name: /^Điểm danh$/ }));
         const takeDialog = await screen.findByRole("dialog", {
-            name: /Take Daily Attendance — Session #21/i,
+            name: /Điểm danh ngày — Buổi #21/i,
         });
 
         // 4a. Current Session (#21) selected by default; Future Sessions (#22..#40) are locked/disabled; Past Sessions (#01..#20) are Completed (Editable with Audit Reason)
@@ -608,94 +610,94 @@ describe("ClassDetailView & TraineeListTab", () => {
             maxSelectableDate: "2026-11-11",
         });
 
-        const sessionSelect = within(takeDialog).getByLabelText("Select Attendance Session") as HTMLSelectElement;
+        const sessionSelect = within(takeDialog).getByLabelText("Chọn buổi điểm danh") as HTMLSelectElement;
         expect(sessionSelect.value).toBe("21");
         const pastOption01 = within(sessionSelect).getByRole("option", {
-            name: /Session #01.*Completed \(Editable with Audit Reason\)/i,
+            name: /Buổi #01.*Đã hoàn thành/i,
         }) as HTMLOptionElement;
         expect(pastOption01.disabled).toBe(false);
         const futureOption22 = within(sessionSelect).getByRole("option", {
-            name: /Session #22.*Upcoming - Locked/i,
+            name: /Buổi #22.*Sắp tới/i,
         }) as HTMLOptionElement;
         expect(futureOption22.disabled).toBe(true);
 
         // 4a-2. Selecting a future date (> today) strictly locks attendance and shows warning banner; min/max attributes match class dates
-        const dateInput = within(takeDialog).getByLabelText("Session Date") as HTMLInputElement;
+        const dateInput = within(takeDialog).getByLabelText("Ngày học") as HTMLInputElement;
         expect(dateInput.min).toBe("2026-05-23");
         expect(dateInput.max).toBe(dateInput.value);
         const defaultTodayDate = dateInput.value;
         fireEvent.change(dateInput, { target: { value: "2099-11-26" } });
         expect(
             await within(takeDialog).findByText(
-                /Cannot take attendance for a future date \(Session scheduled for 2099-11-26\)\./i,
+                /Chưa thể điểm danh buổi tương lai \(ngày dự kiến 2099-11-26\)\./i,
             ),
         ).toBeInTheDocument();
-        expect(within(takeDialog).getByRole("button", { name: /save changes/i })).toBeDisabled();
+        expect(within(takeDialog).getByRole("button", { name: /lưu thay đổi/i })).toBeDisabled();
         expect(
             within(takeDialog).getByRole("button", { name: "Mark Hoàng Phương Bình as Present" }),
         ).toBeDisabled();
 
         // Restore today's date to unlock Current Session #21
         fireEvent.change(dateInput, { target: { value: defaultTodayDate } });
-        expect(within(takeDialog).getByRole("button", { name: /save changes/i })).toBeEnabled();
+        expect(within(takeDialog).getByRole("button", { name: /lưu thay đổi/i })).toBeEnabled();
 
         // 4b. Marking a trainee as Excused requires a Note / Reason
         await user.click(within(takeDialog).getByRole("button", { name: "Mark Hoàng Phương Bình as Excused" }));
-        await user.click(within(takeDialog).getByRole("button", { name: /save changes/i }));
+        await user.click(within(takeDialog).getByRole("button", { name: /lưu thay đổi/i }));
         expect(
             await within(takeDialog).findByText(
-                /Note \/ Reason is required when marking Hoàng Phương Bình as Excused/i,
+                /Cần ghi lý do vắng có phép cho Hoàng Phương Bình/i,
             ),
         ).toBeInTheDocument();
 
         // Reset to Present via Mark All Present, then mark Unexcused and save Current Session #21
-        await user.click(within(takeDialog).getByRole("button", { name: /mark all present/i }));
+        await user.click(within(takeDialog).getByRole("button", { name: /đánh dấu tất cả có mặt/i }));
         await user.selectOptions(
-            within(takeDialog).getByLabelText("Attendance status for Hoàng Phương Bình"),
+            within(takeDialog).getByLabelText("Trạng thái điểm danh của Hoàng Phương Bình"),
             "Unexcused",
         );
-        await user.click(within(takeDialog).getByRole("button", { name: /save changes/i }));
+        await user.click(within(takeDialog).getByRole("button", { name: /lưu thay đổi/i }));
 
         // Attended / Total updates in real time to reflect 21 conducted sessions
         expect((await within(attTable).findAllByText(/\/ 21$/)).length).toBe(10);
 
         // 4c. Open Take Attendance again -> Select Past Session #4 -> Edit status -> Require Audit Reason -> Verify Audit Trail in Logs
-        await user.click(screen.getByRole("button", { name: /take attendance/i }));
+        await user.click(screen.getByRole("button", { name: /^Điểm danh$/ }));
         const pastDialog = await screen.findByRole("dialog", {
-            name: /Take Daily Attendance — Session #21/i,
+            name: /Điểm danh ngày — Buổi #21/i,
         });
         await user.selectOptions(
-            within(pastDialog).getByLabelText("Select Attendance Session"),
+            within(pastDialog).getByLabelText("Chọn buổi điểm danh"),
             "4",
         );
-        expect(await within(pastDialog).findByText("Editing Past Session")).toBeInTheDocument();
+        expect(await within(pastDialog).findByText("Đang sửa buổi đã học")).toBeInTheDocument();
 
         // Change Hoàng Phương Bình in Session #4 from Present to Excused with a note
         await user.click(within(pastDialog).getByRole("button", { name: "Mark Hoàng Phương Bình as Excused" }));
         fireEvent.change(
-            within(pastDialog).getByLabelText("Attendance note for Hoàng Phương Bình"),
+            within(pastDialog).getByLabelText("Ghi chú điểm danh của Hoàng Phương Bình"),
             { target: { value: "Approved hospital visit" } },
         );
 
         // Saving without Audit Reason is blocked
-        await user.click(within(pastDialog).getByRole("button", { name: /save changes/i }));
+        await user.click(within(pastDialog).getByRole("button", { name: /lưu thay đổi/i }));
         expect(
             await within(pastDialog).findByText(
-                /Audit Reason for Modification is required when updating past session attendance/i,
+                /Cần nhập lý do khi sửa điểm danh buổi đã học/i,
             ),
         ).toBeInTheDocument();
 
         // Enter Audit Reason and save
         fireEvent.change(
-            within(pastDialog).getByLabelText("Audit Reason for Modification"),
+            within(pastDialog).getByLabelText("Lý do chỉnh sửa"),
             { target: { value: "Late medical certificate submitted" } },
         );
-        await user.click(within(pastDialog).getByRole("button", { name: /save changes/i }));
+        await user.click(within(pastDialog).getByRole("button", { name: /lưu thay đổi/i }));
 
         // Verify Audit Trail appears in Hoàng Phương Bình's Attendance Logs modal & test Session-Level editing
-        await user.click(within(attTable).getByRole("button", { name: "View Logs for Hoàng Phương Bình" }));
+        await user.click(within(attTable).getByRole("button", { name: "Xem lịch sử điểm danh của Hoàng Phương Bình" }));
         const updatedLogsDialog = await screen.findByRole("dialog", {
-            name: /Attendance Logs — Hoàng Phương Bình/i,
+            name: /Lịch sử điểm danh — Hoàng Phương Bình/i,
         });
         expect(within(updatedLogsDialog).queryByText("Quick Edit Attendance Counts")).not.toBeInTheDocument();
         const auditBadge = await within(updatedLogsDialog).findByTestId("audit-trail-session-4");
@@ -703,27 +705,27 @@ describe("ClassDetailView & TraineeListTab", () => {
             /Updated from Present to Excused by Admin on .* — Reason: Late medical certificate submitted/i,
         );
 
-        // Edit Session #1 status directly inside Session History -> requires Reason for Edit -> Save Changes recalculates totals
+        // Edit Session #1 status directly inside Session History -> requires Lý do sửa -> Save Changes recalculates totals
         await user.selectOptions(
             within(updatedLogsDialog).getByLabelText("Session #1 status"),
             "Late",
         );
-        await user.click(within(updatedLogsDialog).getByRole("button", { name: /save changes/i }));
+        await user.click(within(updatedLogsDialog).getByRole("button", { name: /lưu thay đổi/i }));
         expect(
             await within(updatedLogsDialog).findByText(
-                /Reason for Edit is required when changing a past session's attendance status/i,
+                /Cần nhập lý do khi đổi trạng thái điểm danh buổi đã học/i,
             ),
         ).toBeInTheDocument();
 
         fireEvent.change(
-            within(updatedLogsDialog).getByLabelText("Reason for Edit"),
+            within(updatedLogsDialog).getByLabelText("Lý do sửa"),
             { target: { value: "Verified bus delay" } },
         );
-        await user.click(within(updatedLogsDialog).getByRole("button", { name: /save changes/i }));
+        await user.click(within(updatedLogsDialog).getByRole("button", { name: /lưu thay đổi/i }));
 
-        // 5. Click Back to Trainee List returns to Trainee List table
-        await user.click(screen.getByRole("button", { name: /back to trainee list/i }));
-        expect(await screen.findByRole("table", { name: "Trainee List" })).toBeInTheDocument();
+        // 5. Click Back to Danh sách học viên returns to Danh sách học viên table
+        await user.click(screen.getByRole("button", { name: /về danh sách học viên/i }));
+        expect(await screen.findByRole("table", { name: "Danh sách học viên" })).toBeInTheDocument();
     }, 30000);
 
     it("switches to Topic Mark view with dynamic H2 assessment columns, inline editing & validation, live GPA calculation, Account handle generation, dynamic Excel template, and live Trainee List sync", async () => {
@@ -855,25 +857,25 @@ describe("ClassDetailView & TraineeListTab", () => {
         const { user } = renderClassFlow("/classes/2");
         await screen.findByText("Hoàng Phương Bình");
 
-        // 1. Live sync test: change Hoàng Phương Bình status to Inactive in Trainee List first
-        await user.click(screen.getByRole("checkbox", { name: "Select Hoàng Phương Bình" }));
-        await user.click(screen.getByRole("button", { name: /change status/i }));
-        await user.click(await screen.findByRole("menuitem", { name: /inactive/i }));
+        // 1. Live sync test: change Hoàng Phương Bình status to Inactive in Danh sách học viên first
+        await user.click(screen.getByRole("checkbox", { name: "Chọn học viên Hoàng Phương Bình" }));
+        await user.click(screen.getByRole("button", { name: /đổi trạng thái/i }));
+        await user.click(await screen.findByRole("menuitem", { name: /tạm ngừng/i }));
 
         // 2. Open Topic Mark view
-        await user.click(screen.getByRole("button", { name: "Topic Mark" }));
+        await user.click(screen.getByRole("button", { name: "Điểm chuyên đề" }));
         const view = await screen.findByTestId("topic-mark-view");
-        expect(within(view).getByRole("heading", { name: "Topic Mark HCM26_FR_JAVA_03" })).toBeInTheDocument();
+        expect(within(view).getByRole("heading", { name: "Điểm chuyên đề HCM26_FR_JAVA_03" })).toBeInTheDocument();
 
         // 3. Verify 3 action buttons on top right & Topic Code selector hydrated with JAVA_CORE
-        expect(within(view).getByRole("button", { name: /download template/i })).toBeInTheDocument();
-        expect(within(view).getByRole("button", { name: /import mark/i })).toBeInTheDocument();
-        expect(within(view).getByRole("button", { name: /export mark/i })).toBeInTheDocument();
+        expect(within(view).getByRole("button", { name: /tải tệp mẫu/i })).toBeInTheDocument();
+        expect(within(view).getByRole("button", { name: /nhập điểm/i })).toBeInTheDocument();
+        expect(within(view).getByRole("button", { name: /xuất điểm/i })).toBeInTheDocument();
 
         const topicSelect = within(view).getByLabelText("Topic Code") as HTMLSelectElement;
         await waitFor(() => expect(topicSelect.value).toBe("JAVA_CORE"));
 
-        const topicTable = within(view).getByRole("table", { name: "Topic Mark Table" });
+        const topicTable = within(view).getByRole("table", { name: "Bảng điểm chuyên đề" });
         const javaHeaders = within(topicTable).getAllByRole("columnheader").map((h) => h.textContent?.trim());
         expect(javaHeaders).toEqual([
             "No",
@@ -933,7 +935,7 @@ describe("ClassDetailView & TraineeListTab", () => {
         });
 
         // 6. Download dynamic Template on SPRING_BOOT -> includes all 4 dynamic columns
-        await user.click(within(view).getByRole("button", { name: /download template/i }));
+        await user.click(within(view).getByRole("button", { name: /tải tệp mẫu/i }));
         expect(XLSX.writeFile).toHaveBeenCalled();
         const templateBook = vi.mocked(XLSX.writeFile).mock.calls[
             vi.mocked(XLSX.writeFile).mock.calls.length - 1
@@ -955,11 +957,11 @@ describe("ClassDetailView & TraineeListTab", () => {
         ]);
 
         // 7. Return to Trainee List
-        await user.click(within(view).getByRole("button", { name: /back to trainee list/i }));
-        expect(await screen.findByRole("table", { name: "Trainee List" })).toBeInTheDocument();
+        await user.click(within(view).getByRole("button", { name: /về danh sách học viên/i }));
+        expect(await screen.findByRole("table", { name: "Danh sách học viên" })).toBeInTheDocument();
     }, 20000);
 
-    it("renders 360-degree Trainee Profile with Personal Info, Attendance, Academic Results tabs, peer switcher, Excel export, and view shortcuts", async () => {
+    it("renders 360-degree Trainee Profile with Thông tin cá nhân, Attendance, Kết quả học tập tabs, peer switcher, Excel export, and view shortcuts", async () => {
         const activeClass = {
             ...MOCK_TRAINING_CLASSES[0],
             startDate: "2026-05-23",
@@ -973,23 +975,23 @@ describe("ClassDetailView & TraineeListTab", () => {
         const { user } = renderClassFlow("/classes/2");
         await screen.findByText("Trần Việt Anh");
 
-        // 1. Open 360-degree Trainee Profile for Trần Việt Anh (index 1: 5% absent Eligible, Overall GPA 5.3 Not Qualified)
+        // 1. Open 360-degree Trainee Profile for Trần Việt Anh (index 1: 5% absent Eligible, Điểm trung bình 5.3 Not Qualified)
         await user.click(screen.getByRole("button", { name: "Trần Việt Anh" }));
-        const profileDialog = await screen.findByRole("dialog", { name: "Trainee Profile" });
+        const profileDialog = await screen.findByRole("dialog", { name: "Hồ sơ học viên" });
 
         expect(within(profileDialog).getByTestId("hero-attendance-kpi")).toHaveTextContent("19/20");
         expect(within(profileDialog).getByTestId("hero-attendance-kpi")).toHaveTextContent("Eligible");
         expect(within(profileDialog).getByTestId("hero-gpa-kpi")).toHaveTextContent("5.3");
-        expect(within(profileDialog).getByTestId("hero-readiness-kpi")).toHaveTextContent("Not Qualified");
+        expect(within(profileDialog).getByTestId("hero-readiness-kpi")).toHaveTextContent("Chưa đủ điều kiện");
 
-        // Personal Info tab (default)
+        // Thông tin cá nhân tab (default)
         expect(within(profileDialog).getByText("anhviettran357@gmail.com")).toBeInTheDocument();
         expect(within(profileDialog).getByText("anhtv2")).toBeInTheDocument();
 
         // 2. Switch to Attendance tab & filter Non-Present sessions
-        await user.click(within(profileDialog).getByRole("tab", { name: /attendance/i }));
+        await user.click(within(profileDialog).getByRole("tab", { name: /điểm danh/i }));
         const attHistoryTable = await within(profileDialog).findByRole("table", {
-            name: "Trainee Profile Attendance History",
+            name: "Lịch sử điểm danh của học viên",
         });
         expect(within(attHistoryTable).getAllByRole("row").slice(1)).toHaveLength(20);
         expect(within(profileDialog).getByText("19 / 20")).toBeInTheDocument();
@@ -997,24 +999,24 @@ describe("ClassDetailView & TraineeListTab", () => {
         await user.click(within(profileDialog).getByRole("button", { name: /Non-Present \(2\)/i }));
         expect(within(attHistoryTable).getAllByRole("row").slice(1)).toHaveLength(2);
 
-        // 3. Switch to Academic Results tab & verify all 4 topics
-        await user.click(within(profileDialog).getByRole("tab", { name: /academic results/i }));
+        // 3. Switch to Kết quả học tập tab & verify all 4 topics
+        await user.click(within(profileDialog).getByRole("tab", { name: /kết quả học tập/i }));
         const academicTable = await within(profileDialog).findByRole("table", {
-            name: "Trainee Profile Academic Results",
+            name: "Trainee Profile Kết quả học tập",
         });
         for (const code of ["L1_AL_PSE", "L2_OOP_JAVA", "L3_SPRING_BOOT", "L4_DATABASE"]) {
             expect(within(academicTable).getByText(code)).toBeInTheDocument();
         }
-        expect(within(academicTable).getAllByText("Failed").length).toBe(4);
+        expect(within(academicTable).getAllByText("Chưa đạt").length).toBe(4);
 
-        // 4. Switch to Previous trainee (Hoàng Phương Bình -> Qualified, 4 Passed topics) while staying on Academic tab
-        await user.click(within(profileDialog).getByRole("button", { name: "Previous trainee" }));
+        // 4. Switch to Học viên trước (Hoàng Phương Bình -> Qualified, 4 Passed topics) while staying on Academic tab
+        await user.click(within(profileDialog).getByRole("button", { name: "Học viên trước" }));
         expect(within(profileDialog).getByTestId("profile-360-hero")).toHaveTextContent("Hoàng Phương Bình");
-        expect(within(profileDialog).getByTestId("hero-readiness-kpi")).toHaveTextContent("Qualified");
-        expect(within(academicTable).getAllByText("Passed").length).toBe(4);
+        expect(within(profileDialog).getByTestId("hero-readiness-kpi")).toHaveTextContent("Đủ điều kiện");
+        expect(within(academicTable).getAllByText("Đạt").length).toBe(4);
 
         // 5. Export 360-degree Excel Report (3 worksheets)
-        await user.click(within(profileDialog).getByRole("button", { name: /export 360° report/i }));
+        await user.click(within(profileDialog).getByRole("button", { name: /xuất báo cáo 360°/i }));
         expect(XLSX.writeFile).toHaveBeenCalled();
         const exportedBook = vi.mocked(XLSX.writeFile).mock.calls[
             vi.mocked(XLSX.writeFile).mock.calls.length - 1
@@ -1022,13 +1024,13 @@ describe("ClassDetailView & TraineeListTab", () => {
         expect(exportedBook.SheetNames).toEqual([
             "Profile Overview",
             "Attendance History",
-            "Academic Results",
+            "Kết quả học tập",
         ]);
 
-        // 6. Use Open Topic Marks shortcut -> closes modal & switches to Topic Mark view
-        await user.click(within(profileDialog).getByRole("button", { name: /open topic marks/i }));
+        // 6. Use Mở bảng điểm chuyên đề shortcut -> closes modal & switches to Topic Mark view
+        await user.click(within(profileDialog).getByRole("button", { name: /mở bảng điểm chuyên đề/i }));
         expect(await screen.findByTestId("topic-mark-view")).toBeInTheDocument();
-        expect(screen.queryByRole("dialog", { name: "Trainee Profile" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("dialog", { name: "Hồ sơ học viên" })).not.toBeInTheDocument();
     }, 20000);
 
     it("supports locking Topic Marks with a 4-digit PIN, disables editing/importing while locked, enforces 3-attempt progressive cooldown, and unlocks with valid PIN", async () => {
@@ -1185,7 +1187,7 @@ describe("ClassDetailView & TraineeListTab", () => {
         const { user } = renderClassFlow("/classes/2");
         await screen.findByText("Hoàng Phương Bình");
 
-        await user.click(screen.getByRole("button", { name: "Topic Mark" }));
+        await user.click(screen.getByRole("button", { name: "Điểm chuyên đề" }));
         const view = await screen.findByTestId("topic-mark-view");
         const topicSelect = within(view).getByLabelText("Topic Code") as HTMLSelectElement;
         await waitFor(() => expect(topicSelect.value).toBe("JAVA_CORE"));
@@ -1202,7 +1204,7 @@ describe("ClassDetailView & TraineeListTab", () => {
         // 2. While locked: Lock badge + locked banner appear, score inputs & Import Mark are disabled
         expect(within(view).getByTestId("topic-lock-badge")).toHaveTextContent("Marks Locked");
         expect(within(view).getByTestId("topic-locked-banner")).toBeInTheDocument();
-        expect(within(view).getByRole("button", { name: /import mark/i })).toBeDisabled();
+        expect(within(view).getByRole("button", { name: /nhập điểm/i })).toBeDisabled();
         expect(
             within(view).getByLabelText("Quiz score for Hoàng Phương Bình"),
         ).toBeDisabled();

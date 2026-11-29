@@ -66,13 +66,13 @@ export function SessionCard({
               <div className="flex items-start gap-1 min-w-0">
                 <GraduationCap className="h-3 w-3 mt-0.5 shrink-0 text-muted-foreground/70" />
                 <span className="min-w-0 break-words leading-tight line-clamp-2">
-                  {getClassCode(session.classId)} · {getTopicCode(session.topicId, session.title)}
+                  {getClassCode(session.classId, session.contextSource)} · {getTopicCode(session.topicId, session.title, session.contextSource)}
                 </span>
               </div>
               <div className="flex items-start gap-1 min-w-0">
                 <User className="h-3 w-3 mt-0.5 shrink-0 text-muted-foreground/70" />
                 <span className="min-w-0 font-medium text-foreground/85 leading-tight break-words line-clamp-2">
-                  {getTrainerName(session.trainerId, session.note)}
+                  {getTrainerName(session.trainerId, session.note, session.contextSource)}
                 </span>
               </div>
               <div className="flex items-start gap-1 min-w-0">

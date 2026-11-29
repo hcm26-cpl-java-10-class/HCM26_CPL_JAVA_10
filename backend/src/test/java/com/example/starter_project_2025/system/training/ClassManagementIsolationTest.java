@@ -1,8 +1,8 @@
 package com.example.starter_project_2025.system.training;
 
+import com.example.starter_project_2025.system.notification.NotificationWriter;
 import com.example.starter_project_2025.exception.*;
 import com.example.starter_project_2025.system.training.*;
-import com.example.starter_project_2025.system.training.entity.TrainingClass;
 import com.example.starter_project_2025.system.external_api.ExternalApiService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,7 +25,8 @@ import static org.mockito.Mockito.*;
 @DataJpaTest(showSql=false,properties={"spring.jpa.hibernate.ddl-auto=create","spring.sql.init.mode=never","logging.level.org.hibernate.SQL=OFF","logging.level.org.hibernate.orm.jdbc.bind=OFF","spring.main.banner-mode=off"})
 @AutoConfigureTestDatabase(replace=AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("srs-evidence-independent")
-@Import({ClassManagementIsolationTest.Stores.class,TrainingClassService.class,ClassStatisticsService.class,ClassReadinessService.class,ClassSetupService.class,ClassSetupController.class,TrainingClassController.class})
+@Import({ClassManagementIsolationTest.Stores.class,TrainingClassService.class,ClassCodeService.class,ClassHistoryService.class,ClassStatisticsService.class,ClassReadinessService.class,ClassSetupService.class,ClassSetupController.class,TrainingClassController.class,
+        ClassOpeningApprovalService.class,com.example.starter_project_2025.system.notification.NotificationService.class, NotificationWriter.class})
 class ClassManagementIsolationTest {
  static class MemoryOnly {
   static String verify(DataSource ds) throws Exception {
@@ -50,6 +51,7 @@ class ClassManagementIsolationTest {
   r.add("srs.evidence.jdbc-url",()->URL);r.add("spring.datasource.url",()->URL);r.add("spring.datasource.hikari.jdbc-url",()->URL);
  }
  @TestConfiguration @org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity static class Stores {
+  @Bean ObjectMapper objectMapper(){return new ObjectMapper().findAndRegisterModules();}
   @Bean @Primary DataSource isolatedDataSource(Environment env)throws Exception {
    DataSource ds=new MemoryOnly().srsDataSource(env);
    String actual=MemoryOnly.verify(ds);
@@ -304,6 +306,32 @@ class ClassManagementIsolationTest {
  }
  @Test void missingClassIsRejectedByDetailAndReadinessServices(){
   assertThatThrownBy(()->service.get(Long.MAX_VALUE)).isInstanceOf(ResourceNotFoundException.class);assertThatThrownBy(()->readiness.get(Long.MAX_VALUE)).isInstanceOf(ResourceNotFoundException.class);
+ }
+ @Test void readinessAlertsUseSevenThreeAndOneDayWindowsWithoutChangingLifecycle(){
+  for(int days:List.of(0,1,3,7,8,-1)){
+   var input=row("ALERT_DAY_"+(days<0?"PAST":days));input.setStartDate(DAY.plusDays(days));input.setEndDate(DAY.plusDays(days+30));service.create(input);
+  }
+  var inactive=service.create(row("ALERT_INACTIVE"));service.deactivate(inactive.getId());
+  var alerts=readiness.alerts();
+  var selected=new HashMap<String,Integer>();for(var alert:alerts)selected.put(alert.code(),alert.threshold());
+  assertThat(selected).containsEntry("ALERT_DAY_7",7).containsEntry("ALERT_DAY_3",3).containsEntry("ALERT_DAY_1",1).containsEntry("ALERT_DAY_0",1);
+  assertThat(selected).doesNotContainKeys("ALERT_DAY_8","ALERT_DAY_PAST","ALERT_INACTIVE");
+  assertThat(service.get(fixture).getStatus()).isEqualTo("planning");verifyNoInteractions(directory);
+ }
+ @Test void readinessAlertQueriesAreBatchedInsteadOfGrowingPerClass(){
+  for(int i=0;i<20;i++)service.create(row("ALERT_BATCH_"+i));
+  em.flush();em.clear();
+  var statistics=em.unwrap(org.hibernate.Session.class).getSessionFactory().getStatistics();
+  statistics.setStatisticsEnabled(true);statistics.clear();
+  try{assertThat(readiness.alerts()).hasSize(22);assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(7L);}
+  finally{statistics.setStatisticsEnabled(false);}
+ }
+ @Test void readinessAlertEndpointRequiresClassRead()throws Exception{
+  authorize("CLASS_CREATE");mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/classes/readiness-alerts"))
+    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+  authorize("CLASS_READ");mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/classes/readiness-alerts"))
+    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].threshold").value(7));
  }
  @AfterAll static void recordScope()throws Exception{
   new ObjectMapper().writeValue(Path.of(System.getProperty("srs.independent.report-dir", "target/class-management-isolation"),"independent-domain-observations.json").toFile(),Map.of("scope","JPA, MockMvc and method authorization; no live HTTP, JWT login, SMTP or Swagger acceptance","jdbcUrl",URL,"databaseLifetime","Test JVM only; IDs expire when JVM exits","snapshots",observations,"businessApiPass",0,"ucAccepted",0));

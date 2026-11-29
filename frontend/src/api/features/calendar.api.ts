@@ -1,11 +1,13 @@
 import axiosInstance from "@/api/axios";
 import type { CalendarSessionStatus } from "@/types/features/calendar";
+import type { SessionContextSource } from "@/types/features/demo/session";
 
 // Cấu trúc backend hiện tại, tách riêng với kiểu dữ liệu hiển thị.
 export interface CalendarSessionResponse {
   id: number;
   isActive: boolean;
   classId: number;
+  contextSource?: SessionContextSource | null;
   topicId: number;
   trainerId: number;
   title: string;
@@ -32,6 +34,7 @@ export interface CalendarSessionsQuery {
   to: string;
   status?: CalendarSessionStatus;
   classId?: number;
+  contextSource?: SessionContextSource;
   trainerId?: number;
   topicId?: number;
   location?: string;

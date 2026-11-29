@@ -5,8 +5,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.Instant;
+
 @Entity
-@Table(name = "class_activities")
+@Table(name = "class_activities", indexes = @Index(name = "idx_class_activity_history", columnList = "class_id,audit_at,id"))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -42,5 +44,30 @@ public class ClassActivityEntity {
     public Long getClassId() {
         return trainingClass != null ? trainingClass.getId() : null;
     }
+
+    @JsonIgnore
+    @Column(name = "audit_action", length = 40, updatable = false)
+    private String auditAction;
+    @JsonIgnore
+    @Column(name = "audit_at", updatable = false)
+    private Instant auditAt;
+    @JsonIgnore
+    @Column(name = "actor_id", updatable = false)
+    private Long actorId;
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @Lob
+    @Column(name = "before_state", updatable = false)
+    private String beforeState;
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @Lob
+    @Column(name = "after_state", updatable = false)
+    private String afterState;
+
+    @Transient
+    public boolean isSystemAudit() { return auditAction != null; }
 }
 

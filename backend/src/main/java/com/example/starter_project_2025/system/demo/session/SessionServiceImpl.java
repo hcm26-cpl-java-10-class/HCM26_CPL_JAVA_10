@@ -8,6 +8,8 @@ import com.example.starter_project_2025.base.crud.validation.ValidationContext;
 import com.example.starter_project_2025.exception.ConflictException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Root;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -20,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,7 +42,6 @@ public class SessionServiceImpl
     private static final int MAX_REPORTED_CONFLICTS = 5;
     private static final int TITLE_MAX = 150;
     private static final int LOCATION_MAX = 150;
-    private static final String UNVERIFIED_TRAINER_NOTE_PREFIX = "Trainer: ";
     private static final DateTimeFormatter SLOT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     SessionMapper sessionMapper;
@@ -65,15 +65,22 @@ public class SessionServiceImpl
     }
 
     @Override
+    protected Specification<Session> buildFilterSpec(SessionFilter filter) {
+        var spec = super.buildFilterSpec(filter);
+        if (filter == null || filter.getContextSource() == null) return spec;
+        return spec.and((root, query, cb) -> inDirectory(root, cb, filter.getContextSource()));
+    }
+
+    @Override
     protected void beforeCreate(Session session, SessionDTO request, ValidationContext ctx) {
         // 1. Kiá»ƒm tra thá»i gian: end_time pháº£i sau start_time (BR-02, FR-CAL-01)
         validateSessionTime(request.getStartTime(), request.getEndTime(), ctx);
         validateText(request.getTitle(), request.getLocation(), ctx);
         validateTopic(request.getTopicId(), ctx);
 
-        // 2. The class and trainer are only ids here: re-verify them against the master system
-        contextVerifier.verifyClass(request.getClassId(), ctx);
-        contextVerifier.verifyTrainer(request.getTrainerId(), ctx);
+        if (ctx.hasErrors()) return;
+        if (session.getContextSource() == null) session.setContextSource(Session.ContextSource.EXTERNAL);
+        verifyContext(session, ctx);
         if (ctx.hasErrors()) {
             return;
         }
@@ -83,7 +90,7 @@ public class SessionServiceImpl
         String normalizedRoom = normalizeLocation(request.getLocation());
         session.initializeForSchedule(trimmedTitle, normalizedRoom);
         session.scheduleSlot(request.getStartTime(), request.getEndTime());
-        ensureNoScheduleConflict(NO_SESSION, session.getClassId(), session.getTrainerId(),
+        ensureNoScheduleConflict(NO_SESSION, session, session.getTrainerId(),
                 session.getLocation(), session.getStartTime(), session.getEndTime());
     }
 
@@ -100,6 +107,9 @@ public class SessionServiceImpl
             return;
         }
 
+        if (request.getContextSource() != null && request.getContextSource() != session.getContextSource()) {
+            ctx.add("contextSource", "Không thể đổi nguồn danh mục của buổi học.");
+        }
         // A session keeps the class and topic it was created for; moving it elsewhere is a duplicate + cancel.
         if (request.getClassId() != null && !request.getClassId().equals(session.getClassId())) {
             ctx.add("classId", "A session cannot be moved to another class; duplicate it into that class instead");
@@ -116,7 +126,13 @@ public class SessionServiceImpl
 
         validateSessionTime(newStart, newEnd, ctx);
         if (!Objects.equals(newTrainerId, session.getTrainerId())) {
-            contextVerifier.verifyTrainer(newTrainerId, ctx);
+            if (session.getContextSource() == null) {
+                ctx.add("trainerId", "Vui lòng xác minh nguồn của buổi học trước khi đổi giảng viên.");
+            } else if (session.getContextSource() == Session.ContextSource.INTERNAL) {
+                contextVerifier.verifyInternalTrainer(newTrainerId, ctx);
+            } else {
+                contextVerifier.verifyTrainer(newTrainerId, ctx);
+            }
         }
         if (ctx.hasErrors()) {
             return;
@@ -137,7 +153,7 @@ public class SessionServiceImpl
         session.updateScheduleDetails(trimmedTitle, nextLocation);
         session.scheduleSlot(newStart, newEnd);
 
-        ensureNoScheduleConflict(session.getId(), session.getClassId(), newTrainerId,
+        ensureNoScheduleConflict(session.getId(), session, newTrainerId,
                 session.getLocation(), newStart, newEnd);
     }
 
@@ -180,7 +196,7 @@ public class SessionServiceImpl
                 : session.getLocation();
 
         // Class, topic and trainer are untouched, so only the slot and the room can collide with something else
-        ensureNoScheduleConflict(session.getId(), session.getClassId(), session.getTrainerId(),
+        ensureNoScheduleConflict(session.getId(), session, session.getTrainerId(),
                 location, rescheduleDTO.startTime(), rescheduleDTO.endTime());
 
         session.rescheduleTo(rescheduleDTO.startTime(), rescheduleDTO.endTime(), location);
@@ -195,15 +211,14 @@ public class SessionServiceImpl
 
         ValidationContext ctx = new ValidationContext();
         validateSessionTime(duplicateDTO.startTime(), duplicateDTO.endTime(), ctx);
-        contextVerifier.verifyClass(source.getClassId(), ctx);
-        contextVerifier.verifyTrainer(source.getTrainerId(), ctx);
+        if (!ctx.hasErrors()) verifyContext(source, ctx);
         ctx.throwIfErrors();
 
         String location = duplicateDTO.location() != null
                 ? normalizeLocation(duplicateDTO.location())
                 : source.getLocation();
 
-        ensureNoScheduleConflict(NO_SESSION, source.getClassId(), source.getTrainerId(),
+        ensureNoScheduleConflict(NO_SESSION, source, source.getTrainerId(),
                 location, duplicateDTO.startTime(), duplicateDTO.endTime());
 
         // A copy is always a fresh SCHEDULED session: the outcome of the source (completed/cancelled) is not inherited
@@ -215,6 +230,19 @@ public class SessionServiceImpl
     private Session findSession(Long id) {
         return sessionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Session not found with id: " + id));
+    }
+
+    private void verifyContext(Session session, ValidationContext ctx) {
+        if (session.getContextSource() == null) {
+            ctx.add("contextSource", "Vui lòng xác minh nguồn của buổi học trước khi sao chép.");
+            return;
+        }
+        if (session.getContextSource() == Session.ContextSource.INTERNAL) {
+            contextVerifier.verifyInternalContext(session.getClassId(), session.getTrainerId(), session.getTopicId(), ctx);
+            return;
+        }
+        contextVerifier.verifyClass(session.getClassId(), ctx);
+        contextVerifier.verifyTrainer(session.getTrainerId(), ctx);
     }
 
     /**
@@ -238,9 +266,10 @@ public class SessionServiceImpl
                     .collect(Collectors.joining("; ")));
         }
 
+        session.setContextSource(Session.ContextSource.EXTERNAL);
         session.initializeForSchedule(session.getTitle().trim(), normalizeLocation(session.getLocation()));
 
-        ensureNoScheduleConflict(NO_SESSION, session.getClassId(), session.getTrainerId(),
+        ensureNoScheduleConflict(NO_SESSION, session, session.getTrainerId(),
                 session.getLocation(), session.getStartTime(), session.getEndTime());
     }
 
@@ -294,12 +323,13 @@ public class SessionServiceImpl
      * Rejects the slot when the class, the trainer or the room already has an active (non-cancelled)
      * session overlapping it. Always evaluated on the server, whatever the client checked.
      */
-    private void ensureNoScheduleConflict(Long excludeSessionId, Long classId, Long trainerId, String location,
+    private void ensureNoScheduleConflict(Long excludeSessionId, Session session, Long trainerId, String location,
                                           LocalDateTime start, LocalDateTime end) {
+        Long classId = session.getClassId();
         Set<String> conflicts = new LinkedHashSet<>();
 
         List<Session> sameClassOrTrainer = sessionRepository.findOverlappingForClassOrTrainer(
-                start, end, classId, trainerId, excludeSessionId, Session.SessionStatus.CANCELLED);
+                start, end, classId, trainerId, excludeSessionId, session.getContextSource(), Session.SessionStatus.CANCELLED);
         for (Session other : sameClassOrTrainer) {
             if (Objects.equals(other.getTrainerId(), trainerId)) {
                 conflicts.add("Trainer #" + trainerId + " is already assigned to " + describe(other));
@@ -360,11 +390,15 @@ public class SessionServiceImpl
             ctx.throwIfErrors();
 
             Session entity = sessionMapper.toEntity(r);
+            if (entity.getContextSource() != null) {
+                verifyContext(entity, ctx);
+                ctx.throwIfErrors();
+            }
             entity.initializeForSchedule(r.getTitle().trim(), normalizeLocation(r.getLocation()));
             entity.scheduleSlot(r.getStartTime(), r.getEndTime());
 
             ensureNoBatchOverlap(entity, toSave);
-            ensureNoScheduleConflict(NO_SESSION, entity.getClassId(), entity.getTrainerId(),
+            ensureNoScheduleConflict(NO_SESSION, entity, entity.getTrainerId(),
                     entity.getLocation(), entity.getStartTime(), entity.getEndTime());
 
             toSave.add(entity);
@@ -381,11 +415,13 @@ public class SessionServiceImpl
             if (!overlaps) {
                 continue;
             }
-            if (Objects.equals(candidate.getClassId(), other.getClassId())) {
+            boolean sameDirectory = candidate.getContextSource() == null || other.getContextSource() == null
+                    || candidate.getContextSource() == other.getContextSource();
+            if (sameDirectory && Objects.equals(candidate.getClassId(), other.getClassId())) {
                 throw new ConflictException("Schedule conflict within batch: Class #" + candidate.getClassId()
                         + " already has '" + other.getTitle() + "' in this time slot.");
             }
-            if (Objects.equals(candidate.getTrainerId(), other.getTrainerId())) {
+            if (sameDirectory && Objects.equals(candidate.getTrainerId(), other.getTrainerId())) {
                 throw new ConflictException("Schedule conflict within batch: Trainer #" + candidate.getTrainerId()
                         + " is already assigned to '" + other.getTitle() + "' in this time slot.");
             }
@@ -406,16 +442,13 @@ public class SessionServiceImpl
             Long trainerId,
             Long topicId,
             String location,
-            Collection<Long> scopedTrainerIds,
-            Collection<Long> scopedClassIds,
-            boolean restrictToScope,
+            Session.ContextSource contextSource,
+            CalendarScope scope,
             Pageable pageable
     ) {
         checkPermission(CrudAction.READ);
 
-        boolean hasScopedTrainers = scopedTrainerIds != null && !scopedTrainerIds.isEmpty();
-        boolean hasScopedClasses = scopedClassIds != null && !scopedClassIds.isEmpty();
-        if (restrictToScope && !hasScopedTrainers && !hasScopedClasses) {
+        if (scope != null && scope.isEmpty()) {
             return Page.empty(pageable);
         }
 
@@ -425,6 +458,7 @@ public class SessionServiceImpl
             // Half-open overlap: matches any session intersecting [from, to), including cross-day sessions.
             predicates.add(cb.lessThan(root.get("startTime"), to));
             predicates.add(cb.greaterThan(root.get("endTime"), from));
+            if (contextSource != null) predicates.add(inDirectory(root, cb, contextSource));
 
             if (status != null) {
                 predicates.add(cb.equal(root.get("status"), status));
@@ -442,32 +476,39 @@ public class SessionServiceImpl
                 String pattern = "%" + location.trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.like(cb.lower(root.get("location")), pattern));
             }
-            if (restrictToScope) {
-                List<Predicate> scopePredicates = new ArrayList<>(2);
-                if (hasScopedTrainers) {
-                    // Exclude legacy local records whose trainer was only stored as a note ("Trainer: ...")
-                    // while falling back to a default trainerId, so verified trainers never inherit them.
-                    Predicate notNoteOnlyTrainer = cb.or(
-                            cb.isNull(root.get("note")),
-                            cb.not(cb.like(root.get("note"), UNVERIFIED_TRAINER_NOTE_PREFIX + "%"))
-                    );
-                    scopePredicates.add(cb.and(root.get("trainerId").in(scopedTrainerIds), notNoteOnlyTrainer));
-                }
-                if (hasScopedClasses) {
-                    scopePredicates.add(root.get("classId").in(scopedClassIds));
-                }
-                predicates.add(cb.or(scopePredicates.toArray(Predicate[]::new)));
-            }
+            if (scope != null) predicates.add(inPersonalScope(root, cb, scope));
             return cb.and(predicates.toArray(Predicate[]::new));
         };
 
         return sessionRepository.findAll(spec, pageable).map(sessionMapper::toResponse);
     }
 
+    private static Predicate inDirectory(Root<Session> root, CriteriaBuilder cb, Session.ContextSource source) {
+        return cb.equal(root.<Session.ContextSource>get("contextSource"), source);
+    }
+
+    private static Predicate inPersonalScope(Root<Session> root, CriteriaBuilder cb, CalendarScope scope) {
+        List<Predicate> matches = new ArrayList<>(3);
+        var source = root.<Session.ContextSource>get("contextSource");
+        if (!scope.internalTrainerIds().isEmpty()) {
+            matches.add(cb.and(cb.equal(source, Session.ContextSource.INTERNAL),
+                    root.get("trainerId").in(scope.internalTrainerIds())));
+        }
+        if (!scope.externalTrainerIds().isEmpty()) {
+            matches.add(cb.and(cb.equal(source, Session.ContextSource.EXTERNAL),
+                    root.get("trainerId").in(scope.externalTrainerIds())));
+        }
+        if (!scope.classIds().isEmpty()) {
+            matches.add(cb.and(inDirectory(root, cb, Session.ContextSource.INTERNAL),
+                    root.get("classId").in(scope.classIds())));
+        }
+        return cb.or(matches.toArray(Predicate[]::new));
+    }
+
     @Override
     public void deleteByClassId(Long classId) {
         checkPermission(CrudAction.DELETE);
-        List<Session> sessions = sessionRepository.findByClassId(classId);
+        List<Session> sessions = sessionRepository.findInternalByClassId(classId);
         if (!sessions.isEmpty()) {
             sessionRepository.deleteAll(sessions);
             sessionRepository.flush();

@@ -20,6 +20,7 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class ClassSetupService {
     private final TrainingClassRepository classes;
+    private final ClassHistoryService history;
     private final TrainingProgramRepository programs;
     private final ClassTrainingProgramRepository links;
     private final ProgramSubjectRepository subjects;
@@ -54,11 +55,19 @@ public class ClassSetupService {
             throw new ConflictException("Saved Class Info Program '" + cls.getProgram() + "' does not match the selected program '"
                 + program.getCode() + "'. Review the curriculum and explicitly correct Class Info first. No profile data was changed.");
         var link = links.findByClassId(classId).orElseGet(ClassTrainingProgram::new);
+        Map<String,Object> before = new LinkedHashMap<>();
+        if (link.getProgram() != null) {
+            before.put("linkedProgramId", link.getProgram().getId());
+            before.put("linkedProgramVersion", link.getProgram().getVersion());
+            before.put("programLinkActive", link.getIsActive());
+        }
         if (link.getProgram() != null && !Objects.equals(link.getProgram().getId(), programId)
                 && assignments.findByClassIdOrderByEffectiveFromAscIdAsc(classId).stream().anyMatch(a -> Boolean.TRUE.equals(a.getIsActive())))
             throw new ConflictException("Cannot replace the linked program while this class has active teaching assignments.");
         link.setClassId(classId); link.setProgram(program); link.setIsActive(true);
         links.saveAndFlush(link); // one row per class; repeated PUT is idempotent
+        history.record(ClassHistoryService.Action.UPDATED, classId, before,
+                Map.of("linkedProgramId", program.getId(), "linkedProgramVersion", program.getVersion(), "programLinkActive", true));
         return get(classId);
     }
 
@@ -69,6 +78,7 @@ public class ClassSetupService {
         var assignment = assignmentId == null ? new TeachingAssignment() : assignments.findById(assignmentId)
             .filter(a -> Objects.equals(a.getClassId(), classId) && Boolean.TRUE.equals(a.getIsActive()))
             .orElseThrow(() -> new ResourceNotFoundException("Teaching assignment not found for this internal class"));
+        var before = assignment.getId() == null ? Map.<String,Object>of() : assignmentSnapshot(assignment);
         var link = links.findByClassId(classId).filter(l -> Boolean.TRUE.equals(l.getIsActive()))
             .orElseThrow(() -> new ConflictException("Link an active training program to this internal class first."));
         var program = activeProgram(link.getProgram().getId());
@@ -107,7 +117,17 @@ public class ClassSetupService {
         assignment.setTrainerSource(internal ? "INTERNAL" : "EXTERNAL");
         assignment.setRole(AssignmentRole.MAIN); assignment.setEffectiveFrom(input.effectiveFrom()); assignment.setEffectiveTo(input.effectiveTo());
         assignments.saveAndFlush(assignment);
+        history.record(ClassHistoryService.Action.UPDATED, classId, before, assignmentSnapshot(assignment));
         return view(assignment, cls, trainer.getName());
+    }
+
+    private Map<String,Object> assignmentSnapshot(TeachingAssignment assignment) {
+        Map<String,Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("assignedTrainerId", assignment.getTrainerId());
+        snapshot.put("programSubjectId", assignment.getProgramSubject().getId());
+        snapshot.put("assignmentFrom", assignment.getEffectiveFrom());
+        snapshot.put("assignmentTo", assignment.getEffectiveTo());
+        return snapshot;
     }
 
     private ExternalTrainerDTO verifyTrainer(Long trainerId) {

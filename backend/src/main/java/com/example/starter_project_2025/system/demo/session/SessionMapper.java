@@ -23,6 +23,7 @@ public interface SessionMapper extends BaseCrudMapper<Session, SessionDTO> {
     @Override
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @IgnoreAuditFields
+    @Mapping(target = "contextSource", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "cancelReason", ignore = true)
     @Mapping(target = "startTime", ignore = true)

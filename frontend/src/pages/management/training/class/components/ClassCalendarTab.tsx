@@ -60,12 +60,12 @@ export function ClassCalendarTab({ classItem }: { classItem: ExternalClass }) {
     }, [data?.entries, data?.classInfo?.startDate, classItem.startDate]);
 
     if (!canRead) {
-        return <ApiErrorState error={undefined} kind="forbidden" resource="calendar" />;
+        return <ApiErrorState error={undefined} kind="forbidden" locale="vi" resource="lịch đào tạo" />;
     }
 
     if (query.isPending) {
         return (
-            <div className="space-y-4 rounded-xl border p-5" role="status" aria-label="Loading class schedule">
+            <div className="space-y-4 rounded-xl border p-5" role="status" aria-label="Đang tải lịch đào tạo">
                 <Skeleton className="h-8 w-64" />
                 <div className="grid gap-3 md:grid-cols-3">
                     <Skeleton className="h-24 w-full" />
@@ -81,7 +81,8 @@ export function ClassCalendarTab({ classItem }: { classItem: ExternalClass }) {
         return (
             <ApiErrorState
                 error={query.error}
-                resource="calendar"
+                resource="lịch đào tạo"
+                locale="vi"
                 onRetry={() => void query.refetch()}
             />
         );
@@ -94,15 +95,15 @@ export function ClassCalendarTab({ classItem }: { classItem: ExternalClass }) {
         return (
             <div className="flex min-h-[320px] flex-col items-center justify-center rounded-xl border border-dashed bg-muted/10 p-6 text-center">
                 <CalendarDays className="mb-3 size-10 text-muted-foreground" />
-                <h3 className="text-base font-semibold text-foreground">No schedule yet</h3>
+                <h3 className="text-base font-semibold text-foreground">Chưa có lịch đào tạo</h3>
                 <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                    Class schedules are auto-generated from the Training Program and managed in the Calendar module from the sidebar.
+                    Lịch lớp được tạo từ chương trình đào tạo và quản lý tại mục Lịch trên thanh bên.
                 </p>
                 {canReadClasses && (
                     <Button size="sm" className="mt-4 bg-blue-800 text-white hover:bg-blue-900" asChild>
                         <Link to={`/calendar?tab=schedule&classId=${classItem.id}`}>
                             <CalendarRange className="size-4" />
-                            Go to Calendar to create schedule
+                            Mở Lịch để tạo lịch đào tạo
                         </Link>
                     </Button>
                 )}
@@ -115,14 +116,14 @@ export function ClassCalendarTab({ classItem }: { classItem: ExternalClass }) {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <Badge variant="secondary" className="bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-                        Read-only
+                        Chỉ xem
                     </Badge>
                     <span className="text-muted-foreground">
-                        Official schedule for class <strong>{data?.classInfo?.code || classItem.code || classItem.id}</strong>{" "}
-                        ({entries.length} {entries.length === 1 ? "session" : "sessions"})
+                        Lịch chính thức của lớp <strong>{data?.classInfo?.code || classItem.code || classItem.id}</strong>{" "}
+                        ({entries.length} buổi học)
                         {data?.classInfo?.actualStartDate && (
                             <>
-                                {" "}· Actual:{" "}
+                                {" "}· Thực tế:{" "}
                                 <strong>
                                     {data.classInfo.actualStartDate} → {data.classInfo.actualEndDate || "—"}
                                 </strong>
@@ -134,7 +135,7 @@ export function ClassCalendarTab({ classItem }: { classItem: ExternalClass }) {
                     <Button variant="outline" size="sm" asChild>
                         <Link to={`/calendar?tab=schedule&classId=${classItem.id}`}>
                             <CalendarRange className="size-4" />
-                            Open in Calendar
+                            Mở trong Lịch
                         </Link>
                     </Button>
                 )}

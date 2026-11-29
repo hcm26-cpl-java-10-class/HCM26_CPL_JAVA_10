@@ -23,6 +23,7 @@ interface ClassModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     classItem?: ExternalClass | null; // null for Create, object for Edit
+    cloneSource?: ExternalClass | null;
     onSuccess?: () => void;
     existingClasses?: ExternalClass[];
 }
@@ -38,7 +39,7 @@ const STATUS_LABELS: Record<string, string> = {
     closed: "Đã đóng", cancelled: "Đã hủy",
 };
 
-export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingClasses = [] }: ClassModalProps) {
+export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSuccess, existingClasses = [] }: ClassModalProps) {
     const queryClient = useQueryClient();
     const isEdit = Boolean(classItem);
 
@@ -70,6 +71,7 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
     });
 
     const [code, setCode] = useState("");
+    const [autoGenerateCode, setAutoGenerateCode] = useState(true);
     const [name, setName] = useState("");
     const [site, setSite] = useState("HCM");
     const [traineeType, setTraineeType] = useState("Fresher");
@@ -79,6 +81,7 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
     const [formatType, setFormatType] = useState("Offline");
     const [skills, setSkills] = useState("Java");
     const [classAdmin, setClassAdmin] = useState("");
+    const [classAdminId, setClassAdminId] = useState<number | null>(null);
     const [masterTrainer, setMasterTrainer] = useState("");
     const [masterTrainerId, setMasterTrainerId] = useState<number | null>(null);
     const [location, setLocation] = useState("");
@@ -94,7 +97,8 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
     // Candidates calculation
     const adminCandidates = useMemo(() => {
         const list = usersQuery.data || [];
-        return list.filter((u: UserDTO) => u.status !== "LOCKED" && u.status !== "INACTIVE");
+        return list.filter((u): u is UserDTO & { id: number } =>
+            u.id != null && u.status !== "LOCKED" && u.status !== "INACTIVE");
     }, [usersQuery.data]);
 
     const trainerCandidates = useMemo(() => {
@@ -107,6 +111,15 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
     const selectedProgram = programSelectionId != null
         ? programCandidates.find(p => p.id === programSelectionId)
         : programCandidates.find(p => [p.code, p.name].some(value => normalizeProgram(value) === normalizeProgram(program)));
+    const usesAutomaticCode = !isEdit && autoGenerateCode;
+    const codeSuggestion = useQuery({
+        queryKey: ["classes", "code-suggestion", site, startDate.slice(0, 4), traineeType, selectedProgram?.id],
+        queryFn: ({ signal }) => clsApi.suggestClassCode({ site, startDate, traineeType, programId: selectedProgram!.id }, signal),
+        enabled: open && usesAutomaticCode && Boolean(startDate) && Boolean(selectedProgram) && !isProgramLoading,
+        retry: false,
+        staleTime: 10_000,
+    });
+    const displayedCode = usesAutomaticCode ? codeSuggestion.data?.code || "" : code;
     const programStatusMessage = isProgramLoading
         ? "Đang tải danh sách chương trình đào tạo..."
         : programsQuery.isError
@@ -171,27 +184,33 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
         if (open) {
             setErrorMsg("");
             setProgramError("");
-            if (classItem) {
-                setCode(classItem.code || "");
-                setName(classItem.name || "");
-                setSite(classItem.site || "HCM");
-                setTraineeType(classItem.traineeType || "Fresher");
-                setProgram(classItem.program || classItem.trainingProgram || String(classItem.programId ?? ""));
-                setProgramSelectionId(classItem.programId ?? null);
-                setDeliveryType(classItem.deliveryType || "Class");
-                setFormatType(classItem.formatType || "Offline");
-                setSkills(classItem.skills || "Java");
-                setClassAdmin(classItem.classAdmin || "");
-                setMasterTrainer(classItem.masterTrainer || "");
-                setMasterTrainerId(classItem.masterTrainerId ?? null);
-                setLocation(classItem.location || "");
-                setPlannedSize(classItem.plannedSize || 20);
-                setStartDate(classItem.startDate || "");
-                setEndDate(classItem.endDate || "");
-                setStatus(classItem.status || "planning");
+            const source = classItem ?? cloneSource;
+            const today = new Date().toISOString().split("T")[0];
+            const threeMonthsLater = new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
+            if (source) {
+                setAutoGenerateCode(!isEdit);
+                setCode(isEdit ? source.code || "" : "");
+                setName(source.name || "");
+                setSite(source.site || "HCM");
+                setTraineeType(source.traineeType || "Fresher");
+                setProgram(source.program || source.trainingProgram || String(source.programId ?? ""));
+                setProgramSelectionId(source.programId ?? null);
+                setDeliveryType(source.deliveryType || "Class");
+                setFormatType(source.formatType || "Offline");
+                setSkills(source.skills || "Java");
+                setClassAdmin(isEdit ? source.classAdmin || "" : "");
+                setClassAdminId(isEdit ? source.classAdminId ?? null : null);
+                setMasterTrainer(isEdit ? source.masterTrainer || "" : "");
+                setMasterTrainerId(isEdit ? source.masterTrainerId ?? null : null);
+                setLocation(source.location || "");
+                setPlannedSize(source.plannedSize || 20);
+                setStartDate(isEdit ? source.startDate || "" : today);
+                setEndDate(isEdit ? source.endDate || "" : threeMonthsLater);
+                setStatus(isEdit ? source.status || "planning" : "planning");
             } else {
                 // Reset for Create
                 setCode("");
+                setAutoGenerateCode(true);
                 setName("");
                 setSite("HCM");
                 setTraineeType("Fresher");
@@ -202,17 +221,16 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
                 setSkills("Java");
                 setClassAdmin("");
                 setMasterTrainer("");
+                setClassAdminId(null);
                 setMasterTrainerId(null);
                 setLocation("");
                 setPlannedSize(20);
-                const today = new Date().toISOString().split("T")[0];
-                const threeMonthsLater = new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
                 setStartDate(today);
                 setEndDate(threeMonthsLater);
                 setStatus("planning");
             }
         }
-    }, [open, classItem]);
+    }, [open, classItem, cloneSource, isEdit]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -233,6 +251,12 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
                 : "Vui lòng chọn chương trình đào tạo đang hoạt động.");
             return;
         }
+        if (usesAutomaticCode && (codeSuggestion.isFetching || !codeSuggestion.data || codeSuggestion.isError)) {
+            setErrorMsg(codeSuggestion.isFetching
+                ? "Đang đề xuất mã lớp. Vui lòng chờ trước khi tạo lớp."
+                : "Chưa thể đề xuất mã lớp. Vui lòng thử lại hoặc chuyển sang nhập thủ công.");
+            return;
+        }
 
         if (!allowedStatuses.includes(status)) {
             setErrorMsg("Trạng thái không hợp lệ cho thao tác hiện tại.");
@@ -241,7 +265,7 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
 
         // ==================== BUSINESS RULES VALIDATION ====================
         // Rule 1: Code validation
-        const trimmedCode = code.trim().toUpperCase();
+        const trimmedCode = displayedCode.trim().toUpperCase();
         if (!trimmedCode) {
             setErrorMsg("Vui lòng nhập mã lớp học.");
             return;
@@ -250,7 +274,7 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
             setErrorMsg("Mã lớp học phải dài từ 4 đến 30 ký tự, chỉ chứa chữ hoa, số, dấu gạch dưới hoặc gạch nối.");
             return;
         }
-        if (!isEdit || trimmedCode !== classItem?.code) {
+        if (!usesAutomaticCode && (!isEdit || trimmedCode !== classItem?.code)) {
             const isDuplicate = existingClasses.some(c => c.code?.toUpperCase() === trimmedCode && c.id !== classItem?.id);
             if (isDuplicate) {
                 setErrorMsg(`Mã lớp '${trimmedCode}' đã tồn tại trong hệ thống. Vui lòng chọn mã khác.`);
@@ -310,7 +334,7 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
         try {
             const programValue = [selectedProgram.code, selectedProgram.name].some(value => normalizeProgram(value) === normalizeProgram(program))
                 ? program : selectedProgram.code || selectedProgram.name;
-            const payload: Partial<ExternalClass> = {
+            const payload = {
                 code: trimmedCode,
                 name: name.trim() || trimmedCode,
                 site,
@@ -321,6 +345,7 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
                 formatType,
                 skills,
                 classAdmin: classAdmin.trim(),
+                ...(classAdminId != null ? { classAdminId } : {}),
                 masterTrainer: masterTrainer.trim(),
                 masterTrainerId,
                 location: location.trim(),
@@ -328,19 +353,13 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
                 startDate,
                 endDate,
                 status,
-                subjectType: "IT Technical",
-                plannedRevenue: "0 VND",
-                scope: "Unit",
-                supplierPartner: "SCM",
-                keyProgram: "No",
-                globalSe: "No",
-                jobRecommendation: "No",
             };
 
             if (isEdit && classItem) {
-                await clsApi.updateClass(classItem.id, payload as any);
+                await clsApi.updateClass(classItem.id, payload);
             } else {
-                await clsApi.createClass(payload as any);
+                await clsApi.createClass(payload, usesAutomaticCode
+                    ? { autoGenerateCode: true, programId: selectedProgram.id } : undefined);
             }
 
             await queryClient.invalidateQueries({ queryKey: ["classes"] });
@@ -370,9 +389,13 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
                 </DialogClose>
                 <DialogHeader>
                     <DialogTitle className="pr-8 text-xl font-bold">
-                        {isEdit ? `Chỉnh sửa lớp học: ${classItem?.code}` : "Tạo mới lớp học"}
+                        {isEdit ? `Chỉnh sửa lớp học: ${classItem?.code}` : cloneSource ? `Nhân bản lớp học: ${cloneSource.code}` : "Tạo mới lớp học"}
                     </DialogTitle>
                 </DialogHeader>
+                {!isEdit && cloneSource && <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
+                    Chỉ sao chép thông tin lớp. Vui lòng chọn lại quản lý lớp, giảng viên và kiểm tra ngày đào tạo.
+                    Học viên, lịch học, điểm số, chi phí thực tế và lịch sử của lớp nguồn được giữ nguyên.
+                </p>}
 
                 {errorMsg && (
                     <div role="alert" className="flex items-start gap-2 p-3 text-sm rounded-lg bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900">
@@ -390,12 +413,32 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
                             </Label>
                             <Input
                                 id="class-code"
-                                value={code}
+                                value={displayedCode}
+                                readOnly={usesAutomaticCode}
                                 disabled={isCodeLocked}
                                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                                placeholder="VD: HCM26_FR_JAVA_05"
+                                placeholder={usesAutomaticCode ? "Mã được đề xuất khi đủ thông tin" : "Ví dụ: HCM26_FR_JAVA_05"}
+                                aria-describedby={usesAutomaticCode ? "class-code-status" : undefined}
                                 className="font-mono uppercase"
                             />
+                            {!isEdit && <label className="flex items-center gap-2 text-xs" htmlFor="class-auto-code">
+                                <input id="class-auto-code" type="checkbox" className="size-4 rounded accent-blue-800"
+                                    checked={autoGenerateCode}
+                                    onChange={event => {
+                                        if (!event.target.checked && !code) setCode(displayedCode);
+                                        setAutoGenerateCode(event.target.checked);
+                                        setErrorMsg("");
+                                    }} />
+                                Tự động sinh mã lớp
+                            </label>}
+                            {usesAutomaticCode && <div id="class-code-status" className="text-xs text-muted-foreground">
+                                {codeSuggestion.isFetching ? <p role="status">Đang đề xuất mã lớp...</p>
+                                    : codeSuggestion.isError ? <div>
+                                        <p role="alert">Không thể đề xuất mã lớp. Vui lòng thử lại hoặc chuyển sang nhập thủ công.</p>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => void codeSuggestion.refetch()}>Đề xuất lại mã lớp</Button>
+                                    </div>
+                                    : <p>Mã chính thức được xác nhận khi tạo lớp và có thể khác mã đề xuất nếu có người tạo đồng thời.</p>}
+                            </div>}
                             {isCodeLocked && (
                                 <p className="text-[11px] text-amber-600 dark:text-amber-400">
                                     Quy tắc: Không được đổi mã lớp khi lớp đang học hoặc đã hoàn thành.
@@ -576,23 +619,22 @@ export function ClassModal({ open, onOpenChange, classItem, onSuccess, existingC
                             </Label>
                             <ClassSelect
                                 id="class-admin"
-                                value={classAdmin}
-                                onChange={(e) => setClassAdmin(e.target.value)}
+                                value={classAdminId != null ? String(classAdminId) : classAdmin ? "saved" : ""}
+                                onChange={(event) => {
+                                    const manager = adminCandidates.find(user => String(user.id) === event.target.value);
+                                    if (manager) {
+                                        setClassAdmin(getAdminValue(manager));
+                                        setClassAdminId(manager.id);
+                                    }
+                                }}
                                 disabled={usersQuery.isLoading}
                             >
-                                {classAdmin && !adminCandidates.some(u => getAdminValue(u) === classAdmin) && (
-                                    <option value={classAdmin}>{classAdmin} (Đã lưu)</option>
+                                {classAdmin && (classAdminId == null || !adminCandidates.some(user => user.id === classAdminId)) && (
+                                    <option value={classAdminId == null ? "saved" : String(classAdminId)}>{classAdmin} (Đã lưu)</option>
                                 )}
                                 {!classAdmin && <option value="">-- Chọn Quản lý lớp --</option>}
                                 {usersQuery.isLoading && <option value="">Đang tải danh sách quản lý lớp...</option>}
-                                {adminCandidates.map((u) => {
-                                    const val = getAdminValue(u);
-                                    return (
-                                        <option key={u.id} value={val}>
-                                            {getAdminLabel(u)}
-                                        </option>
-                                    );
-                                })}
+                                {adminCandidates.map(user => <option key={user.id} value={String(user.id)}>{getAdminLabel(user)}</option>)}
                             </ClassSelect>
                             {usersErrorMessage && (
                                 <p role="alert" className="text-xs text-amber-600 dark:text-amber-400 font-medium">

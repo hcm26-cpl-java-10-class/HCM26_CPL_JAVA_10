@@ -80,7 +80,7 @@ describe("ClassModal", () => {
         renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={item} />, { route: "/classes/42" });
         const adminSelect = document.querySelector<HTMLSelectElement>("#class-admin");
         const trainerSelect = document.querySelector<HTMLSelectElement>("#class-trainer");
-        expect(adminSelect?.value).toBe("Admin");
+        expect(adminSelect?.selectedOptions[0]?.textContent).toBe("Admin (Đã lưu)");
         expect(trainerSelect?.value).toBe("legacy");
     });
 
@@ -153,9 +153,10 @@ describe("ClassModal", () => {
         fakeHttp.on("post", "/classes", item);
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
         await screen.findByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" });
+        await user.click(screen.getByLabelText("Tự động sinh mã lớp"));
         await user.selectOptions(screen.getByLabelText(/^Chương trình đào tạo/), "100");
         fireEvent.change(screen.getByLabelText(/^Mã lớp học/), { target: { value: "NEW_CLASS" } });
-        await user.selectOptions(screen.getByLabelText(/^Quản lý lớp/), "Admin");
+        await user.selectOptions(screen.getByLabelText(/^Quản lý lớp/), "1");
         await user.selectOptions(screen.getByLabelText(/^Giảng viên chính/), "10");
         await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));
         await waitFor(() => expect(fakeHttp.callsTo("post", "/classes")).toHaveLength(1));

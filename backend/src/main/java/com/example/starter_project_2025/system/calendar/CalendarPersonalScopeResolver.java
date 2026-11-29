@@ -1,10 +1,12 @@
 package com.example.starter_project_2025.system.calendar;
 
 import com.example.starter_project_2025.system.external_api.ExternalApiService;
+import com.example.starter_project_2025.system.demo.session.SessionService.CalendarScope;
 import com.example.starter_project_2025.system.external_api.dto.ExternalTrainerDTO;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.training.ClassEnrollment;
 import com.example.starter_project_2025.system.training.ClassEnrollmentRepository;
+import com.example.starter_project_2025.system.trainer.TrainerRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -17,8 +19,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Resolves the verified trainer IDs (in the external training directory that Session.trainerId references)
- * and active enrolled class IDs (from ClassEnrollment) for an authenticated User account.
+ * Resolves trainer IDs separately for each directory and the user's active class enrollments.
  *
  * Matching is strictly by normalized email — never by numeric User.id equality or display name.
  */
@@ -30,26 +31,16 @@ public class CalendarPersonalScopeResolver {
 
     ExternalApiService externalApiService;
     ClassEnrollmentRepository classEnrollmentRepository;
+    TrainerRepository trainers;
 
-    public record PersonalScope(Set<Long> trainerIds, Set<Long> classIds) {
-        public static PersonalScope empty() {
-            return new PersonalScope(Set.of(), Set.of());
-        }
-
-        public boolean isEmpty() {
-            return trainerIds.isEmpty() && classIds.isEmpty();
-        }
-    }
-
-    public PersonalScope resolveFor(User user) {
+    public CalendarScope resolveFor(User user) {
         if (user == null || user.getEmail() == null || user.getEmail().isBlank()) {
-            return PersonalScope.empty();
+            return new CalendarScope(Set.of(), Set.of(), Set.of());
         }
 
         String normalizedEmail = user.getEmail().trim().toLowerCase(Locale.ROOT);
-        Set<Long> trainerIds = resolveExternalTrainerIds(normalizedEmail);
-        Set<Long> enrolledClassIds = resolveEnrolledClassIds(normalizedEmail);
-        return new PersonalScope(Set.copyOf(trainerIds), Set.copyOf(enrolledClassIds));
+        return new CalendarScope(Set.copyOf(trainers.findActiveRecordIdsByNormalizedEmail(normalizedEmail)),
+                resolveExternalTrainerIds(normalizedEmail), resolveEnrolledClassIds(normalizedEmail));
     }
 
     private Set<Long> resolveExternalTrainerIds(String normalizedEmail) {

@@ -26,6 +26,9 @@ public interface TrainerRepository extends BaseCrudRepository<Trainer, Long> {
 
     Optional<Trainer> findByIdAndIsActiveTrue(Long id);
 
+    @Query("select t.id from Trainer t where lower(t.email) = :email and t.isActive = true")
+    List<Long> findActiveRecordIdsByNormalizedEmail(@Param("email") String email);
+
     @Query("select (count(a) > 0) from TeachingAssignment a where a.trainerId = :id and a.trainerSource = 'INTERNAL'")
     boolean hasInternalAssignments(@Param("id") Long id);
 

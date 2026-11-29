@@ -187,7 +187,7 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                     refetch();
                 },
                 onError: () => {
-                    toast.error("Không thể cập nhật trạng thái từ chối vào cơ sở dữ liệu H2!");
+                    toast.error("Không thể lưu kết quả từ chối.");
                 },
             }
         );
@@ -229,7 +229,7 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                     refetch();
                 },
                 onError: () => {
-                    toast.error("Không thể lưu cấu hình đánh giá vào cơ sở dữ liệu H2!");
+                    toast.error("Không thể lưu cấu hình đánh giá.");
                 },
             }
         );
@@ -242,17 +242,17 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                 {/* Header with Purple Background as in FAMS Screenshot */}
                 <div className="bg-[#5944d3] text-white px-6 py-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
                     <DialogTitle className="text-base font-semibold text-white tracking-wide">
-                        Topic Assessment Configuration
+                        Cấu hình đánh giá chuyên đề
                     </DialogTitle>
                     <div className="flex items-center gap-4 text-xs font-medium">
                         {/* Legend boxes */}
                         <div className="flex items-center gap-1.5">
                             <span className="inline-block w-4 h-4 bg-[#fcd4dc] rounded-xs border border-pink-300" />
-                            <span className="text-white/90">Waiting for confirm</span>
+                            <span className="text-white/90">Chờ xác nhận</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                             <span className="inline-block w-4 h-4 bg-[#c8f7d4] rounded-xs border border-green-300" />
-                            <span className="text-white/90">Changes confirmed</span>
+                            <span className="text-white/90">Đã xác nhận</span>
                         </div>
                         <button
                             type="button"
@@ -298,7 +298,7 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                                                     : "bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-400"
                                             )}
                                         >
-                                            Total: {topicTotal}/100%
+                                            Tổng: {topicTotal}/100%
                                         </Badge>
                                         {isOpen ? (
                                             <ChevronUp className="size-4 text-muted-foreground" />
@@ -315,7 +315,7 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                                             <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium dark:bg-red-950/30 dark:border-red-900/50 dark:text-red-300">
                                                 <AlertCircle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
                                                 <span>
-                                                    Tổng trọng số (Weighted Number) của chuyên đề này hiện là{" "}
+                                                    Tổng trọng số (Trọng số) của chuyên đề này hiện là{" "}
                                                     <strong>{topicTotal}%</strong>, vượt quá giới hạn tối đa <strong>100%</strong>. Vui lòng giảm bớt các đầu điểm trước khi xác nhận.
                                                 </span>
                                             </div>
@@ -326,19 +326,19 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                                                 <TableHeader className="bg-muted/40">
                                                     <TableRow className="border-b">
                                                         <TableHead className="font-semibold text-slate-700 dark:text-slate-300 min-w-[220px]">
-                                                            Assessment Name
+                                                            Tên đánh giá
                                                         </TableHead>
                                                         <TableHead className="w-36 text-center font-semibold text-slate-700 dark:text-slate-300 min-w-[130px]">
-                                                            Weighted Number (%)
+                                                            Trọng số (%)
                                                         </TableHead>
                                                         <TableHead className="w-28 text-center font-semibold text-slate-700 dark:text-slate-300 min-w-[100px]">
-                                                            Quantity
+                                                            Số lượng
                                                         </TableHead>
                                                         <TableHead className="font-semibold text-slate-700 dark:text-slate-300 min-w-[200px]">
-                                                            Note
+                                                            Ghi chú
                                                         </TableHead>
                                                         <TableHead className="w-28 text-center font-semibold text-slate-700 dark:text-slate-300 min-w-[110px]">
-                                                            Action
+                                                            Thao tác
                                                         </TableHead>
                                                         <TableHead className="w-12 text-center" />
                                                     </TableRow>
@@ -418,9 +418,9 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                                                                         }
                                                                         className="h-8 px-2 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-card text-foreground"
                                                                     >
-                                                                        <option value="Keep">Keep</option>
-                                                                        <option value="Update">Update</option>
-                                                                        <option value="Delete">Delete</option>
+                                                                        <option value="Keep">Giữ nguyên</option>
+                                                                        <option value="Update">Cập nhật</option>
+                                                                        <option value="Delete">Xóa</option>
                                                                     </select>
                                                                 </TableCell>
                                                                 <TableCell className="text-center">
@@ -466,7 +466,7 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                 {/* Footer Buttons: Discard, Reject (Red), Confirm (Purple) */}
                 <div className="border-t p-4 px-6 bg-white dark:bg-card flex items-center justify-end gap-3 shrink-0">
                     <Button variant="outline" size="sm" onClick={handleDiscard} className="text-xs">
-                        Discard Changes
+                        Hủy thay đổi
                     </Button>
                     <Button
                         variant="destructive"
@@ -474,14 +474,14 @@ function TopicAssessmentModal({ open, onClose, classId, onActivityLog }: TopicAs
                         onClick={handleReject}
                         className="bg-[#e02b2b] hover:bg-red-700 text-white text-xs px-4"
                     >
-                        Reject Assessments
+                        Từ chối đánh giá
                     </Button>
                     <Button
                         size="sm"
                         onClick={handleConfirm}
                         className="bg-[#5944d3] hover:bg-[#4b39b5] text-white text-xs px-5 shadow-sm"
                     >
-                        Confirm Assessments
+                        Xác nhận đánh giá
                     </Button>
                 </div>
             </DialogContent>
@@ -634,7 +634,7 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
 
         saveOpMutation.mutate(payload, {
             onSuccess: () => {
-                toast.success("Lưu thông tin vận hành, GPA và milestone vào H2 thành công!");
+                toast.success("Đã lưu thông tin vận hành, GPA và các mốc đánh giá.");
                 addActivityMutation.mutate({
                     content: "has updated class operating info, GPA calculation and milestone configuration.",
                     type: "history",
@@ -872,32 +872,32 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
                     className="rounded-xl border bg-card shadow-xs overflow-hidden"
                 >
                     <CollapsibleTrigger className="flex w-full items-center justify-between px-5 py-3.5 text-left font-semibold text-sm bg-muted/20 hover:bg-muted/40 transition-colors">
-                        <span>Operating Info</span>
+                        <span>Thông tin vận hành</span>
                         <ChevronDown className={cn("size-4 transition-transform text-muted-foreground", openOperating && "rotate-180")} />
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                         <div className="border-t p-5 space-y-6 bg-white dark:bg-card">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                {/* Actual Start Date */}
+                                {/* Ngày bắt đầu thực tế */}
                                 <div className="space-y-1">
-                                    <p className="text-xs text-muted-foreground font-medium">Actual Start Date</p>
+                                    <p className="text-xs text-muted-foreground font-medium">Ngày bắt đầu thực tế</p>
                                     <p className="text-sm font-semibold text-foreground">
                                         {formatDate(serverOpData?.operatingInfo?.actualStartDate || classItem.startDate || "2026-01-23")}
                                     </p>
                                 </div>
 
-                                {/* Early Graduated Date */}
+                                {/* Ngày tốt nghiệp sớm */}
                                 <div className="space-y-1">
-                                    <p className="text-xs text-muted-foreground font-medium">Early Graduated Date</p>
+                                    <p className="text-xs text-muted-foreground font-medium">Ngày tốt nghiệp sớm</p>
                                     <p className="text-sm font-semibold text-foreground">
                                         {formatDate(serverOpData?.operatingInfo?.earlyGraduatedDate || "2026-07-22")}
                                     </p>
                                 </div>
 
-                                {/* Actual End Date (Input) */}
+                                {/* Ngày kết thúc thực tế (Input) */}
                                 <div className="space-y-1.5">
                                     <Label htmlFor="actual-end-date" className="text-xs text-muted-foreground font-medium">
-                                        Actual End Date
+                                        Ngày kết thúc thực tế
                                     </Label>
                                     <div className="relative max-w-xs">
                                         <Input
@@ -1057,12 +1057,12 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
                                     onClick={() => setConfigModalOpen(true)}
                                     className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold rounded-lg px-4 h-9 shadow-xs"
                                 >
-                                    Config Topic Assessment
+                                    Cấu hình đánh giá chuyên đề
                                 </Button>
 
                                 <div className="flex items-center gap-3">
                                     <Label htmlFor="no-allocation" className="text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-                                        Has no allocation needs
+                                        Không cần phân bổ
                                     </Label>
                                     <Switch
                                         id="no-allocation"
@@ -1075,24 +1075,24 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
                     </CollapsibleContent>
                 </Collapsible>
 
-                {/* 2.5: Milestone Configuration Section */}
+                {/* 2.5: Thiết lập mốc đánh giá Section */}
                 <Collapsible
                     open={openMilestones}
                     onOpenChange={setOpenMilestones}
                     className="rounded-xl border bg-card shadow-xs overflow-hidden"
                 >
                     <CollapsibleTrigger className="flex w-full items-center justify-between px-5 py-3.5 text-left font-semibold text-sm bg-muted/20 hover:bg-muted/40 transition-colors">
-                        <span>Milestone Configuration</span>
+                        <span>Thiết lập mốc đánh giá</span>
                         <ChevronDown className={cn("size-4 transition-transform text-muted-foreground", openMilestones && "rotate-180")} />
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                         <div className="border-t p-5 space-y-4 bg-white dark:bg-card">
                             <div className="flex items-center justify-between">
                                 <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Total Weighted Number: <span className="text-blue-700 dark:text-blue-400 font-mono text-sm">{totalWeightedNumber}</span>
+                                    Total Trọng số: <span className="text-blue-700 dark:text-blue-400 font-mono text-sm">{totalWeightedNumber}</span>
                                 </p>
                                 <span className="text-xs text-muted-foreground">
-                                    {milestones.length} Milestones
+                                    {milestones.length} Mốc đánh giá
                                     {milestones.length > 0 && ` (${milestones[0].name} đến ${milestones[milestones.length - 1].name})`}
                                     {" • "}
                                     {totalMilestoneTopics} Chuyên đề
@@ -1104,13 +1104,13 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
                                 <Table className="text-xs relative">
                                     <TableHeader className="bg-[#eef8fb] dark:bg-slate-900 border-b">
                                         <TableRow>
-                                            <TableHead className="w-12 font-bold text-slate-700 dark:text-slate-300">No.</TableHead>
+                                            <TableHead className="w-12 font-bold text-slate-700 dark:text-slate-300">STT</TableHead>
                                             <TableHead className="min-w-[260px] font-bold text-slate-700 dark:text-slate-300">Milestone Name</TableHead>
-                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">Checkpoint Type</TableHead>
-                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">Salary Paid</TableHead>
-                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">Start Date</TableHead>
-                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">End Date</TableHead>
-                                            <TableHead className="text-right pr-6 font-bold text-slate-700 dark:text-slate-300">Weighted Number</TableHead>
+                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">Loại đánh giá</TableHead>
+                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">Chi lương</TableHead>
+                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">Ngày bắt đầu</TableHead>
+                                            <TableHead className="font-bold text-slate-700 dark:text-slate-300">Ngày kết thúc</TableHead>
+                                            <TableHead className="text-right pr-6 font-bold text-slate-700 dark:text-slate-300">Trọng số</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -1199,13 +1199,13 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
 
                                                 {/* Subtopics Header */}
                                                 <TableRow className="bg-slate-100/50 dark:bg-slate-950/40 text-[11px] text-muted-foreground border-b">
-                                                    <TableCell className="pl-6 font-semibold">No.</TableCell>
+                                                    <TableCell className="pl-6 font-semibold">STT</TableCell>
                                                     <TableCell className="font-semibold">Topic</TableCell>
                                                     <TableCell className="font-semibold">Max Score</TableCell>
                                                     <TableCell className="font-semibold">Passing Score</TableCell>
-                                                    <TableCell className="font-semibold">Start Date</TableCell>
-                                                    <TableCell className="font-semibold">End Date</TableCell>
-                                                    <TableCell className="font-semibold text-right pr-6">Weighted Number</TableCell>
+                                                    <TableCell className="font-semibold">Ngày bắt đầu</TableCell>
+                                                    <TableCell className="font-semibold">Ngày kết thúc</TableCell>
+                                                    <TableCell className="font-semibold text-right pr-6">Trọng số</TableCell>
                                                 </TableRow>
 
                                                 {/* Subtopics List */}
@@ -1268,7 +1268,7 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
                     </CollapsibleContent>
                 </Collapsible>
 
-                {/* Bottom Actions: 2.6 Back to Class List & Save changes */}
+                {/* Bottom Actions: 2.6 Về danh sách lớp & Save changes */}
                 <div className="sticky bottom-0 z-20 flex items-center justify-between pt-4 pb-2 bg-card/95 backdrop-blur-xs border-t mt-4">
                     <Button
                         type="button"
@@ -1277,7 +1277,7 @@ export function ClassBudgetTab({ classItem }: { classItem: ExternalClass }) {
                         asChild
                         className="text-xs"
                     >
-                        <Link to="/classes">Back to Class List</Link>
+                        <Link to="/classes">Về danh sách lớp</Link>
                     </Button>
 
                     <Button

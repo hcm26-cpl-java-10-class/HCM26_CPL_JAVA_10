@@ -1153,7 +1153,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                 ref={fileInputRef}
                 type="file"
                 accept=".xlsx,.xls,.csv"
-                aria-label="Import Mark File"
+                aria-label="Chọn tệp điểm"
                 className="hidden"
                 onChange={handleImportMarkFile}
             />
@@ -1162,7 +1162,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                        Topic Mark {classCodeLabel}
+                        Điểm chuyên đề {classCodeLabel}
                     </h2>
                     <Badge
                         variant="secondary"
@@ -1208,7 +1208,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                         className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 transition-colors hover:text-blue-800 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
                     >
                         <Download className="size-3.5" aria-hidden />
-                        Download Template
+                        Tải tệp mẫu
                     </button>
                     <button
                         type="button"
@@ -1223,7 +1223,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                         )}
                     >
                         <Upload className="size-3.5" aria-hidden />
-                        Import Mark
+                        Nhập điểm
                     </button>
                     <button
                         type="button"
@@ -1231,7 +1231,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                         className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 transition-colors hover:text-blue-800 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
                     >
                         <Download className="size-3.5" aria-hidden />
-                        Export Mark
+                        Xuất điểm
                     </button>
                 </div>
             </div>
@@ -1268,7 +1268,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                         htmlFor="topic-code-select"
                         className="text-sm font-medium text-slate-700 dark:text-slate-300"
                     >
-                        Topic Code
+                        Mã chuyên đề
                     </label>
                     <div className="w-56">
                         <NativeSelect
@@ -1343,7 +1343,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
             {/* 3. Dynamic Schema Gradebook Table */}
             <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200 bg-white fams-scrollbar dark:border-slate-800 dark:bg-slate-950">
                 <table
-                    aria-label="Topic Mark Table"
+                    aria-label="Bảng điểm chuyên đề"
                     className="w-full min-w-[960px] caption-bottom text-sm border-collapse"
                 >
                     <TableHeader>
@@ -1496,7 +1496,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                     onClick={onBack}
                     className="h-9 rounded-md border-slate-300 px-4 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
                 >
-                    Back to Trainee List
+                    Về danh sách học viên
                 </Button>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -1768,11 +1768,10 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-red-600">
                             <AlertCircle className="size-5" aria-hidden />
-                            Import Validation Failed
+                            Tệp điểm không hợp lệ
                         </DialogTitle>
                         <DialogDescription>
-                            All-or-Nothing validation rejected the file because one or more rows contained invalid data.
-                            No marks were modified.
+                            Tệp có dòng không hợp lệ. Chưa có điểm nào được thay đổi.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="max-h-60 overflow-y-auto rounded-md border border-red-200 bg-red-50/60 p-3 text-xs text-red-800 space-y-1.5">
@@ -1786,7 +1785,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setIsErrorModalOpen(false)}>
                             <Check className="mr-1.5 size-3.5" aria-hidden />
-                            Close
+                            Đóng
                         </Button>
                     </DialogFooter>
                 </DialogContent>
