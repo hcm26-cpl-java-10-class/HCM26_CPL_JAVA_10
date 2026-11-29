@@ -20,7 +20,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
@@ -55,22 +54,20 @@ public class User extends BaseEntity {
     @Column(name = "user_code", unique = true, length = 64)
     String userCode;
 
-    // Loại tài khoản: USER hoặc STUDENT.
     @Builder.Default
     @Column(name = "user_type", nullable = false, length = 30)
     String userType = "USER";
 
     /**
      * Export-only column.
-     * Password is never exported.
+     * Password is never exported as a hash.
      */
     @Transient
     @ExportField(name = "Password")
     String password;
 
     /**
-     * Password is optional during import.
-     * The password hash is stored instead of the original password.
+     * Password hash used for authentication.
      */
     @Column(nullable = false)
     @ImportHash
@@ -118,24 +115,9 @@ public class User extends BaseEntity {
     @ExportField(name = "Description")
     String description;
 
-    @Column(name = "date_of_birth")
-    @ImportField(name = "DOB")
-    @ExportField(name = "DOB")
-    LocalDate dateOfBirth;
-
-    @Enumerated(EnumType.STRING)
-    @Column(length = 10)
-    @ImportField(name = "Gender")
-    @ExportField(name = "Gender")
-    Gender gender;
-
     @Builder.Default
     @Column(nullable = false)
     Boolean locked = false;
-
-    @Builder.Default
-    @Column(name = "must_change_password")
-    Boolean mustChangePassword = false;
 
     @Column(name = "last_login_at")
     LocalDateTime lastLoginAt;
@@ -160,11 +142,7 @@ public class User extends BaseEntity {
 
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
-    @ExportField(
-            name = "Roles",
-            relation = true,
-            path = "name"
-    )
+    @ExportField(name = "Roles", relation = true, path = "name")
     @ImportField(
             name = "Roles",
             lookupEntity = Role.class,
@@ -183,10 +161,7 @@ public class User extends BaseEntity {
     Set<Role> roles = new HashSet<>();
 
     @Builder.Default
-    @OneToMany(
-            mappedBy = "user",
-            fetch = FetchType.LAZY
-    )
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
     Set<MeetingNoteAttendee> meetingNoteAttendances = new HashSet<>();
 
     public void setTenant(Tenant tenant) {
@@ -202,9 +177,29 @@ public class User extends BaseEntity {
             tenantId = tenant.getId();
         }
 
-        // Đảm bảo user_type không bị NULL.
         if (userType == null || userType.isBlank()) {
             userType = "USER";
+        }
+
+        // Default guest status for normal user accounts.
+        if (isGuest == null) {
+            isGuest = false;
+        }
+
+        if (locked == null) {
+            locked = false;
+        }
+
+        if (departments == null) {
+            departments = new HashSet<>();
+        }
+
+        if (roles == null) {
+            roles = new HashSet<>();
+        }
+
+        if (meetingNoteAttendances == null) {
+            meetingNoteAttendances = new HashSet<>();
         }
     }
 

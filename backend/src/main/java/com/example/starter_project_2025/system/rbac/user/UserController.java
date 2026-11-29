@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.security.access.prepost.PreAuthorize;
 
+import java.util.List;
+
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/users")
@@ -79,6 +81,12 @@ public class UserController
                 request.getHeader("User-Agent")
         );
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/students")
+    @PreAuthorize("hasAuthority('INVITATION_READ') or hasAuthority('USER_READ')")
+    public ResponseEntity<List<StudentSummaryDTO>> students() {
+        return ResponseEntity.ok(service.findStudents());
     }
 
 }

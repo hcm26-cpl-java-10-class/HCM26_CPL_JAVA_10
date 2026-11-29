@@ -9,6 +9,8 @@ import com.example.starter_project_2025.base.dataio.template.annotation.ImportEn
 import com.example.starter_project_2025.init.annotation.ResourceMenu;
 import com.example.starter_project_2025.init.annotation.ResourcePermission;
 
+import java.time.LocalDate;
+
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -54,6 +56,16 @@ public class Student extends User {
     @Builder.Default
     @Column(nullable = false, length = 20)
     String status = "ACTIVE";
+
+    @Column(name = "date_of_birth")
+    @ImportField(name = "DOB")
+    @ExportField(name = "DOB")
+    LocalDate dateOfBirth;
+
+    @Column(name = "gender", length = 20)
+    @ImportField(name = "Gender")
+    @ExportField(name = "Gender")
+    String gender;
 
     @Transient
     String trainingClass;

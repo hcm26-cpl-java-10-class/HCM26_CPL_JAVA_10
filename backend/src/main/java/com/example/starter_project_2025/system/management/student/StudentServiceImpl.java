@@ -125,9 +125,6 @@ public class StudentServiceImpl
                 passwordEncoder.encode(temporaryPassword)
         );
 
-        // Yêu cầu đổi mật khẩu lần đầu.
-        student.setMustChangePassword(true);
-
         // Thêm Role STUDENT.
         assignStudentRole(student);
     }
@@ -400,11 +397,7 @@ public class StudentServiceImpl
                             : student.getDateOfBirth().toString()
             );
 
-            enrollment.setGender(
-                    student.getGender() == null
-                            ? null
-                            : student.getGender().name()
-            );
+            enrollment.setGender(student.getGender());
 
             enrollment.setIsActive(true);
             enrollment.setStatus(

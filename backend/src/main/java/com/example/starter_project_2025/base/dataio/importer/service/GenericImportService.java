@@ -35,6 +35,7 @@ public class GenericImportService implements ImportService {
     private final PasswordEncoder passwordEncoder;
     private final PlatformTransactionManager transactionManager;
 
+    // Import từng dòng, dòng lỗi không ảnh hưởng dòng khác.
     @Override
     public <T, ID> ImportResult importFile(
             MultipartFile file,
@@ -54,6 +55,12 @@ public class GenericImportService implements ImportService {
         int rowIndex = FIRST_DATA_ROW;
 
         for (Map<String, String> row : rows) {
+
+            // Bỏ qua dòng Excel hoàn toàn trống.
+            if (isEmptyRow(row)) {
+                rowIndex++;
+                continue;
+            }
 
             try {
                 T entity = toEntity(row, entityClass);
@@ -81,6 +88,7 @@ public class GenericImportService implements ImportService {
         return result;
     }
 
+    // Import toàn bộ dữ liệu trong một transaction.
     @Override
     public <T, ID> ImportResult importFileAtomic(
             MultipartFile file,
@@ -97,15 +105,28 @@ public class GenericImportService implements ImportService {
             throw new RuntimeException("Import failed", e);
         }
 
-        // Bước 1: Đọc và kiểm tra toàn bộ dữ liệu.
-        List<T> entities = new ArrayList<>(rows.size());
+        // Lưu các entity hợp lệ trước khi ghi vào database.
+        List<T> entities = new ArrayList<>();
+
+        // Lưu số dòng Excel tương ứng với từng entity.
+        List<Integer> entityRows = new ArrayList<>();
 
         int rowIndex = FIRST_DATA_ROW;
+        int totalRows = 0;
 
+        // Bước 1: Đọc và kiểm tra toàn bộ dữ liệu.
         for (Map<String, String> row : rows) {
+
+            if (isEmptyRow(row)) {
+                rowIndex++;
+                continue;
+            }
+
+            totalRows++;
 
             try {
                 entities.add(toEntity(row, entityClass));
+                entityRows.add(rowIndex);
 
             } catch (Exception e) {
 
@@ -117,15 +138,16 @@ public class GenericImportService implements ImportService {
             rowIndex++;
         }
 
+        // Nếu có lỗi dữ liệu thì không lưu bất kỳ dòng nào.
         if (!result.getErrors().isEmpty()) {
 
             result.setSuccessCount(0);
-            result.setFailureCount(rows.size());
+            result.setFailureCount(totalRows);
 
             return result;
         }
 
-        // Bước 2: Lưu toàn bộ dữ liệu trong một transaction.
+        // Bước 2: Lưu tất cả entity trong một transaction.
         try {
 
             new TransactionTemplate(transactionManager)
@@ -140,7 +162,7 @@ public class GenericImportService implements ImportService {
                             } catch (Exception e) {
 
                                 throw new RowPersistenceException(
-                                        FIRST_DATA_ROW + i,
+                                        entityRows.get(i),
                                         e
                                 );
                             }
@@ -150,7 +172,7 @@ public class GenericImportService implements ImportService {
         } catch (RowPersistenceException e) {
 
             result.setSuccessCount(0);
-            result.setFailureCount(rows.size());
+            result.setFailureCount(totalRows);
 
             result.getErrors().add(
                     new RowError(
@@ -168,6 +190,7 @@ public class GenericImportService implements ImportService {
         return result;
     }
 
+    // Đọc dữ liệu từ file Excel hoặc CSV.
     private List<Map<String, String>> parse(
             MultipartFile file) throws Exception {
 
@@ -178,6 +201,7 @@ public class GenericImportService implements ImportService {
         return parser.parse(file.getInputStream());
     }
 
+    // Chuyển dữ liệu Excel thành entity.
     private <T> T toEntity(
             Map<String, String> row,
             Class<T> entityClass) throws IllegalAccessException {
@@ -189,6 +213,18 @@ public class GenericImportService implements ImportService {
         return entity;
     }
 
+    // Kiểm tra dòng Excel có hoàn toàn trống hay không.
+    private boolean isEmptyRow(Map<String, String> row) {
+
+        if (row == null || row.isEmpty()) {
+            return true;
+        }
+
+        return row.values().stream()
+                .allMatch(value -> value == null || value.isBlank());
+    }
+
+    // Lấy thông báo lỗi gốc.
     private String rootMessage(Throwable throwable) {
 
         Throwable root = throwable;
@@ -214,6 +250,7 @@ public class GenericImportService implements ImportService {
                 : message;
     }
 
+    // Exception dùng để xác định dòng Excel lưu thất bại.
     private static class RowPersistenceException
             extends RuntimeException {
 
@@ -230,8 +267,9 @@ public class GenericImportService implements ImportService {
     }
 
     /**
-     * Xử lý mật khẩu cho cả trường kế thừa từ User.
-     * Nếu Password trống thì tạo mật khẩu ngẫu nhiên và mã hóa.
+     * Xử lý các trường có annotation ImportHash.
+     * Nếu mật khẩu trống thì tạo mật khẩu ngẫu nhiên.
+     * Nếu mật khẩu chưa mã hóa thì mã hóa trước khi lưu.
      */
     private void applyHash(Object entity)
             throws IllegalAccessException {
@@ -240,6 +278,7 @@ public class GenericImportService implements ImportService {
 
         Class<?> current = entity.getClass();
 
+        // Lấy cả các class cha, ví dụ Student kế thừa User.
         while (current != null && current != Object.class) {
             hierarchy.add(0, current);
             current = current.getSuperclass();
@@ -266,7 +305,7 @@ public class GenericImportService implements ImportService {
 
                 String raw = value == null
                         ? ""
-                        : value.toString();
+                        : value.toString().trim();
 
                 // Password trống: tạo mật khẩu ngẫu nhiên.
                 if (raw.isBlank()) {
@@ -281,6 +320,7 @@ public class GenericImportService implements ImportService {
 
                 } else if (!isHashed(raw)) {
 
+                    // Password có giá trị: mã hóa trước khi lưu.
                     field.set(
                             entity,
                             passwordEncoder.encode(raw)
@@ -290,7 +330,11 @@ public class GenericImportService implements ImportService {
         }
     }
 
+    // Kiểm tra mật khẩu đã được mã hóa BCrypt.
     private boolean isHashed(String value) {
-        return value.startsWith("$2");
+
+        return value.startsWith("$2a$")
+                || value.startsWith("$2b$")
+                || value.startsWith("$2y$");
     }
 }
