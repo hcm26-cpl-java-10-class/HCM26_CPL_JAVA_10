@@ -51,8 +51,6 @@ public class StudentServiceImpl
     PasswordEncoder passwordEncoder;
     JdbcTemplate jdbcTemplate;
 
-    PasswordEncoder passwordEncoder;
-
     @Override
     protected BaseCrudRepository<Student, Long> getRepository() {
         return studentRepository;

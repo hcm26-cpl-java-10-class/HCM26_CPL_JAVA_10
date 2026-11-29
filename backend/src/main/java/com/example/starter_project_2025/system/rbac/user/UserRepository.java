@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,15 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
     Optional<User> findByEmailIgnoreCase(String email);
+
+    @Query("""
+            select u
+            from User u
+            where lower(u.email) in :emails
+            """)
+    List<User> findAllByEmailLowerIn(
+            @Param("emails") Collection<String> emails
+    );
 
     List<User> findByEmailEndingWithIgnoreCase(String emailSuffix);
 
@@ -159,4 +169,17 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
             order by u.email asc
             """)
     List<User> findActiveUsersByRoleName(@Param("roleName") String roleName);
+
+    @Query("""
+            select u.id
+            from User u
+            where lower(concat(
+                coalesce(u.firstName, ''),
+                ' ',
+                coalesce(u.lastName, '')
+            )) like lower(concat('%', :actorName, '%'))
+            or lower(coalesce(u.email, ''))
+                like lower(concat('%', :actorName, '%'))
+            """)
+    List<Long> findIdsByActorName(@Param("actorName") String actorName);
 }
