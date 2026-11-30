@@ -17,4 +17,8 @@ public interface OneTimeTokenRepository extends JpaRepository<OneTimeToken, Long
     @Modifying
     @Query("DELETE FROM OneTimeToken t WHERE t.expiryDate < :now OR t.used = true")
     int deleteAllExpiredOrUsed(@Param("now") Instant now);
+
+    @Modifying
+    @Query("DELETE FROM OneTimeToken t WHERE t.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") Long userId);
 }
