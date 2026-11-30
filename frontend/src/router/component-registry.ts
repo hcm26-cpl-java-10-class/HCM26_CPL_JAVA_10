@@ -4,6 +4,8 @@ import EmailComposePage from "@/pages/communications/EmailComposePage";
 import EmailTemplatesPage from "@/pages/communications/EmailTemplatesPage";
 import NotificationPoliciesPage from "@/pages/communications/NotificationPoliciesPage";
 import RecommendedCoursesPage from "@/pages/student/RecommendedCoursesPage";
+import LearningPathListPage from "@/pages/management/demo/learning-path/LearningPathListPage";
+import LearningPathDetailPage from "@/pages/management/demo/learning-path/LearningPathDetailPage";
 import CourseLearnerGradesPage from "@/pages/management/demo/course/pages/CourseLearnerGradesPage";
 import ScoreManagementPage from "@/pages/management/exam/score-management";
 import ExamCurriculumPage from "@/pages/management/exam/curriculum/ExamCurriculumPage";
@@ -100,6 +102,7 @@ import PeerReviewOverviewPage from "@/pages/management/exam/reviews/PeerReviewOv
 import AnonymousAccessPage from "@/pages/exam/AnonymousAccessPage";
 import AnonymousExamTakingPage from "@/pages/exam/AnonymousExamTakingPage";
 import { ModuleGroupModulePage } from "@/pages/management/fams/ModuleGroupModulePage";
+import AuditLogPage from "@/pages/management/audit-log";
 import type { ComponentType } from "react";
 import { buildEntityRoutes } from "./build-router";
 import TrainerManagementPage from "@/pages/management/training/trainer/TrainerManagementPage";
@@ -117,6 +120,7 @@ import StudentSyllabusPage from "@/pages/student/StudentSyllabusPage";
 
 import CourseReportPage from "@/pages/management/demo/report";
 import StudentAnalyticsPage from "@/pages/management/analytics/StudentAnalyticsPage";
+import StudentTablePage from "@/pages/management/student/StudentTablePage";
 import CourseAnalyticsPage from "@/pages/management/demo/analytics";
 import { CourseEnrollmentDetailPage } from "@/pages/management/demo/course/pages/CourseEnrollmentDetailPage";
 import UnansweredQuestionsPage from "@/pages/management/demo/unanswered-questions";
@@ -126,12 +130,17 @@ import VerifyCertificatePage from "@/pages/student/VerifyCertificatePage";
 import EnrollmentLogPage from "@/pages/management/demo/enrollment/EnrollmentLogPage.tsx";
 import DepartmentManagementPage from "@/pages/management/demo/department";
 import CourseGradeDetailPage from "@/pages/student/CourseGradeDetailPage";
+import MockInterviewsPage from "@/pages/management/project/interviews/MockInterviewsPage";
+import StudentInterviewDetailPage from "@/pages/student/StudentInterviewDetailPage";
+import RecordedInterviewManagementPage from "@/pages/management/project/interviews/RecordedInterviewManagementPage";
+import RecordedInterviewResponsePage from "@/pages/student/RecordedInterviewResponsePage";
 
 export interface RouteConfig {
   path: string;
   component: ComponentType;
   requiredPermission?: string;
   requiredPermissions?: string[];
+  requireAll?: boolean;
   isPublic?: boolean;
   isModuleDriven?: boolean;
 }
@@ -143,7 +152,13 @@ export const ROLE_HOME_PATHS = [
 ] as const;
 
 export const routes: RouteConfig[] = [
+  { path: "/interviews", component: MockInterviewsPage, requiredPermission: "INTERVIEW_READ", isModuleDriven: true },
+  { path: "/student/interviews/:interviewId", component: StudentInterviewDetailPage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/student/interviews/recorded/:invitationId", component: RecordedInterviewResponsePage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/interviews/recordings", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
+  { path: "/interviews/record/:token", component: RecordedInterviewResponsePage, isPublic: true },
   { path: "/trainers", component: TrainerManagementPage, requiredPermission: "TRAINER_READ" },
+  { path: "/admin/audit-log", component: AuditLogPage, requiredPermission: "USER_READ", isModuleDriven: true },
   // TRAINING OPERATIONS & LMS
   { path: "/training/audit", component: AuditPage, isModuleDriven: true },
   { path: "/training/trainee", component: TraineePage, isModuleDriven: true },
@@ -508,6 +523,12 @@ export const routes: RouteConfig[] = [
     isModuleDriven: false,
   },
   {
+    path: "/verify-certificate",
+    component: VerifyCertificatePage,
+    isPublic: true,
+    isModuleDriven: false,
+  },
+  {
     path: "/verify-certificate/:verificationToken",
     component: VerifyCertificatePage,
     isPublic: true,
@@ -540,6 +561,8 @@ export const routes: RouteConfig[] = [
     isModuleDriven: false,
   },
   { path: "/student/recommendations", component: RecommendedCoursesPage, requiredPermission: "ENROLLMENT_CREATE", isModuleDriven: false },
+  { path: "/learning-paths", component: LearningPathListPage, requiredPermission: "COURSE_READ", isModuleDriven: false },
+  { path: "/learning-paths/:id", component: LearningPathDetailPage, requiredPermission: "COURSE_READ", isModuleDriven: false },
   // STUDENT
   {
     path: "/student",
@@ -681,6 +704,12 @@ export const routes: RouteConfig[] = [
   },
 
   // COURSE REPORT
+  {
+    path: "/students/table",
+    component: StudentTablePage,
+    requiredPermissions: ["STUDENT_READ", "USER_READ", "DEPARTMENT_READ"],
+    requireAll: true,
+  },
   {
     path: "/analytics/students",
     component: StudentAnalyticsPage,

@@ -11,6 +11,8 @@ export interface CourseDTO extends BaseDTO {
   name?: string;
   description?: string;
   thumbnailUrl?: string;
+  /** Request-only selected image; uploaded at course save, never persisted as base64. */
+  coverImage?: string | null;
   instructor?: string;
   instructorId?: number;
   categoryIds?: number[];
@@ -100,6 +102,8 @@ export interface CourseDetailLesson {
   locked: boolean;
   contentUrl?: string | null;
   textContent?: string | null;
+  /** Stable source Topic ID for Lessons created from Syllabus. */
+  sourceTopicId?: number | null;
 }
 
 export interface CourseDetailSection {
@@ -117,6 +121,7 @@ export interface CourseDetailAssessment {
 export interface CourseDetail {
   assessments?: CourseDetailAssessment[];
   courseType?: CourseType;
+  status?: CourseStatus;
   syllabus?: { id: number; code: string; name: string } | null;
   id: number;
   name: string;

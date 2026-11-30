@@ -1,3 +1,4 @@
+import { CourseCoverEditor } from "./components/CourseCoverEditor";
 import { categoryApi, courseApi, userApi } from "@/api";
 import { syllabusApi } from "@/api/features/demo/syllabus.api";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -17,6 +18,7 @@ import {
 import { CourseCatalogPage } from "./components/CourseCatalogPage";
 import { CourseDetailPage } from "./pages/CourseDetailPage";
 import { CourseHeaderActions } from "./components/AiCourseBuilder";
+import { CourseRowBookmarkAction } from "./components/SavedCoursesSheet";
 
 const courseStatusOptions: { label: string; value: CourseStatus }[] = [
   { label: "Draft (hidden from students)", value: "DRAFT" },
@@ -124,7 +126,8 @@ const courseSchema: EntitySchema = {
     },
     {
       name: "thumbnailUrl",
-      label: "Thumbnail URL",
+      label: "Course cover",
+      renderForm: (value, form, onChange, options, disabled) => <CourseCoverEditor value={value} form={form} onChange={onChange} categories={options.categoryIds ?? []} disabled={disabled} />,
       hint: "Link to the cover image, e.g. https://example.com/cover.jpg",
       type: "text",
       sortable: false,
@@ -140,6 +143,7 @@ export const entityConfig: EntityConfig = {
   api: courseApi,
   schema: courseSchema,
   headerActions: ({ table }) => <CourseHeaderActions table={table} />,
+  extraRowActions: (row) => <CourseRowBookmarkAction row={row} />,
   actionPages: {
     // /courses/:id — chi tiết khóa học (giáo trình, nút Ghi danh / Tiếp tục học)
     detail: {

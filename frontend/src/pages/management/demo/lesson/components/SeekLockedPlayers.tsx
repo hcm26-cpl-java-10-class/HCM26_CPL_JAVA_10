@@ -19,7 +19,7 @@ export function SeekLockedNotice() {
 
 /* ---------------------------------- file ---------------------------------- */
 
-export function LockedFileVideo({ src }: { src: string }) {
+export function LockedFileVideo({ src, onEnded }: { src: string; onEnded?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const maxWatched = useRef(0);
 
@@ -37,6 +37,7 @@ export function LockedFileVideo({ src }: { src: string }) {
       disablePictureInPicture
       preload="metadata"
       className="aspect-video w-full rounded-xl border bg-black"
+      onEnded={onEnded}
       onTimeUpdate={(e) => {
         const v = e.currentTarget;
         if (!v.seeking && v.currentTime <= maxWatched.current + TOLERANCE) {
@@ -55,7 +56,7 @@ export function LockedFileVideo({ src }: { src: string }) {
 
 /* --------------------------------- audio ---------------------------------- */
 
-export function LockedAudio({ src }: { src: string }) {
+export function LockedAudio({ src, onEnded }: { src: string; onEnded?: () => void }) {
   const maxWatched = useRef(0);
 
   useEffect(() => {
@@ -70,6 +71,7 @@ export function LockedAudio({ src }: { src: string }) {
       controlsList="nodownload noplaybackrate"
       preload="metadata"
       className="w-full"
+      onEnded={onEnded}
       onTimeUpdate={(e) => {
         const a = e.currentTarget;
         if (!a.seeking && a.currentTime <= maxWatched.current + TOLERANCE) {
@@ -110,8 +112,21 @@ function loadScript(src: string, ready: () => boolean): Promise<void> {
 /* --------------------------------- YouTube -------------------------------- */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export function LockedYouTubeVideo({ videoId, title }: { videoId: string; title: string }) {
+export function LockedYouTubeVideo({
+  videoId,
+  title,
+  lockSeeking = true,
+  onEnded,
+}: {
+  videoId: string;
+  title: string;
+  /** false = cho tua tự do, chỉ dùng player API để bắt sự kiện kết thúc. */
+  lockSeeking?: boolean;
+  onEnded?: () => void;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
 
   useEffect(() => {
     let cancelled = false;
@@ -138,9 +153,14 @@ export function LockedYouTubeVideo({ videoId, title }: { videoId: string; title:
         videoId,
         width: "100%",
         height: "100%",
-        playerVars: { rel: 0, modestbranding: 1, disablekb: 1, playsinline: 1, origin: window.location.origin },
+        playerVars: { rel: 0, modestbranding: 1, disablekb: lockSeeking ? 1 : 0, playsinline: 1, origin: window.location.origin },
         events: {
+          // 0 = YT.PlayerState.ENDED
+          onStateChange: (e: { data: number }) => {
+            if (e.data === 0) onEndedRef.current?.();
+          },
           onReady: () => {
+            if (!lockSeeking) return;
             timer = window.setInterval(() => {
               if (!player?.getCurrentTime) return;
               const t = player.getCurrentTime() as number;
@@ -162,7 +182,7 @@ export function LockedYouTubeVideo({ videoId, title }: { videoId: string; title:
         /* ignore */
       }
     };
-  }, [videoId]);
+  }, [videoId, lockSeeking]);
 
   return (
     <div
@@ -176,8 +196,21 @@ export function LockedYouTubeVideo({ videoId, title }: { videoId: string; title:
 
 /* ---------------------------------- Vimeo --------------------------------- */
 
-export function LockedVimeoVideo({ videoId, title }: { videoId: string; title: string }) {
+export function LockedVimeoVideo({
+  videoId,
+  title,
+  lockSeeking = true,
+  onEnded,
+}: {
+  videoId: string;
+  title: string;
+  /** false = cho tua tự do, chỉ dùng player API để bắt sự kiện kết thúc. */
+  lockSeeking?: boolean;
+  onEnded?: () => void;
+}) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
 
   useEffect(() => {
     let cancelled = false;
@@ -188,6 +221,8 @@ export function LockedVimeoVideo({ videoId, title }: { videoId: string; title: s
       .then(() => {
         if (cancelled || !iframeRef.current) return;
         player = new (window as any).Vimeo.Player(iframeRef.current);
+        player.on("ended", () => onEndedRef.current?.());
+        if (!lockSeeking) return;
         player.on("timeupdate", (d: { seconds: number }) => {
           if (d.seconds <= maxWatched + TOLERANCE) maxWatched = Math.max(maxWatched, d.seconds);
           else void player.setCurrentTime(maxWatched);
@@ -206,7 +241,7 @@ export function LockedVimeoVideo({ videoId, title }: { videoId: string; title: s
         /* ignore */
       }
     };
-  }, [videoId]);
+  }, [videoId, lockSeeking]);
 
   return (
     <div className="aspect-video w-full overflow-hidden rounded-xl border bg-black">

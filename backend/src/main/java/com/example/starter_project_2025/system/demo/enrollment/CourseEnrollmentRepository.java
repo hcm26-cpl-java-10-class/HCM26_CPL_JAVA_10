@@ -21,6 +21,8 @@ public interface CourseEnrollmentRepository
 
     boolean existsByUser_IdAndCourse_Id(Long userId, Long courseId);
 
+    boolean existsByUser_Id(Long userId);
+
     Optional<CourseEnrollment> findByUser_IdAndCourse_Id(Long userId, Long courseId);
 
     List<CourseEnrollment> findAllByUser_IdOrderByCreatedAtDesc(
