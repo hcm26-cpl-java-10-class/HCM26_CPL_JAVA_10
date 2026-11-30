@@ -1,6 +1,6 @@
 # Phương án liên kết Master Trainer — 16/11/2026
 
-Tham chiếu: [báo cáo đối chiếu nguồn](MASTER_TRAINER_SOURCE_AUDIT_2026-11-16.md). Đây là phương án chờ xác minh danh tính và phê duyệt; không phải migration đã áp dụng.
+Tham chiếu: [báo cáo đối chiếu nguồn](../06-testing-verification/MASTER_TRAINER_SOURCE_AUDIT_2026-11-16.md). Đây là phương án chờ xác minh danh tính và phê duyệt; không phải migration đã áp dụng.
 
 ## Danh tính chắc chắn và chưa xác minh
 
