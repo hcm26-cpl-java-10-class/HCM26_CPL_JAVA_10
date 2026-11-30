@@ -27,4 +27,17 @@ public interface LessonProgressRepository extends BaseCrudRepository<LessonProgr
     List<LocalDateTime> findCompletionTimes(@Param("userId") Long userId, @Param("courseId") Long courseId,
                                              @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
+    @Query("""
+            select p.enrollment.id, p.enrollment.course.id, p.enrollment.course.name,
+                   p.lesson.title, p.completedAt
+            from LessonProgress p
+            where p.enrollment.user.id = :userId
+              and p.completed = true
+              and p.completedAt is not null
+              and p.lesson.isActive = true
+              and p.lesson.section.isActive = true
+            order by p.completedAt asc, p.id asc
+            """)
+    List<Object[]> findAllCompletedByUserOrdered(@Param("userId") Long userId);
+
 }

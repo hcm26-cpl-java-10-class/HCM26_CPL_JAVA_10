@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { iconMap } from "@/components/datatable/iconMap";
 import { getHomePathByRole } from "@/utils/rbac.utils";
 import { usePermissions } from "@/hooks/usePermissions";
-import { ChevronDown, FileCheck2, GraduationCap, LogOutIcon, Menu, MoreHorizontal, ShieldCheck } from "lucide-react";
+import { ChevronDown, FileCheck2, GraduationCap, LogOutIcon, Menu, MoreHorizontal, ShieldCheck, Trophy } from "lucide-react";
 import { fittingNavigationCount } from "./student-navigation-overflow";
 import { useLayoutEffect, useRef, useState, useMemo } from "react";
 import { useDispatch } from "react-redux";
@@ -220,11 +220,18 @@ export function StudentNavbar() {
       icon: FileCheck2,
       isActive: pathname === "/analytics/goals-habits",
     };
+    const analyticsMilestonesItem = {
+      id: "analytics-learning-milestones",
+      title: "Learning Milestones",
+      url: "/analytics/milestones",
+      icon: Trophy,
+      isActive: pathname === "/analytics/milestones",
+    };
     const analyticsGroup = groups.find(group => !group.hiddenInMenu && group.name.trim().toLowerCase() === "analytics");
     if (analyticsGroup) {
-      analyticsGroup.items.push(analyticsPerfItem, analyticsGoalsItem);
+      analyticsGroup.items.push(analyticsPerfItem, analyticsGoalsItem, analyticsMilestonesItem);
     } else {
-      groups.push({ id: "analytics", name: "Analytics", hiddenInMenu: false, items: [analyticsPerfItem, analyticsGoalsItem] });
+      groups.push({ id: "analytics", name: "Analytics", hiddenInMenu: false, items: [analyticsPerfItem, analyticsGoalsItem, analyticsMilestonesItem] });
     }
 
     return groups.filter((group) => !group.hiddenInMenu && group.items.length > 0);

@@ -38,6 +38,11 @@ public class ReportController {
         return aggregation.goalsHabitsDashboard(principal, from, to);
     }
 
+    @GetMapping("/milestones")
+    public MilestonesDashboard milestones(@AuthenticationPrincipal UserPrincipal principal) {
+        return aggregation.milestonesDashboard(principal);
+    }
+
     @GetMapping("/options")
     public Options options(@AuthenticationPrincipal UserPrincipal principal) { return reports.options(principal); }
     @PostMapping

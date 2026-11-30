@@ -45,4 +45,10 @@ public final class ReportData {
         List<ProgressPoint> monthly) {}
     public record GoalsHabitsDashboard(LocalDate from, LocalDate to, String zone, ReportStudy study,
         ReportStudy.Objectives objectives, List<String> limitations) {}
+    public record PersonalBestRecord(String id, String label, String value, String achievedContext, String iconType) {}
+    public record MilestoneItem(String id, String title, String description, String category, boolean isUnlocked,
+        String unlockedDate, String unlockedContext, Integer currentProgress, Integer targetValue, String unit) {}
+    public record MonthlyAchievementStat(String monthLabel, int unlockedCount) {}
+    public record MilestonesDashboard(List<PersonalBestRecord> personalBests, List<MilestoneItem> milestones,
+        List<MonthlyAchievementStat> monthlySummary) {}
 }

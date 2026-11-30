@@ -1,9 +1,13 @@
 package com.example.starter_project_2025.system.learning.report;
 
 import com.example.starter_project_2025.security.UserPrincipal;
+import com.example.starter_project_2025.system.demo.certificate.Certificate;
+import com.example.starter_project_2025.system.demo.certificate.CertificateRepository;
+import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentService;
 import com.example.starter_project_2025.system.demo.progress.LessonProgressService;
 import com.example.starter_project_2025.system.demo.progress.LessonProgressRepository;
+import com.example.starter_project_2025.system.exam.result.dto.PublishedExamScoreDTO;
 import com.example.starter_project_2025.system.exam.result.service.PublishedExamScoreService;
 import com.example.starter_project_2025.system.learning.habits.HabitStatistics;
 import com.example.starter_project_2025.system.learning.roadmap.*;
@@ -12,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.*;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
 import static com.example.starter_project_2025.system.learning.report.ReportData.*;
@@ -20,10 +26,15 @@ import static com.example.starter_project_2025.system.learning.report.ReportData
 @Service
 @RequiredArgsConstructor
 class ReportAggregation {
+    private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DISPLAY_SHORT_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
+    private static final DateTimeFormatter DISPLAY_MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
+
     private final CourseEnrollmentService enrollments;
     private final RoadmapCatalog catalog;
     private final LessonProgressService progress;
     private final LessonProgressRepository progressRepository;
+    private final CertificateRepository certificates;
     private final LearningRoadmapService roadmaps;
     private final HabitStatistics habits;
     private final PublishedExamScoreService scores;
@@ -220,5 +231,383 @@ class ReportAggregation {
             EnumSet.of(Section.STUDY, Section.OBJECTIVES));
         var snap = snapshot(principal, input, EnumSet.of(Section.STUDY, Section.OBJECTIVES));
         return new GoalsHabitsDashboard(start, end, zone.getId(), snap.study(), snap.objectives(), snap.limitations());
+    }
+
+    private record CompletedLessonRecord(Long courseId, String courseName, String lessonTitle, LocalDate completedDate) {}
+
+    private record CourseCompletionInfo(String courseName, LocalDate completedDate) {}
+
+    private record BuiltMilestone(MilestoneItem item, LocalDate unlockedLocalDate) {}
+
+    @Transactional(readOnly = true)
+    public MilestonesDashboard milestonesDashboard(UserPrincipal principal) {
+        Long owner = principal.getUser().getId();
+        ZoneId zone = habits.reportingZone();
+        LocalDate today = habits.reportingToday();
+
+        boolean canReadCourses = has(principal, "COURSE_READ");
+        boolean canReadProgress = has(principal, "LESSON_PROGRESS_READ") && canReadCourses;
+        boolean canReadExams = has(principal, "EXAM_TAKE");
+
+        var studyStats = habits.allTimeStudyStats(owner);
+
+        List<CourseEnrollment> userEnrollments = canReadCourses ? enrollments.getMyCourses(owner) : List.of();
+        List<RoadmapCatalog.CourseView> enrolledViews = canReadProgress ? catalog.enrolledViews(owner) : List.of();
+        List<Certificate> userCertificates = canReadCourses ? certificates.findAllByUser_Id(owner) : List.of();
+        List<CompletedLessonRecord> completedLessons = canReadProgress
+            ? progressRepository.findAllCompletedByUserOrdered(owner).stream()
+                .map(row -> new CompletedLessonRecord(
+                    (Long) row[1],
+                    Objects.toString(row[2], "Course #" + row[1]),
+                    Objects.toString(row[3], "Lesson"),
+                    toReportDate((LocalDateTime) row[4], zone)
+                ))
+                .toList()
+            : List.of();
+
+        List<PublishedExamScoreDTO> publishedScores = canReadExams
+            ? scores.findMyPublishedScores(owner).stream()
+                .filter(s -> s.resultPublished() && s.finalScore() != null && s.maxScore() != null && s.maxScore().signum() > 0)
+                .toList()
+            : List.of();
+
+        var roadmapView = canReadCourses ? roadmaps.get(owner) : null;
+
+        List<PersonalBestRecord> personalBests = buildPersonalBests(studyStats, completedLessons, publishedScores);
+        List<BuiltMilestone> builtMilestones = buildMilestones(
+            studyStats, userEnrollments, enrolledViews, userCertificates, completedLessons, roadmapView, canReadProgress, zone, today
+        );
+        List<MilestoneItem> milestones = builtMilestones.stream().map(BuiltMilestone::item).toList();
+        List<MonthlyAchievementStat> monthlySummary = buildMonthlySummary(builtMilestones, today);
+
+        return new MilestonesDashboard(personalBests, milestones, monthlySummary);
+    }
+
+    private List<PersonalBestRecord> buildPersonalBests(
+        HabitStatistics.AllTimeStudyStats studyStats,
+        List<CompletedLessonRecord> completedLessons,
+        List<PublishedExamScoreDTO> publishedScores
+    ) {
+        String streakVal = studyStats.longestStreak() + (studyStats.longestStreak() == 1 ? " Day" : " Days");
+        String streakContext = studyStats.longestStreakEndDate() != null
+            ? "Achieved " + studyStats.longestStreakEndDate().format(DISPLAY_MONTH)
+            : "No streak recorded yet";
+
+        String studyDayVal = formatDuration(studyStats.maxDaySeconds());
+        String studyDayContext = studyStats.maxDayDate() != null
+            ? studyStats.maxDayDate().format(DISPLAY_DATE)
+            : "No study sessions recorded";
+
+        Map<LocalDate, Long> lessonsByWeek = new LinkedHashMap<>();
+        for (var lesson : completedLessons) {
+            LocalDate weekStart = lesson.completedDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            lessonsByWeek.merge(weekStart, 1L, Long::sum);
+        }
+        var bestWeek = lessonsByWeek.entrySet().stream()
+            .max(Map.Entry.<LocalDate, Long>comparingByValue()
+                .thenComparing(Map.Entry.comparingByKey()))
+            .orElse(null);
+        long bestWeekCount = bestWeek != null ? bestWeek.getValue() : 0L;
+        String lessonsVal = bestWeekCount + (bestWeekCount == 1 ? " Lesson" : " Lessons");
+        String lessonsContext = bestWeek != null
+            ? "Week of " + bestWeek.getKey().format(DISPLAY_SHORT_DATE)
+            : "No lessons completed yet";
+
+        var bestScore = publishedScores.stream()
+            .max(Comparator.comparing((PublishedExamScoreDTO s) ->
+                    s.finalScore().divide(s.maxScore(), 6, RoundingMode.HALF_UP))
+                .thenComparing(PublishedExamScoreDTO::submittedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+            .orElse(null);
+        String scoreVal = bestScore != null
+            ? formatScore(bestScore.finalScore()) + " / " + formatScore(bestScore.maxScore())
+            : "--";
+        String scoreContext = bestScore != null ? bestScore.examTitle() : "No published assessments yet";
+
+        return List.of(
+            new PersonalBestRecord("pb-longest-streak", "Longest Learning Streak", streakVal, streakContext, "streak"),
+            new PersonalBestRecord("pb-most-study-day", "Most Study Hours in a Day", studyDayVal, studyDayContext, "time"),
+            new PersonalBestRecord("pb-most-lessons-week", "Most Lessons in a Week", lessonsVal, lessonsContext, "lessons"),
+            new PersonalBestRecord("pb-highest-score", "Highest Assessment Score", scoreVal, scoreContext, "score")
+        );
+    }
+
+    private List<BuiltMilestone> buildMilestones(
+        HabitStatistics.AllTimeStudyStats studyStats,
+        List<CourseEnrollment> userEnrollments,
+        List<RoadmapCatalog.CourseView> enrolledViews,
+        List<Certificate> userCertificates,
+        List<CompletedLessonRecord> completedLessons,
+        LearningRoadmapService.RoadmapView roadmapView,
+        boolean canReadProgress,
+        ZoneId zone,
+        LocalDate today
+    ) {
+        List<BuiltMilestone> list = new ArrayList<>();
+
+        // 1. First Course Enrolled
+        var earliestEnrollment = userEnrollments.stream()
+            .filter(e -> e.getCreatedAt() != null)
+            .min(Comparator.comparing(CourseEnrollment::getCreatedAt).thenComparing(CourseEnrollment::getId))
+            .orElse(null);
+        list.add(builtMilestone(
+            "ms-first-course-enrolled",
+            "First Course Enrolled",
+            "Take the first step by enrolling in your first online course.",
+            "COURSE",
+            earliestEnrollment != null ? toReportDate(earliestEnrollment.getCreatedAt(), zone) : null,
+            earliestEnrollment != null ? "Enrolled in " + earliestEnrollment.getCourse().getName() : null,
+            userEnrollments.isEmpty() ? 0 : 1,
+            1,
+            "course"
+        ));
+
+        // 2. First Lesson Completed
+        var firstLesson = completedLessons.isEmpty() ? null : completedLessons.get(0);
+        list.add(builtMilestone(
+            "ms-first-lesson-completed",
+            "First Lesson Completed",
+            "Finish your very first lesson and record your initial progress.",
+            "COURSE",
+            firstLesson != null ? firstLesson.completedDate() : null,
+            firstLesson != null ? "Completed \"" + firstLesson.lessonTitle() + "\" in " + firstLesson.courseName() : null,
+            completedLessons.isEmpty() ? 0 : 1,
+            1,
+            "lesson"
+        ));
+
+        // 3. 10 Lessons Completed
+        int totalLessonsCompleted = completedLessons.size();
+        var tenthLesson = totalLessonsCompleted >= 10 ? completedLessons.get(9) : null;
+        list.add(builtMilestone(
+            "ms-10-lessons-completed",
+            "10 Lessons Completed",
+            "Complete at least 10 lessons across your enrolled courses.",
+            "COURSE",
+            tenthLesson != null ? tenthLesson.completedDate() : null,
+            tenthLesson != null ? "Completed 10 lessons (10th: \"" + tenthLesson.lessonTitle() + "\")" : null,
+            Math.min(totalLessonsCompleted, 10),
+            10,
+            "lessons"
+        ));
+
+        // 4. First Course Completed
+        Map<Long, LocalDate> maxCompletedDateByCourse = new HashMap<>();
+        for (var lesson : completedLessons) {
+            maxCompletedDateByCourse.merge(lesson.courseId(), lesson.completedDate(),
+                (a, b) -> a.isAfter(b) ? a : b);
+        }
+        Map<Long, LocalDate> certDateByCourse = new HashMap<>();
+        for (var cert : userCertificates) {
+            if (cert.getCourse() != null && cert.getIssuedAt() != null) {
+                certDateByCourse.merge(cert.getCourse().getId(), cert.getIssuedAt(),
+                    (a, b) -> a.isBefore(b) ? a : b);
+            }
+        }
+        Map<Long, CourseEnrollment> enrollmentByCourse = new HashMap<>();
+        for (var e : userEnrollments) {
+            enrollmentByCourse.putIfAbsent(e.getCourse().getId(), e);
+        }
+
+        List<CourseCompletionInfo> completedCourses = new ArrayList<>();
+        for (var cert : userCertificates) {
+            if (cert.getCourse() != null) {
+                LocalDate date = cert.getIssuedAt() != null ? cert.getIssuedAt()
+                    : maxCompletedDateByCourse.getOrDefault(cert.getCourse().getId(), today);
+                completedCourses.add(new CourseCompletionInfo(cert.getCourse().getName(), date));
+            }
+        }
+        for (var view : enrolledViews) {
+            if (view.status() == RoadmapCatalog.Status.COMPLETED && !certDateByCourse.containsKey(view.id())) {
+                LocalDate date = maxCompletedDateByCourse.get(view.id());
+                if (date == null) {
+                    var enr = enrollmentByCourse.get(view.id());
+                    date = enr != null && enr.getLastAccessedAt() != null
+                        ? toReportDate(enr.getLastAccessedAt(), zone) : today;
+                }
+                completedCourses.add(new CourseCompletionInfo(view.title(), date));
+            }
+        }
+        var firstCompletedCourse = completedCourses.stream()
+            .min(Comparator.comparing(CourseCompletionInfo::completedDate))
+            .orElse(null);
+        int highestCourseProgress = enrolledViews.stream()
+            .map(RoadmapCatalog.CourseView::progressPercent)
+            .filter(Objects::nonNull)
+            .mapToInt(Integer::intValue)
+            .max()
+            .orElse(0);
+        list.add(builtMilestone(
+            "ms-first-course-completed",
+            "First Course Completed",
+            "Reach 100% completion on your first enrolled course.",
+            "COURSE",
+            firstCompletedCourse != null ? firstCompletedCourse.completedDate() : null,
+            firstCompletedCourse != null ? "Completed " + firstCompletedCourse.courseName() + " (100%)" : null,
+            firstCompletedCourse != null ? 100 : highestCourseProgress,
+            100,
+            "%"
+        ));
+
+        // 5. 7-Day Learning Streak (permanently preserved once reached in history)
+        list.add(builtMilestone(
+            "ms-7-day-streak",
+            "7-Day Learning Streak",
+            "Study consistently for 7 consecutive days without missing a session.",
+            "STREAK",
+            studyStats.sevenDayStreakUnlockedOn(),
+            studyStats.sevenDayStreakUnlockedOn() != null
+                ? "Maintained 7 consecutive active learning days (permanently unlocked)"
+                : null,
+            Math.min(studyStats.longestStreak(), 7),
+            7,
+            "days"
+        ));
+
+        // 6. Learning Roadmap Phase Completed
+        LocalDate phaseUnlockedDate = null;
+        String phaseUnlockedContext = null;
+        if (roadmapView != null && canReadProgress) {
+            String roadmapLabel = roadmapView.title() != null && !roadmapView.title().isBlank()
+                ? roadmapView.title()
+                : roadmapView.goal() != null ? roadmapView.goal().careerGoal() + " Roadmap" : "Learning Roadmap";
+            for (var phase : roadmapView.phases()) {
+                boolean done = !phase.courses().isEmpty() && phase.courses().stream()
+                    .allMatch(c -> c.status() == RoadmapCatalog.Status.COMPLETED);
+                if (done) {
+                    LocalDate candidateDate = phase.courses().stream()
+                        .map(c -> certDateByCourse.getOrDefault(c.id(), maxCompletedDateByCourse.get(c.id())))
+                        .filter(Objects::nonNull)
+                        .max(LocalDate::compareTo)
+                        .orElse(roadmapView.generatedAt() != null
+                            ? LocalDate.ofInstant(roadmapView.generatedAt(), zone) : today);
+                    if (phaseUnlockedDate == null || candidateDate.isBefore(phaseUnlockedDate)) {
+                        phaseUnlockedDate = candidateDate;
+                        phaseUnlockedContext = "Completed " + phase.title() + " in " + roadmapLabel;
+                    }
+                }
+            }
+        }
+        list.add(builtMilestone(
+            "ms-roadmap-phase",
+            "Learning Roadmap Phase Completed",
+            "Complete an entire phase in your personalized career learning roadmap.",
+            "ROADMAP",
+            phaseUnlockedDate,
+            phaseUnlockedContext,
+            phaseUnlockedDate != null ? 1 : 0,
+            1,
+            "phase"
+        ));
+
+        // 7. 100 Hours Studied
+        int totalHours = (int) (studyStats.totalSeconds() / 3600L);
+        list.add(builtMilestone(
+            "ms-100-hours-studied",
+            "100 Hours Studied",
+            "Accumulate 100 total recorded study hours across all courses.",
+            "STUDY_TIME",
+            studyStats.hundredHoursUnlockedOn(),
+            studyStats.hundredHoursUnlockedOn() != null ? "Reached 100 cumulative study hours" : null,
+            Math.min(totalHours, 100),
+            100,
+            "hrs"
+        ));
+
+        // 8. 30-Day Learning Streak
+        list.add(builtMilestone(
+            "ms-30-day-streak",
+            "30-Day Learning Streak",
+            "Build an unstoppable habit by studying 30 days in a row.",
+            "STREAK",
+            studyStats.thirtyDayStreakUnlockedOn(),
+            studyStats.thirtyDayStreakUnlockedOn() != null
+                ? "Maintained 30 consecutive active learning days"
+                : null,
+            Math.min(studyStats.longestStreak(), 30),
+            30,
+            "days"
+        ));
+
+        // Sort unlocked newest-first, followed by in-progress items
+        list.sort(Comparator
+            .comparing((BuiltMilestone b) -> b.item().isUnlocked()).reversed()
+            .thenComparing(BuiltMilestone::unlockedLocalDate, Comparator.nullsLast(Comparator.reverseOrder())));
+
+        return list;
+    }
+
+    private BuiltMilestone builtMilestone(
+        String id,
+        String title,
+        String description,
+        String category,
+        LocalDate unlockedLocalDate,
+        String unlockedContext,
+        int currentProgress,
+        int targetValue,
+        String unit
+    ) {
+        boolean unlocked = unlockedLocalDate != null;
+        return new BuiltMilestone(
+            new MilestoneItem(
+                id,
+                title,
+                description,
+                category,
+                unlocked,
+                unlocked ? unlockedLocalDate.format(DISPLAY_DATE) : null,
+                unlocked ? unlockedContext : null,
+                unlocked ? targetValue : currentProgress,
+                targetValue,
+                unit
+            ),
+            unlockedLocalDate
+        );
+    }
+
+    private List<MonthlyAchievementStat> buildMonthlySummary(List<BuiltMilestone> builtMilestones, LocalDate today) {
+        YearMonth currentMonth = YearMonth.from(today);
+        YearMonth defaultStart = currentMonth.minusMonths(4);
+        YearMonth earliestUnlocked = builtMilestones.stream()
+            .map(BuiltMilestone::unlockedLocalDate)
+            .filter(Objects::nonNull)
+            .map(YearMonth::from)
+            .min(YearMonth::compareTo)
+            .orElse(defaultStart);
+        YearMonth minAllowed = currentMonth.minusMonths(11);
+        YearMonth startMonth = earliestUnlocked.isBefore(defaultStart)
+            ? (earliestUnlocked.isBefore(minAllowed) ? minAllowed : earliestUnlocked)
+            : defaultStart;
+
+        Map<YearMonth, Integer> counts = new LinkedHashMap<>();
+        for (YearMonth m = startMonth; !m.isAfter(currentMonth); m = m.plusMonths(1)) {
+            counts.put(m, 0);
+        }
+        for (var built : builtMilestones) {
+            if (built.unlockedLocalDate() != null) {
+                YearMonth ym = YearMonth.from(built.unlockedLocalDate());
+                if (counts.containsKey(ym)) {
+                    counts.merge(ym, 1, Integer::sum);
+                }
+            }
+        }
+        return counts.entrySet().stream()
+            .map(entry -> new MonthlyAchievementStat(entry.getKey().format(DISPLAY_MONTH), entry.getValue()))
+            .toList();
+    }
+
+    private static LocalDate toReportDate(LocalDateTime timestamp, ZoneId reportZone) {
+        return timestamp.atZone(ZoneId.systemDefault()).withZoneSameInstant(reportZone).toLocalDate();
+    }
+
+    private static String formatDuration(long seconds) {
+        long totalMinutes = Math.max(0L, Math.round(seconds / 60.0));
+        return String.format("%dh %02dm", totalMinutes / 60, totalMinutes % 60);
+    }
+
+    private static String formatScore(BigDecimal value) {
+        return value.stripTrailingZeros().scale() <= 0
+            ? value.setScale(0, RoundingMode.HALF_UP).toPlainString()
+            : value.setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 }

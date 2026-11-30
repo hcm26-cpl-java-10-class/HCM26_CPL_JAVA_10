@@ -36,8 +36,87 @@ public class HabitStatistics {
         public record Objectives(int total, int completed, int overdue, int completedDuringPeriod) {}
     }
 
+    public record AllTimeStudyStats(
+        long totalSeconds,
+        int currentStreak,
+        int longestStreak,
+        LocalDate longestStreakEndDate,
+        LocalDate maxDayDate,
+        long maxDaySeconds,
+        LocalDate sevenDayStreakUnlockedOn,
+        LocalDate thirtyDayStreakUnlockedOn,
+        LocalDate hundredHoursUnlockedOn
+    ) {}
+
     public ZoneId reportingZone() {
         return policy.zone();
+    }
+
+    public LocalDate reportingToday() {
+        return policy.today();
+    }
+
+    @Transactional(readOnly = true)
+    public AllTimeStudyStats allTimeStudyStats(Long owner) {
+        LocalDate today = policy.today();
+        Totals totals = totals(owner, new Range(HabitPolicy.EARLIEST, today));
+        return computeAllTimeStudyStats(totals.days, today, policy.activeDayMinutes() * 60L);
+    }
+
+    static AllTimeStudyStats computeAllTimeStudyStats(SortedMap<LocalDate, Long> days, LocalDate today, long threshold) {
+        long totalSeconds = 0;
+        LocalDate maxDayDate = null;
+        long maxDaySeconds = 0;
+        LocalDate lastActive = null;
+        int run = 0;
+        int longestStreak = 0;
+        LocalDate longestStreakEndDate = null;
+        LocalDate sevenDayUnlockedOn = null;
+        LocalDate thirtyDayUnlockedOn = null;
+        LocalDate hundredHoursUnlockedOn = null;
+
+        for (var entry : days.entrySet()) {
+            LocalDate day = entry.getKey();
+            long seconds = entry.getValue();
+            if (day.isAfter(today) || seconds <= 0) continue;
+
+            totalSeconds += seconds;
+            if (seconds > maxDaySeconds) {
+                maxDaySeconds = seconds;
+                maxDayDate = day;
+            }
+            if (hundredHoursUnlockedOn == null && totalSeconds >= 100L * 3600L) {
+                hundredHoursUnlockedOn = day;
+            }
+
+            if (seconds >= threshold) {
+                run = lastActive != null && lastActive.plusDays(1).equals(day) ? run + 1 : 1;
+                if (run > longestStreak) {
+                    longestStreak = run;
+                    longestStreakEndDate = day;
+                }
+                if (run >= 7 && sevenDayUnlockedOn == null) {
+                    sevenDayUnlockedOn = day;
+                }
+                if (run >= 30 && thirtyDayUnlockedOn == null) {
+                    thirtyDayUnlockedOn = day;
+                }
+                lastActive = day;
+            }
+        }
+
+        int currentStreak = lastActive != null && !lastActive.isBefore(today.minusDays(1)) ? run : 0;
+        return new AllTimeStudyStats(
+            totalSeconds,
+            currentStreak,
+            longestStreak,
+            longestStreakEndDate,
+            maxDayDate,
+            maxDaySeconds,
+            sevenDayUnlockedOn,
+            thirtyDayUnlockedOn,
+            hundredHoursUnlockedOn
+        );
     }
 
     @Transactional(readOnly = true)

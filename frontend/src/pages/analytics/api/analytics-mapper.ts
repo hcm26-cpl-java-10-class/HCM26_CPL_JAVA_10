@@ -5,6 +5,7 @@ import type {
 } from "@/pages/management/learning/reports/dashboard-api";
 import type { LearningPerformanceData } from "../learning-performance/types";
 import type { GoalsAndHabitsData, StudyPeriodComparison } from "../goals-habits/types";
+import type { LearningMilestonesData } from "../milestones/types";
 
 export async function getRealLearningPerformanceData(
   signal?: AbortSignal
@@ -145,5 +146,18 @@ export async function getRealGoalsAndHabitsData(
       weekly,
       monthly: [],
     },
+  };
+}
+
+export async function getRealLearningMilestonesData(
+  signal?: AbortSignal
+): Promise<LearningMilestonesData> {
+  const res = await api.get<LearningMilestonesData>("/learning/me/reports/milestones", {
+    signal,
+  });
+  return {
+    personalBests: res.data?.personalBests ?? [],
+    milestones: res.data?.milestones ?? [],
+    monthlySummary: res.data?.monthlySummary ?? [],
   };
 }
