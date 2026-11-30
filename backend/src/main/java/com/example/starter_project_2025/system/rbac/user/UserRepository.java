@@ -1,7 +1,9 @@
+
 package com.example.starter_project_2025.system.rbac.user;
 
 import com.example.starter_project_2025.base.crud.domain.BaseCrudRepository;
 import com.example.starter_project_2025.system.demo.department.DepartmentMemberDTO;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -13,11 +15,32 @@ import java.util.Optional;
 
 @Repository
 public interface UserRepository extends BaseCrudRepository<User, Long> {
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id in :ids order by u.id")
     List<User> lockForContribution(@Param("ids") java.util.Collection<Long> ids);
 
     Optional<User> findByEmail(String email);
+
+    // Tìm User theo email, không phân biệt chữ hoa và chữ thường.
+    Optional<User> findByEmailIgnoreCase(String email);
+
+    // Tìm ID User theo tên hoặc email.
+    @Query("""
+            select u.id
+            from User u
+            where lower(coalesce(u.firstName, '')) like lower(concat('%', :actorName, '%'))
+               or lower(coalesce(u.lastName, '')) like lower(concat('%', :actorName, '%'))
+               or lower(concat(
+                    coalesce(u.firstName, ''),
+                    ' ',
+                    coalesce(u.lastName, '')
+               )) like lower(concat('%', :actorName, '%'))
+               or lower(coalesce(u.email, '')) like lower(concat('%', :actorName, '%'))
+            """)
+    List<Long> findIdsByActorName(
+            @Param("actorName") String actorName
+    );
 
     List<User> findByEmailEndingWithIgnoreCase(String emailSuffix);
 

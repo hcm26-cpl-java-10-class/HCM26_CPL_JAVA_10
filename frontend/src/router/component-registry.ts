@@ -102,6 +102,7 @@ import PeerReviewOverviewPage from "@/pages/management/exam/reviews/PeerReviewOv
 import AnonymousAccessPage from "@/pages/exam/AnonymousAccessPage";
 import AnonymousExamTakingPage from "@/pages/exam/AnonymousExamTakingPage";
 import { ModuleGroupModulePage } from "@/pages/management/fams/ModuleGroupModulePage";
+import AuditLogPage from "@/pages/management/audit-log";
 import type { ComponentType } from "react";
 import { buildEntityRoutes } from "./build-router";
 import TrainerManagementPage from "@/pages/management/training/trainer/TrainerManagementPage";
@@ -119,6 +120,7 @@ import StudentSyllabusPage from "@/pages/student/StudentSyllabusPage";
 
 import CourseReportPage from "@/pages/management/demo/report";
 import StudentAnalyticsPage from "@/pages/management/analytics/StudentAnalyticsPage";
+import StudentTablePage from "@/pages/management/student/StudentTablePage";
 import CourseAnalyticsPage from "@/pages/management/demo/analytics";
 import { CourseEnrollmentDetailPage } from "@/pages/management/demo/course/pages/CourseEnrollmentDetailPage";
 import UnansweredQuestionsPage from "@/pages/management/demo/unanswered-questions";
@@ -138,6 +140,7 @@ export interface RouteConfig {
   component: ComponentType;
   requiredPermission?: string;
   requiredPermissions?: string[];
+  requireAll?: boolean;
   isPublic?: boolean;
   isModuleDriven?: boolean;
 }
@@ -155,6 +158,7 @@ export const routes: RouteConfig[] = [
   { path: "/interviews/recordings", component: RecordedInterviewManagementPage, requiredPermission: "INTERVIEW_SCORE" },
   { path: "/interviews/record/:token", component: RecordedInterviewResponsePage, isPublic: true },
   { path: "/trainers", component: TrainerManagementPage, requiredPermission: "TRAINER_READ" },
+  { path: "/admin/audit-log", component: AuditLogPage, requiredPermission: "USER_READ", isModuleDriven: true },
   // TRAINING OPERATIONS & LMS
   { path: "/training/audit", component: AuditPage, isModuleDriven: true },
   { path: "/training/trainee", component: TraineePage, isModuleDriven: true },
@@ -694,6 +698,12 @@ export const routes: RouteConfig[] = [
   },
 
   // COURSE REPORT
+  {
+    path: "/students/table",
+    component: StudentTablePage,
+    requiredPermissions: ["STUDENT_READ", "USER_READ", "DEPARTMENT_READ"],
+    requireAll: true,
+  },
   {
     path: "/analytics/students",
     component: StudentAnalyticsPage,

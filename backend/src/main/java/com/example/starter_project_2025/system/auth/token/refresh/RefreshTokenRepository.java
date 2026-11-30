@@ -15,6 +15,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    boolean existsByUser_IdAndRevokedFalseAndExpiryDateAfter(Long userId, Instant now);
+
     @Modifying
     @Query("DELETE FROM RefreshToken rt WHERE rt.expiryDate < :now")
     int deleteAllExpired(@Param("now") Instant now);
@@ -24,6 +26,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     int deleteAllRevokedExpired(@Param("now") Instant now);
 
     List<RefreshToken> findAllByUserId(Long userId);
+
+    void deleteAllByUserId(Long userId);
 
     List<RefreshToken> findAllByUserIdAndRevokedFalseAndExpiryDateAfterOrderByCreatedAtDesc(
             Long userId,
