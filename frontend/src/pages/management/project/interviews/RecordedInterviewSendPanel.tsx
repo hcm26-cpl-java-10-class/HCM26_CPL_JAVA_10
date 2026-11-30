@@ -2,9 +2,10 @@ import { mockInterviewApi } from "@/api/features/mock-interviews.api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mail, Users } from "lucide-react";
+import { ArrowLeft, ClipboardList, Mail, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 
 export function RecordedInterviewSendPanel() {
   const queryClient = useQueryClient();
@@ -12,6 +13,7 @@ export function RecordedInterviewSendPanel() {
   const [typeId, setTypeId] = useState("");
   const [selectedUsers, setSelectedUsers] = useState<number[]>([]);
   const [emailInput, setEmailInput] = useState("");
+  const [sentCount, setSentCount] = useState<number | null>(null);
   const typesQuery = useQuery({ queryKey: ["mock-interviews", "types"], queryFn: mockInterviewApi.getTypes });
   const recipientsQuery = useQuery({ queryKey: ["mock-interviews", "recorded-recipients"], queryFn: mockInterviewApi.getRecordedInterviewRecipients });
   const addresses = useMemo(() => [...new Set(emailInput.split(/[\n,;]+/).map((value) => value.trim()).filter(Boolean))], [emailInput]);
@@ -30,6 +32,7 @@ export function RecordedInterviewSendPanel() {
       ]);
       const delivery = channel === "system" ? "in-app notification(s)" : "email(s) queued";
       toast.success(`${result.length} interview(s) sent. ${delivery}.`);
+      setSentCount(result.length);
       setSelectedUsers([]);
       setEmailInput("");
     },
@@ -40,10 +43,22 @@ export function RecordedInterviewSendPanel() {
   return (
     <Card className="rounded-2xl">
       <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button size="sm" variant="ghost" className="-ml-2" asChild>
+            <Link to="/interviews"><ArrowLeft className="mr-2 size-4" />Back to Mock Interviews</Link>
+          </Button>
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/interviews/recordings"><ClipboardList className="mr-2 size-4" />View sent interviews</Link>
+          </Button>
+        </div>
         <CardTitle>Send an interview</CardTitle>
         <CardDescription>Choose an existing interview format. Recipients answer its questions asynchronously on camera.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {sentCount != null && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-slate-50 p-4 text-sm dark:bg-slate-900">
+          <p>{sentCount} recorded interview invitation(s) sent. Track submissions and review videos from the recordings page.</p>
+          <Button size="sm" variant="outline" asChild><Link to="/interviews/recordings">Open recordings</Link></Button>
+        </div>}
         <label className="grid gap-1.5 text-sm font-medium">Interview format
           <select className="h-10 rounded-lg border bg-background px-3" value={typeId} onChange={(event) => setTypeId(event.target.value)}>
             <option value="">Select a question set</option>{typesQuery.data?.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}

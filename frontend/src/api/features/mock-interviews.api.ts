@@ -14,6 +14,8 @@ import type {
   InterviewTypeRequest,
   InterviewUserOption,
   StudentInterview,
+  RecordedInterviewScorecard,
+  RecordedInterviewScorecardRequest,
 } from "@/types/features/mock-interviews";
 
 export interface RecordedInterviewInvitation {
@@ -26,6 +28,8 @@ export interface RecordedInterviewInvitation {
   submittedAt: string | null;
   videoExpiresAt: string | null;
   videoAvailable: boolean;
+  scorecardSubmitted: boolean;
+  feedbackPublished: boolean;
   emailStatus: string | null;
 }
 
@@ -34,6 +38,17 @@ export interface RecordedInterviewPublic {
   interviewTypeName: string;
   questions: string[];
   status: string;
+  feedbackPublishedAt: string | null;
+  videoAvailable: boolean;
+  overallFeedback: string | null;
+  recommendation: string | null;
+  scores: Array<{
+    competencyName: string;
+    score: number | null;
+    weight: number;
+    maxScore: number;
+    feedback: string | null;
+  }>;
 }
 
 export const mockInterviewApi = {
@@ -229,6 +244,26 @@ export const mockInterviewApi = {
   getRecordedInterviewVideo: async (id: number): Promise<Blob> => {
     const response = await axiosInstance.get(`/interviews/recorded/${id}/video`, { responseType: "blob" });
     return response.data as Blob;
+  },
+  deleteRecordedInterviewVideo: async (id: number): Promise<void> => {
+    await axiosInstance.delete(`/interviews/recorded/${id}/video`);
+  },
+  getRecordedInterviewScorecard: async (id: number): Promise<RecordedInterviewScorecard> => {
+    const response = await axiosInstance.get<RecordedInterviewScorecard>(`/interviews/recorded/${id}/scorecard`);
+    return response.data;
+  },
+  saveRecordedInterviewScorecard: async (
+    id: number,
+    request: RecordedInterviewScorecardRequest,
+  ): Promise<RecordedInterviewScorecard> => {
+    const response = await axiosInstance.put<RecordedInterviewScorecard>(
+      `/interviews/recorded/${id}/scorecard`, request,
+    );
+    return response.data;
+  },
+  publishRecordedInterviewFeedback: async (id: number): Promise<RecordedInterviewScorecard> => {
+    const response = await axiosInstance.post<RecordedInterviewScorecard>(`/interviews/recorded/${id}/publish`);
+    return response.data;
   },
   getPublicRecordedInterview: async (token: string): Promise<RecordedInterviewPublic> => {
     const response = await axiosInstance.get<RecordedInterviewPublic>(`/public/interviews/recorded/${token}`);

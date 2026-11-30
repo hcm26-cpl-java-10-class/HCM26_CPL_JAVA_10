@@ -3,6 +3,8 @@ package com.example.starter_project_2025.system.interview.controller;
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewCreateRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewScorecardDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewScorecardRequest;
 import com.example.starter_project_2025.system.interview.dto.InterviewUserOptionDTO;
 import com.example.starter_project_2025.system.interview.service.RecordedInterviewService;
 import jakarta.validation.Valid;
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-
+import org.springframework.web.bind.annotation.PutMapping;
 import java.util.List;
 
 @RestController
@@ -97,5 +99,35 @@ public class RecordedInterviewController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"interview-" + id + ".webm\"")
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .body(service.video(id, principal));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{id}/video")
+    @PreAuthorize("hasAuthority('INTERVIEW_MANAGE')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void deleteVideo(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        service.deleteSubmittedVideo(id, principal);
+    }
+
+    @GetMapping("/{id}/scorecard")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    public RecordedInterviewScorecardDTO scorecard(
+            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        return service.getScorecard(id, principal);
+    }
+
+    @PutMapping("/{id}/scorecard")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    public RecordedInterviewScorecardDTO saveScorecard(
+            @PathVariable Long id,
+            @Valid @RequestBody RecordedInterviewScorecardRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.saveScorecard(id, request, principal);
+    }
+
+    @PostMapping("/{id}/publish")
+    @PreAuthorize("hasAuthority('INTERVIEW_PUBLISH') or hasAuthority('INTERVIEW_MANAGE')")
+    public RecordedInterviewScorecardDTO publishScorecard(
+            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        return service.publishScorecard(id, principal);
     }
 }

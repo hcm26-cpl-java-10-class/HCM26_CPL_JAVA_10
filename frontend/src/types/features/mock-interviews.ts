@@ -144,6 +144,33 @@ export interface InterviewScorecard {
   }>;
 }
 
+export interface RecordedInterviewScorecard {
+  invitationId: number;
+  version: number;
+  privateNotes: string | null;
+  overallFeedback: string | null;
+  recommendation: string | null;
+  submittedAt: string | null;
+  publishedAt: string | null;
+  scores: Array<{
+    competencyName: string;
+    competencyDescription: string | null;
+    score: number | null;
+    weight: number;
+    maxScore: number;
+    feedback: string | null;
+  }>;
+}
+
+export interface RecordedInterviewScorecardRequest {
+  version: number;
+  privateNotes: string;
+  overallFeedback: string;
+  recommendation: string;
+  submit: boolean;
+  scores: Array<{ competencyName: string; score: number | null; feedback: string }>;
+}
+
 export interface InterviewTypeRequest {
   version?: number;
   name: string;

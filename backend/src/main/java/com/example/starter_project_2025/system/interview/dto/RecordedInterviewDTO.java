@@ -15,5 +15,7 @@ public record RecordedInterviewDTO(
         Instant submittedAt,
         Instant videoExpiresAt,
         boolean videoAvailable,
+        boolean scorecardSubmitted,
+        boolean feedbackPublished,
         String emailStatus
 ) { }

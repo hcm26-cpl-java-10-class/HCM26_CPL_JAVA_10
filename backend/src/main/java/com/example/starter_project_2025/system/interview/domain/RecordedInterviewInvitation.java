@@ -49,6 +49,10 @@ public class RecordedInterviewInvitation extends BaseEntity {
     @Column(name = "questions_snapshot", nullable = false)
     String questionsSnapshot;
 
+    @jakarta.persistence.Lob
+    @Column(name = "rubric_snapshot")
+    String rubricSnapshot;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recipient_user_id")
     User recipientUser;
@@ -65,6 +69,9 @@ public class RecordedInterviewInvitation extends BaseEntity {
 
     @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     String tokenHash;
+
+    @Column(name = "feedback_token_hash", unique = true, length = 64)
+    String feedbackTokenHash;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

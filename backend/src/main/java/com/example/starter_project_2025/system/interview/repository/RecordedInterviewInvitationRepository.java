@@ -10,6 +10,7 @@ import java.util.Optional;
 
 public interface RecordedInterviewInvitationRepository extends JpaRepository<RecordedInterviewInvitation, Long> {
     Optional<RecordedInterviewInvitation> findByTokenHash(String tokenHash);
+    Optional<RecordedInterviewInvitation> findByTokenHashOrFeedbackTokenHash(String tokenHash, String feedbackTokenHash);
     Optional<RecordedInterviewInvitation> findByIdAndTenantId(Long id, Long tenantId);
     Optional<RecordedInterviewInvitation> findByIdAndTenantIdAndRecipientUser_Id(Long id, Long tenantId, Long userId);
     List<RecordedInterviewInvitation> findAllByRecipientUser_IdOrderByCreatedAtDesc(Long userId);
