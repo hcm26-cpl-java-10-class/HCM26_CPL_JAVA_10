@@ -153,7 +153,6 @@ class AuthFlowSecurityTest {
 
         verify(refreshTokenService).revokeAllRefreshTokens(25L, "TENANT_INACTIVE");
     }
-
     @Test
     void changePassword_updatesHashAndRevokesOtherSessions() {
         User user = User.builder()
