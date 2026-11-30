@@ -58,3 +58,4 @@ export * from "./features/demo/course-ai-comparison";
 export * from "./features/ai-question-generator";
 export * from "./features/i18n";
 export * from "./features/demo/certificate-insights";
+export * from "./features/demo/certificate-forecast";

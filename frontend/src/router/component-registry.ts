@@ -521,6 +521,12 @@ export const routes: RouteConfig[] = [
     isModuleDriven: false,
   },
   {
+    path: "/verify-certificate",
+    component: VerifyCertificatePage,
+    isPublic: true,
+    isModuleDriven: false,
+  },
+  {
     path: "/verify-certificate/:verificationToken",
     component: VerifyCertificatePage,
     isPublic: true,
