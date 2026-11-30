@@ -5,6 +5,8 @@ import com.example.starter_project_2025.exception.ConflictException;
 import com.example.starter_project_2025.system.subject.Subject;
 import com.example.starter_project_2025.system.subject.SubjectRepository;
 import com.example.starter_project_2025.system.subject.SubjectStatus;
+import com.example.starter_project_2025.system.subject.SubjectSyllabusMetrics;
+import com.example.starter_project_2025.system.subject.SubjectSyllabusRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,7 @@ import java.util.stream.Collectors;
 public class TrainingProgramServiceImpl implements TrainingProgramService {
     private final TrainingProgramRepository programRepository;
     private final SubjectRepository subjectRepository;
+    private final SubjectSyllabusRepository subjectSyllabusRepository;
     private final TeachingAssignmentRepository teachingAssignmentRepository;
     private final ClassTrainingProgramRepository classTrainingProgramRepository;
 
@@ -32,7 +35,9 @@ public class TrainingProgramServiceImpl implements TrainingProgramService {
     public List<TrainingProgramResponse> findAll(String search, ProgramStatus status, String region) {
         String q = search == null ? "" : search.trim();
         String r = region == null ? "" : region.trim();
-        return programRepository.searchAll(q, status, r).stream().map(this::toResponse).toList();
+        List<TrainingProgram> programs = programRepository.searchAll(q, status, r);
+        Map<Long, Integer> sessionCounts = loadSessionCounts(programs);
+        return programs.stream().map(p -> toResponse(p, sessionCounts)).toList();
     }
 
     @Override
@@ -41,7 +46,9 @@ public class TrainingProgramServiceImpl implements TrainingProgramService {
             String region, org.springframework.data.domain.Pageable pageable) {
         String q = search == null ? "" : search.trim();
         String r = region == null ? "" : region.trim();
-        return programRepository.searchPage(q, status, r, pageable).map(this::toResponse);
+        org.springframework.data.domain.Page<TrainingProgram> page = programRepository.searchPage(q, status, r, pageable);
+        Map<Long, Integer> sessionCounts = loadSessionCounts(page.getContent());
+        return page.map(p -> toResponse(p, sessionCounts));
     }
 
     @Override
@@ -255,16 +262,25 @@ public class TrainingProgramServiceImpl implements TrainingProgramService {
     }
 
     private TrainingProgramResponse toResponse(TrainingProgram p) {
+        return toResponse(p, loadSessionCounts(List.of(p)));
+    }
+
+    private TrainingProgramResponse toResponse(TrainingProgram p, Map<Long, Integer> sessionCounts) {
         List<TrainingProgramResponse.ProgramSubjectResponse> subjects = p.getSubjects().stream()
                 .sorted(Comparator.comparing(ProgramSubject::getOrderIndex))
-                .map(ps -> new TrainingProgramResponse.ProgramSubjectResponse(
-                        ps.getId(),
-                        ps.getSubject() != null ? ps.getSubject().getId() : null,
-                        ps.resolveCode(),
-                        ps.resolveName(),
-                        ps.resolveVersion(),
-                        ps.resolveDurationHours(),
-                        ps.getOrderIndex()))
+                .map(ps -> {
+                    Long subjectId = ps.getSubject() != null ? ps.getSubject().getId() : null;
+                    int totalSessions = subjectId == null ? 0 : sessionCounts.getOrDefault(subjectId, 0);
+                    return new TrainingProgramResponse.ProgramSubjectResponse(
+                            ps.getId(),
+                            subjectId,
+                            ps.resolveCode(),
+                            ps.resolveName(),
+                            ps.resolveVersion(),
+                            ps.resolveDurationHours(),
+                            ps.getOrderIndex(),
+                            totalSessions);
+                })
                 .toList();
         int total = subjects.stream().mapToInt(s -> s.durationHours() == null ? 0 : s.durationHours()).sum();
         return new TrainingProgramResponse(
@@ -281,6 +297,19 @@ public class TrainingProgramServiceImpl implements TrainingProgramService {
                 subjects,
                 total,
                 p.getUpdatedAt());
+    }
+
+    private Map<Long, Integer> loadSessionCounts(Collection<TrainingProgram> programs) {
+        if (programs == null || programs.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Set<Long> subjectIds = programs.stream()
+                .filter(Objects::nonNull)
+                .flatMap(p -> p.getSubjects().stream())
+                .map(ps -> ps.getSubject() != null ? ps.getSubject().getId() : null)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return SubjectSyllabusMetrics.countSessionsBySubjectId(subjectSyllabusRepository, subjectIds);
     }
 
     private String trimToNull(String value) {

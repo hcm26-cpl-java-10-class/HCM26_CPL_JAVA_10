@@ -25,6 +25,7 @@ public record TrainingProgramResponse(
             String name,
             String version,
             Integer durationHours,
-            Integer orderIndex
+            Integer orderIndex,
+            Integer totalSessions
     ) {}
 }

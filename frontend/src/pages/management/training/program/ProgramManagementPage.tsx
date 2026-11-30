@@ -119,9 +119,16 @@ export default function ProgramManagementPage() {
           <TopicDetailView
             stickyHeader
             topic={selectedTopic}
+            onTopicUpdated={(updated) => setSelectedTopic(updated)}
             onBack={() => {
               setView("detail");
               setSelectedTopic(null);
+              if (selectedProgram?.id) {
+                programApi
+                  .getById(selectedProgram.id)
+                  .then((fresh) => setSelectedProgram(fresh))
+                  .catch(() => {});
+              }
             }}
             onEdit={() => {
               toast.info("Please edit topic from the topic list");

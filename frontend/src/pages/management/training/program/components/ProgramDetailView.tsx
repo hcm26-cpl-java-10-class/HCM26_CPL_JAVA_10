@@ -258,7 +258,7 @@ export function ProgramDetailView({
                       <th className="text-center px-3 py-3 font-semibold w-12">No.</th>
                       <th className="text-left px-3 py-3 font-semibold w-40">Topic Code - Version</th>
                       <th className="text-left px-3 py-3 font-semibold">Topic Name</th>
-                      <th className="text-center px-3 py-3 font-semibold w-28">Total Section/Day</th>
+                      <th className="text-center px-3 py-3 font-semibold w-28">Total Sessions</th>
                       <th className="text-center px-3 py-3 font-semibold w-24">Training Time</th>
                       <th className="text-center px-3 py-3 font-semibold w-14">Action</th>
                     </tr>
@@ -272,7 +272,7 @@ export function ProgramDetailView({
                       </tr>
                     ) : (
                       subjects.map((s, idx) => {
-                        const sessions = Math.max(1, Math.round((s.durationHours || 4) / 4));
+                        const sessions = s.totalSessions ?? 0;
                         const durationStr = formatDuration(s.durationHours);
 
                         return (
@@ -295,7 +295,12 @@ export function ProgramDetailView({
                                 {s.name}
                               </button>
                             </td>
-                            <td className="px-3 py-3 text-center text-gray-700">
+                            <td
+                              className={`px-3 py-3 text-center font-mono ${
+                                sessions > 0 ? "text-gray-700 font-medium" : "text-slate-400"
+                              }`}
+                              title={sessions > 0 ? `${sessions} configured sessions` : "No schedule matrix configured yet"}
+                            >
                               {sessions}
                             </td>
                             <td className="px-3 py-3 text-center text-gray-800 font-medium">

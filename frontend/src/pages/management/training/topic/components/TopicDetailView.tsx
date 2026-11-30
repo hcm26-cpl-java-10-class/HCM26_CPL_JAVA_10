@@ -16,11 +16,12 @@ interface TopicDetailViewProps {
   topic: TopicItem;
   onBack: () => void;
   onEdit?: (topic: TopicItem) => void;
+  onTopicUpdated?: (updated: TopicItem) => void;
   /** Pin the top bar (back + actions) while scrolling. Default false. */
   stickyHeader?: boolean;
 }
 
-export function TopicDetailView({ topic, onBack, onEdit, stickyHeader = false }: TopicDetailViewProps) {
+export function TopicDetailView({ topic, onBack, onEdit, onTopicUpdated, stickyHeader = false }: TopicDetailViewProps) {
   const { canAccessResource } = usePermissions();
   const canUpdate = canAccessResource("SUBJECT", "UPDATE");
   const canExport = canAccessResource("SUBJECT", "READ");
@@ -144,6 +145,7 @@ export function TopicDetailView({ topic, onBack, onEdit, stickyHeader = false }:
           onOutlineEditorOpenChange={setIsOutlineEditorOpen}
           syllabusImportOpen={isSyllabusImportOpen}
           onSyllabusImportOpenChange={setIsSyllabusImportOpen}
+          onTopicUpdated={onTopicUpdated}
         />
       </div>
     </div>

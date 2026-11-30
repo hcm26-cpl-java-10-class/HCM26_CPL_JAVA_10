@@ -7,6 +7,7 @@ export interface TopicItem {
   version: string;
   technicalGroup?: string;
   durationHours: number;
+  totalSessions?: number;
   description?: string;
   isActive: boolean;
   status?: string;
@@ -28,6 +29,7 @@ export interface ProgramSubjectItem {
   name: string;
   version: string;
   durationHours: number;
+  totalSessions?: number;
   orderIndex: number;
 }
 
