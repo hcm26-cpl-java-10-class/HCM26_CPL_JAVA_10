@@ -84,7 +84,7 @@ export function useActiveModuleGroups(enabled = true) {
                     const url = module.url ?? "";
 
                     // Audit Log is only for users who really have the ADMIN role
-                    if (url === "/admin/audit-log") {
+                    if (url === "/admin/audit-log" || url === "/admin/security") {
                         return canSeeAuditLog;
                     }
 

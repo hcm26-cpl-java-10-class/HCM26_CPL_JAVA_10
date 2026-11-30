@@ -46,7 +46,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     }
   }
 
-  if (pathname === "/admin/audit-log" && !isAuditAdmin(user.roles)) {
+  if (
+    (pathname === "/admin/audit-log" || pathname === "/admin/security") &&
+    !isAuditAdmin(user.roles)
+  ) {
     return <Navigate to="/unauthorized" replace />;
   }
 

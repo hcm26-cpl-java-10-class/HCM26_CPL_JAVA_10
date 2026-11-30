@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class SecurityAlertService {
 
-    private static final String TARGET_URL = "/admin/audit-log?view=security";
+    private static final String TARGET_URL = "/admin/security";
 
     private final SecurityAlertRepository alertRepository;
     private final UserRepository userRepository;

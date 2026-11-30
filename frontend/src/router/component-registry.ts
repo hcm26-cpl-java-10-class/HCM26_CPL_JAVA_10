@@ -127,6 +127,7 @@ import EnrollmentLogPage from "@/pages/management/demo/enrollment/EnrollmentLogP
 import DepartmentManagementPage from "@/pages/management/demo/department";
 import CourseGradeDetailPage from "@/pages/student/CourseGradeDetailPage";
 import AuditLogPage from "@/pages/management/audit-log";
+import SecurityCenterPage from "@/pages/management/security";
 
 export interface RouteConfig {
   path: string;
@@ -677,6 +678,13 @@ export const routes: RouteConfig[] = [
   {
     path: "/admin/audit-log",
     component: AuditLogPage,
+    isModuleDriven: true,
+  },
+
+  // SECURITY CENTER (ADMIN only)
+  {
+    path: "/admin/security",
+    component: SecurityCenterPage,
     isModuleDriven: true,
   },
 

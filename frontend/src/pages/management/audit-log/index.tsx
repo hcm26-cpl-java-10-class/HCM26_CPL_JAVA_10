@@ -18,7 +18,7 @@ import {
     KNOWN_ACTIONS,
 } from "@/components/audit/auditActions";
 import { AuditStatsDashboard } from "./AuditStatsDashboard";
-import { AuditSecurityPanel } from "@/components/audit/AuditSecurityPanel";
+import { useNavigate } from "react-router-dom";
 import { securityAlertApi } from "@/api/features/audit/security-alert.api";
 import type { FieldSchema } from "@/types";
 import {
@@ -831,11 +831,8 @@ async function getAllAuditLogs(
 
 export default function AuditLogPage() {
     const [showExportModal, setShowExportModal] = useState(false);
-    const [view, setView] = useState<"logs" | "stats" | "security">(() =>
-        new URLSearchParams(window.location.search).get("view") === "security"
-            ? "security"
-            : "logs",
-    );
+    const navigate = useNavigate();
+    const [view, setView] = useState<"logs" | "stats">("logs");
 
     const { data: openAlertCount = 0 } = useQuery({
         queryKey: ["security-open-count"],
@@ -1194,7 +1191,6 @@ export default function AuditLogPage() {
                             {([
                                 { key: "logs", label: "Logs feed" },
                                 { key: "stats", label: "Statistics" },
-                                { key: "security", label: "Security" },
                             ] as const).map((tab) => (
                                 <button
                                     key={tab.key}
@@ -1209,11 +1205,6 @@ export default function AuditLogPage() {
                                     }`}
                                 >
                                     {tab.label}
-                                    {tab.key === "security" && openAlertCount > 0 && (
-                                        <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                                            {openAlertCount}
-                                        </span>
-                                    )}
                                     {tab.key === "logs" && viewCounts && (
                                         <span
                                             className={`rounded-full px-1.5 py-0.5 text-[10px] ${
@@ -1230,10 +1221,10 @@ export default function AuditLogPage() {
                         </div>
                     </div>
 
-                    {openAlertCount > 0 && view !== "security" && (
+                    {openAlertCount > 0 && (
                         <button
                             type="button"
-                            onClick={() => setView("security")}
+                            onClick={() => navigate("/admin/security")}
                             className="flex w-full items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-left text-sm text-red-700 transition hover:bg-red-500/15 dark:text-red-300"
                         >
                             <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -1247,10 +1238,8 @@ export default function AuditLogPage() {
                         </button>
                     )}
 
-                    {view === "security" && <AuditSecurityPanel />}
-
                     {/* Date range shared by Logs and Statistics */}
-                    {view !== "security" && (
+                    {view && (
                         <div className="flex flex-wrap items-center gap-3">
                             <select
                                 value={period}
