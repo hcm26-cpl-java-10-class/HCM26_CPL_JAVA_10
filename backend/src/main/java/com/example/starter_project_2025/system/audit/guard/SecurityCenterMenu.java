@@ -5,7 +5,7 @@ import com.example.starter_project_2025.init.annotation.ResourceMenu;
 @ResourceMenu(
         title = "Security",
         group = "RBAC Management",
-        icon = "shield",
+        icon = "shield-alert",
         url = "/admin/security",
         order = 5,
         permission = "USER_READ"
