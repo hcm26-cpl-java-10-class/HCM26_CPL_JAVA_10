@@ -291,6 +291,11 @@ export const routes: RouteConfig[] = [
     component: ExamDetailPage,
     requiredPermission: "EXAM_UPDATE",
   },
+  {
+    path: "/exams/:examId/interview",
+    component: ExamDetailPage,
+    requiredPermission: "EXAM_UPDATE",
+  },
 
   {
     path: "/exams/:examId/similarity",
