@@ -9,7 +9,10 @@ import {
     Ban,
     CalendarPlus,
     CheckCircle2,
+    Globe,
     History,
+    KeyRound,
+    LogOut,
     ShieldAlert,
     ShieldCheck,
 } from "lucide-react";
@@ -26,6 +29,7 @@ import {
 } from "@/components/audit/AuditHistoryExplorer";
 import {
     securityAlertApi,
+    type BlockedIpDTO,
     type BlockedUserDTO,
     type SecurityAlertDTO,
     type SecurityAlertStatus,
@@ -33,8 +37,9 @@ import {
 
 type DialogState =
     | {
-          mode: "block" | "extend";
-          userId: number;
+          mode: "block" | "extend" | "block-ip";
+          userId: number | null;
+          ip?: string;
           label: string;
           currentUntil: string | null;
       }
@@ -46,6 +51,11 @@ const TYPE_LABEL: Record<string, string> = {
     RATE_LIMIT: "Request spam (F5)",
     REPEATED_DENIED: "Repeated unauthorized access",
     BLOCKED_ATTEMPT: "Blocked user tried to sign in",
+    MASS_DELETE: "Mass deletion",
+    MASS_EXPORT: "Mass data export",
+    PRIVILEGE_CHANGE: "Role / permission changes",
+    NEW_IP_LOGIN: "Sign-in from a new IP",
+    MANY_SESSIONS: "Too many open sessions",
 };
 
 const STATUS_STYLE: Record<SecurityAlertStatus, string> = {
@@ -79,6 +89,29 @@ function formatDateTime(value: string | null) {
     });
 }
 
+function alertSummary(alert: SecurityAlertDTO) {
+    const window = `${alert.windowSeconds}s`;
+
+    switch (alert.type) {
+        case "BLOCKED_ATTEMPT":
+            return "Tried to sign in while blocked";
+        case "RATE_LIMIT":
+            return `${alert.requestCount} requests in ${window}`;
+        case "MASS_DELETE":
+            return `${alert.requestCount} deletions in ${window}`;
+        case "MASS_EXPORT":
+            return `${alert.requestCount} exports in ${window}`;
+        case "PRIVILEGE_CHANGE":
+            return `${alert.requestCount} role / permission changes in ${window}`;
+        case "NEW_IP_LOGIN":
+            return "Signed in from an IP address not used before";
+        case "MANY_SESSIONS":
+            return `${alert.requestCount} active sessions`;
+        default:
+            return `${alert.requestCount} denied calls in ${window}`;
+    }
+}
+
 function errorMessage(error: unknown) {
     const data = (error as { response?: { data?: { message?: string } } })
         ?.response?.data;
@@ -110,7 +143,16 @@ export function AuditSecurityPanel() {
         refetchInterval: 30_000,
     });
 
+    const blockedIpsQuery = useQuery({
+        queryKey: ["security-blocked-ips"],
+        queryFn: securityAlertApi.getBlockedIps,
+        refetchInterval: 30_000,
+    });
+
+    const [notice, setNotice] = useState<string | null>(null);
+
     const refresh = () => {
+        void queryClient.invalidateQueries({ queryKey: ["security-blocked-ips"] });
         void queryClient.invalidateQueries({ queryKey: ["security-alerts"] });
         void queryClient.invalidateQueries({
             queryKey: ["security-open-count"],
@@ -131,7 +173,28 @@ export function AuditSecurityPanel() {
         onSuccess: refresh,
     });
 
+    const unblockIpMutation = useMutation({
+        mutationFn: securityAlertApi.unblockIp,
+        onSuccess: refresh,
+    });
+
+    const signOutMutation = useMutation({
+        mutationFn: securityAlertApi.forceLogout,
+        onSuccess: () => setNotice("The user was signed out of all devices."),
+        onError: (error) => setNotice(errorMessage(error)),
+    });
+
+    const resetPasswordMutation = useMutation({
+        mutationFn: securityAlertApi.resetPassword,
+        onSuccess: () =>
+            setNotice(
+                "The user was signed out and a password reset e-mail was sent.",
+            ),
+        onError: (error) => setNotice(errorMessage(error)),
+    });
+
     const alerts = alertsQuery.data?.content ?? [];
+    const blockedIps: BlockedIpDTO[] = blockedIpsQuery.data ?? [];
     const blocked = blockedQuery.data ?? [];
 
     return (
@@ -187,6 +250,38 @@ export function AuditSecurityPanel() {
                                 key={alert.id}
                                 alert={alert}
                                 busy={dismissMutation.isPending}
+                                onSignOut={() => {
+                                    if (
+                                        alert.userId &&
+                                        window.confirm(
+                                            `Sign ${alert.userEmail ?? "this user"} out of all devices?`,
+                                        )
+                                    ) {
+                                        signOutMutation.mutate(alert.userId);
+                                    }
+                                }}
+                                onResetPassword={() => {
+                                    if (
+                                        alert.userId &&
+                                        window.confirm(
+                                            `Sign ${alert.userEmail ?? "this user"} out and send a password reset e-mail?`,
+                                        )
+                                    ) {
+                                        resetPasswordMutation.mutate(
+                                            alert.userId,
+                                        );
+                                    }
+                                }}
+                                onBlockIp={() =>
+                                    alert.ipAddress &&
+                                    setDialog({
+                                        mode: "block-ip",
+                                        userId: null,
+                                        ip: alert.ipAddress,
+                                        label: alert.ipAddress,
+                                        currentUntil: null,
+                                    })
+                                }
                                 onHistory={() =>
                                     alert.userId &&
                                     setHistory({
@@ -269,6 +364,72 @@ export function AuditSecurityPanel() {
                 )}
             </section>
 
+            {notice && (
+                <p className="rounded-lg border border-border bg-card px-4 py-2 text-xs text-foreground/80">
+                    {notice}
+                </p>
+            )}
+
+            <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                <div className="border-b border-border px-4 py-3 md:px-5">
+                    <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                        <Globe className="h-4 w-4 text-amber-500" />
+                        Blocked IP addresses
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground/70">
+                            {blockedIps.length}
+                        </span>
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                        Requests from these addresses are rejected until the end
+                        date, even without an account.
+                    </p>
+                </div>
+
+                {blockedIps.length === 0 ? (
+                    <div className="px-5 py-6 text-center text-sm text-muted-foreground">
+                        No IP address is blocked right now.
+                    </div>
+                ) : (
+                    <ul className="divide-y divide-border">
+                        {blockedIps.map((entry) => (
+                            <li
+                                key={entry.ipAddress}
+                                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-5"
+                            >
+                                <div className="min-w-0">
+                                    <p className="text-sm font-medium text-foreground">
+                                        {entry.ipAddress}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Blocked until{" "}
+                                        {formatDateTime(entry.blockedUntil)}
+                                        {entry.reason
+                                            ? ` · ${entry.reason}`
+                                            : ""}
+                                        {entry.blockedBy
+                                            ? ` · by ${entry.blockedBy}`
+                                            : ""}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={unblockIpMutation.isPending}
+                                    onClick={() =>
+                                        unblockIpMutation.mutate(
+                                            entry.ipAddress,
+                                        )
+                                    }
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                    <ShieldCheck className="h-3.5 w-3.5" />
+                                    Unblock
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+
             {history && (
                 <AuditHistoryExplorer
                     initialScope={history}
@@ -296,12 +457,18 @@ function AlertRow({
     onDismiss,
     onBlock,
     onHistory,
+    onSignOut,
+    onResetPassword,
+    onBlockIp,
 }: {
     alert: SecurityAlertDTO;
     busy: boolean;
     onDismiss: () => void;
     onBlock: () => void;
     onHistory: () => void;
+    onSignOut: () => void;
+    onResetPassword: () => void;
+    onBlockIp: () => void;
 }) {
     const isOpen = alert.status === "OPEN";
 
@@ -338,13 +505,7 @@ function AlertRow({
                 </p>
 
                 <p className="text-xs text-muted-foreground">
-                    {alert.type === "BLOCKED_ATTEMPT"
-                        ? "Tried to sign in while blocked"
-                        : `${alert.requestCount} ${
-                              alert.type === "RATE_LIMIT"
-                                  ? "requests"
-                                  : "denied calls"
-                          } in ${alert.windowSeconds}s`}
+                    {alertSummary(alert)}
                     {alert.lastPath ? ` · last path ${alert.lastPath}` : ""} ·
                     first seen {formatDateTime(alert.createdAt)} · last seen{" "}
                     {formatDateTime(alert.lastSeenAt)}
@@ -365,8 +526,8 @@ function AlertRow({
                 )}
                 {!alert.userId && (
                     <p className="text-xs text-muted-foreground">
-                        No account is linked to this alert (IP only), so it
-                        cannot be blocked from here.
+                        No account is linked to this alert (IP only). You can
+                        block the IP address instead.
                     </p>
                 )}
             </div>
@@ -380,6 +541,40 @@ function AlertRow({
                     >
                         <History className="h-3.5 w-3.5" />
                         History
+                    </button>
+                )}
+                {isOpen && alert.userId && (
+                    <>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={onSignOut}
+                            title="End all login sessions of this user"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 hover:bg-muted disabled:opacity-50"
+                        >
+                            <LogOut className="h-3.5 w-3.5" />
+                            Sign out
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={onResetPassword}
+                            title="Sign out and e-mail a password reset link"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 hover:bg-muted disabled:opacity-50"
+                        >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Reset password
+                        </button>
+                    </>
+                )}
+                {isOpen && !alert.userId && alert.ipAddress && (
+                    <button
+                        type="button"
+                        onClick={onBlockIp}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-red-700"
+                    >
+                        <Globe className="h-3.5 w-3.5" />
+                        Block IP
                     </button>
                 )}
                 {isOpen && alert.userId && !alert.blockedUntil && (
@@ -481,13 +676,21 @@ function BlockDialog({
     const [days, setDays] = useState(1);
     const [reason, setReason] = useState("");
     const isExtend = state.mode === "extend";
+    const isIp = state.mode === "block-ip";
 
     const mutation = useMutation({
         mutationFn: () => {
             const payload = { days, reason: reason.trim() || undefined };
+            if (isIp) {
+                return securityAlertApi.blockIp({
+                    ...payload,
+                    ip: state.ip ?? "",
+                });
+            }
+            const userId = state.userId as number;
             return isExtend
-                ? securityAlertApi.extendBlock(state.userId, payload)
-                : securityAlertApi.blockUser(state.userId, payload);
+                ? securityAlertApi.extendBlock(userId, payload)
+                : securityAlertApi.blockUser(userId, payload);
         },
         onSuccess: onDone,
     });
@@ -499,13 +702,15 @@ function BlockDialog({
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>
-                        {isExtend ? "Extend block" : "Block user"}
+                        {isExtend ? "Extend block" : isIp ? "Block IP address" : "Block user"}
                     </DialogTitle>
                     <DialogDescription>
                         {state.label}
                         {isExtend && state.currentUntil
                             ? ` is blocked until ${formatDateTime(state.currentUntil)}. The days below are added on top.`
-                            : " will not be able to use the system. The account unlocks automatically at 00:00 after the last blocked day."}
+                            : isIp
+                              ? " will not be able to reach the system. It unlocks automatically at 00:00 after the last blocked day."
+                              : " will not be able to use the system. The account unlocks automatically at 00:00 after the last blocked day."}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -598,7 +803,9 @@ function BlockDialog({
                                 ? "Saving…"
                                 : isExtend
                                   ? "Extend block"
-                                  : "Block user"}
+                                  : isIp
+                                    ? "Block IP"
+                                    : "Block user"}
                         </button>
                     </div>
                 </div>

@@ -24,6 +24,15 @@ public class SecurityAlert {
     public static final String TYPE_RATE_LIMIT = "RATE_LIMIT";
     public static final String TYPE_REPEATED_DENIED = "REPEATED_DENIED";
     public static final String TYPE_BLOCKED_ATTEMPT = "BLOCKED_ATTEMPT";
+    public static final String TYPE_MASS_DELETE = "MASS_DELETE";
+    public static final String TYPE_MASS_EXPORT = "MASS_EXPORT";
+    public static final String TYPE_PRIVILEGE_CHANGE = "PRIVILEGE_CHANGE";
+    public static final String TYPE_NEW_IP_LOGIN = "NEW_IP_LOGIN";
+    public static final String TYPE_MANY_SESSIONS = "MANY_SESSIONS";
+
+    /** Alert types that count towards automatic blocking (the others are informational). */
+    public static final java.util.List<String> ABUSE_TYPES = java.util.List.of(
+            TYPE_RATE_LIMIT, TYPE_REPEATED_DENIED, TYPE_MASS_DELETE, TYPE_MASS_EXPORT);
 
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_DISMISSED = "DISMISSED";

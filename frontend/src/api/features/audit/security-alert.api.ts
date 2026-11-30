@@ -1,6 +1,14 @@
 import axiosInstance from "@/api/axios";
 
-export type SecurityAlertType = "RATE_LIMIT" | "REPEATED_DENIED" | "BLOCKED_ATTEMPT";
+export type SecurityAlertType =
+    | "RATE_LIMIT"
+    | "REPEATED_DENIED"
+    | "BLOCKED_ATTEMPT"
+    | "MASS_DELETE"
+    | "MASS_EXPORT"
+    | "PRIVILEGE_CHANGE"
+    | "NEW_IP_LOGIN"
+    | "MANY_SESSIONS";
 export type SecurityAlertStatus = "OPEN" | "DISMISSED" | "BLOCKED";
 
 export interface SecurityAlertDTO {
@@ -34,6 +42,17 @@ export interface BlockedUserDTO {
     fullName: string | null;
     reason: string | null;
     blockedUntil: string;
+}
+
+export interface BlockedIpDTO {
+    ipAddress: string;
+    reason: string | null;
+    blockedBy: string | null;
+    blockedUntil: string;
+}
+
+export interface BlockIpPayload extends BlockUserPayload {
+    ip: string;
 }
 
 export interface BlockUserPayload {
@@ -96,5 +115,36 @@ export const securityAlertApi = {
 
     unblockUser: async (userId: number): Promise<void> => {
         await axiosInstance.post(`/security-alerts/users/${userId}/unblock`);
+    },
+
+    forceLogout: async (userId: number): Promise<void> => {
+        await axiosInstance.post(`/security-alerts/users/${userId}/force-logout`);
+    },
+
+    resetPassword: async (userId: number): Promise<void> => {
+        await axiosInstance.post(
+            `/security-alerts/users/${userId}/reset-password`,
+        );
+    },
+
+    getBlockedIps: async (): Promise<BlockedIpDTO[]> => {
+        const response = await axiosInstance.get<BlockedIpDTO[]>(
+            "/security-alerts/blocked-ips",
+        );
+        return response.data;
+    },
+
+    blockIp: async (payload: BlockIpPayload): Promise<BlockedIpDTO> => {
+        const response = await axiosInstance.post<BlockedIpDTO>(
+            "/security-alerts/ips/block",
+            payload,
+        );
+        return response.data;
+    },
+
+    unblockIp: async (ip: string): Promise<void> => {
+        await axiosInstance.post("/security-alerts/ips/unblock", null, {
+            params: { ip },
+        });
     },
 };

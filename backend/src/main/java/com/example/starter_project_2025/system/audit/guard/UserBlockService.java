@@ -32,6 +32,8 @@ public class UserBlockService {
     private final SecurityAlertRepository alertRepository;
     private final RefreshTokenService refreshTokenService;
     private final AuditLogService auditLogService;
+    private final SecurityMailer securityMailer;
+    private final com.example.starter_project_2025.system.auth.verify.VerificationService verificationService;
 
     @Transactional
     public BlockedUserDTO block(Long userId, int days, String reason, Long adminId, String adminEmail) {
@@ -52,7 +54,40 @@ public class UserBlockService {
                         "days", days, "reason", user.getBlockReason()),
                 null, "SUCCESS");
 
+        securityMailer.userBlocked(user, user.getBlockedUntil(), user.getBlockReason());
+
         return toDto(user);
+    }
+
+    /** True when the user may be blocked by the system: a non-admin that is not blocked yet. */
+    @Transactional(readOnly = true)
+    public boolean isAutoBlockable(Long userId) {
+        return userRepository.findById(userId)
+                .filter(user -> !user.hasActiveLock())
+                .filter(user -> user.getRoles().stream().noneMatch(role -> "ADMIN".equals(role.getName())))
+                .isPresent();
+    }
+
+    /** Ends every login session of the user so all devices must sign in again. */
+    @Transactional
+    public void forceLogout(Long userId, Long adminId, String adminEmail) {
+        User user = loadBlockable(userId, adminId);
+        refreshTokenService.revokeAllRefreshTokens(userId, "FORCED_LOGOUT");
+
+        auditLogService.logAs(adminId, adminEmail, "FORCE_LOGOUT", ENTITY, String.valueOf(user.getId()),
+                null, AuditSupport.json("email", user.getEmail()), null, "SUCCESS");
+    }
+
+    /** Signs the user out everywhere and e-mails a password reset link. */
+    @Transactional
+    public void requestPasswordReset(Long userId, Long adminId, String adminEmail) {
+        User user = loadBlockable(userId, adminId);
+        verificationService.sendForgotPassword(user.getEmail());
+        refreshTokenService.revokeAllRefreshTokens(userId, "PASSWORD_RESET_REQUIRED");
+        securityMailer.passwordResetRequested(user);
+
+        auditLogService.logAs(adminId, adminEmail, "FORCE_PASSWORD_RESET", ENTITY, String.valueOf(user.getId()),
+                null, AuditSupport.json("email", user.getEmail()), null, "SUCCESS");
     }
 
     /** Adds days on top of the current end date (or from today when the block already ended). */

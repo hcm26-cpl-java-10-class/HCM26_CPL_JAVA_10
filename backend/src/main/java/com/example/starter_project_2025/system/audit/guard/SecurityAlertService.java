@@ -3,6 +3,9 @@ package com.example.starter_project_2025.system.audit.guard;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.system.audit.AuditLogService;
 import com.example.starter_project_2025.system.audit.AuditSupport;
+import com.example.starter_project_2025.system.auth.audit.AuthAuditAction;
+import com.example.starter_project_2025.system.auth.audit.AuthAuditRepository;
+import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenService;
 import com.example.starter_project_2025.system.notification.NotificationService;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
@@ -16,6 +19,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +31,25 @@ public class SecurityAlertService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
+    private final SecurityMailer securityMailer;
+    private final UserBlockService userBlockService;
+    private final AuthAuditRepository authAuditRepository;
+    private final RefreshTokenService refreshTokenService;
+
+    @Value("${app.security.auto-block.enabled:true}")
+    private boolean autoBlockEnabled;
+
+    @Value("${app.security.auto-block.alerts:3}")
+    private int autoBlockAlerts;
+
+    @Value("${app.security.auto-block.window-hours:24}")
+    private int autoBlockWindowHours;
+
+    @Value("${app.security.auto-block.days:1}")
+    private int autoBlockDays;
+
+    @Value("${app.security.sessions.max:5}")
+    private int maxSessions;
 
     /** While an alert for the same caller is open and newer than this, repeats only bump a counter. */
     @Value("${app.security.alert.cooldown-minutes:30}")
@@ -72,22 +95,13 @@ public class SecurityAlertService {
                 .build());
 
         String who = email != null ? email : "IP " + ip;
-        String title;
-        String message;
-        if (SecurityAlert.TYPE_BLOCKED_ATTEMPT.equals(detection.type())) {
-            title = "Blocked user tried to sign in";
-            message = who + " is blocked but tried to sign in again. Review the block if needed.";
-        } else if (SecurityAlert.TYPE_RATE_LIMIT.equals(detection.type())) {
-            title = "Suspicious request spam";
-            message = who + " sent " + detection.count() + " requests in "
-                    + detection.windowSeconds() + "s. Review and block if needed.";
-        } else {
-            title = "Repeated unauthorized access";
-            message = who + " was denied " + detection.count() + " times in "
-                    + detection.windowSeconds() + "s. Review and block if needed.";
-        }
+        String[] text = describe(detection, who, path);
+        String title = text[0];
+        String message = text[1];
 
-        for (User admin : userRepository.findActiveAdmins()) {
+        List<User> admins = userRepository.findActiveAdmins();
+
+        for (User admin : admins) {
             notificationService.createOnce(
                     admin.getId(),
                     "security-alert:" + alert.getId() + ":" + admin.getId(),
@@ -95,6 +109,8 @@ public class SecurityAlertService {
                     trim(message, 500),
                     TARGET_URL);
         }
+
+        securityMailer.alertToAdmins(alert.getId(), title, message, admins);
 
         auditLogService.logAs(
                 userId, email != null ? email : "ip:" + ip,
@@ -107,6 +123,91 @@ public class SecurityAlertService {
                         "ip", ip,
                         "path", path),
                 null, "SUCCESS");
+
+        maybeAutoBlock(alert, detection, now);
+    }
+
+    /** Blocks a user automatically after repeated abuse alerts, so an attack stops without waiting for an admin. */
+    private void maybeAutoBlock(SecurityAlert alert, RequestAbuseDetector.Detection detection, LocalDateTime now) {
+        Long userId = alert.getUserId();
+
+        if (!autoBlockEnabled || userId == null || !SecurityAlert.ABUSE_TYPES.contains(detection.type())) {
+            return;
+        }
+
+        long recent = alertRepository.countByUserIdAndTypeInAndCreatedAtAfter(
+                userId, SecurityAlert.ABUSE_TYPES, now.minusHours(autoBlockWindowHours));
+
+        if (recent < autoBlockAlerts || !userBlockService.isAutoBlockable(userId)) {
+            return;
+        }
+
+        String reason = "Auto-blocked: " + recent + " security alerts in " + autoBlockWindowHours + "h";
+        userBlockService.block(userId, autoBlockDays, reason, null, "SYSTEM");
+
+        for (User admin : userRepository.findActiveAdmins()) {
+            notificationService.createOnce(
+                    admin.getId(),
+                    "security-auto-block:" + userId + ":" + alert.getId() + ":" + admin.getId(),
+                    "User blocked automatically",
+                    trim(alert.getUserEmail() + " was blocked for " + autoBlockDays
+                            + " day(s) after " + recent + " security alerts.", 500),
+                    TARGET_URL);
+        }
+    }
+
+    /**
+     * Checks a successful sign-in: warns about a first sign-in from a new IP address and about too many open
+     * sessions. Own transaction, never throws, and never blocks the sign-in.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void checkLogin(User user, String ip) {
+        try {
+            if (user == null || user.getId() == null || ip == null) {
+                return;
+            }
+
+            boolean hasHistory = authAuditRepository.existsByTargetUserIdAndAction(
+                    user.getId(), AuthAuditAction.LOGIN_SUCCESS);
+
+            if (hasHistory && !authAuditRepository.existsByTargetUserIdAndActionAndIpAddress(
+                    user.getId(), AuthAuditAction.LOGIN_SUCCESS, ip)) {
+                raise(new RequestAbuseDetector.Detection(SecurityAlert.TYPE_NEW_IP_LOGIN, 1, 0),
+                        "user:" + user.getEmail() + ":login-ip", user.getId(), user.getEmail(), ip, "/api/auth/login");
+            }
+
+            int sessions = refreshTokenService.listActiveSessions(user.getId()).size();
+
+            if (sessions >= maxSessions) {
+                raise(new RequestAbuseDetector.Detection(SecurityAlert.TYPE_MANY_SESSIONS, sessions, 0),
+                        "user:" + user.getEmail() + ":sessions", user.getId(), user.getEmail(), ip, "/api/auth/login");
+            }
+        } catch (RuntimeException ex) {
+            // monitoring must never break sign-in
+        }
+    }
+
+    private static String[] describe(RequestAbuseDetector.Detection d, String who, String path) {
+        String window = d.windowSeconds() + "s";
+
+        return switch (d.type()) {
+            case SecurityAlert.TYPE_BLOCKED_ATTEMPT -> new String[]{"Blocked user tried to sign in",
+                    who + " is blocked but tried to sign in again. Review the block if needed."};
+            case SecurityAlert.TYPE_RATE_LIMIT -> new String[]{"Suspicious request spam",
+                    who + " sent " + d.count() + " requests in " + window + ". Review and block if needed."};
+            case SecurityAlert.TYPE_MASS_DELETE -> new String[]{"Mass deletion detected",
+                    who + " deleted " + d.count() + " records in " + window + ". Review and block if needed."};
+            case SecurityAlert.TYPE_MASS_EXPORT -> new String[]{"Mass data export detected",
+                    who + " exported data " + d.count() + " times in " + window + ". Review and block if needed."};
+            case SecurityAlert.TYPE_PRIVILEGE_CHANGE -> new String[]{"Unusual role / permission changes",
+                    who + " changed roles or permissions " + d.count() + " times in " + window + ". Please verify."};
+            case SecurityAlert.TYPE_NEW_IP_LOGIN -> new String[]{"Sign-in from a new IP address",
+                    who + " signed in from an IP address not used before. Check that it was them."};
+            case SecurityAlert.TYPE_MANY_SESSIONS -> new String[]{"Too many open sessions",
+                    who + " has " + d.count() + " active sessions. Consider signing the user out."};
+            default -> new String[]{"Repeated unauthorized access",
+                    who + " was denied " + d.count() + " times in " + window + ". Review and block if needed."};
+        };
     }
 
     /**

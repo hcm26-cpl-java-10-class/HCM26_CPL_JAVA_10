@@ -114,6 +114,8 @@ public class AuthServiceImpl implements AuthService {
         );
         String accessToken = refreshTokenService.generateAccessToken(authentication, created.sessionId());
 
+        securityAlertService.checkLogin(user, ipAddress);
+
         authAuditService.record(user.getTenantId(), user.getId(), user.getEmail(), user.getId(),
                 AuthAuditAction.LOGIN_SUCCESS, ipAddress, userAgent, "sessionId=" + created.sessionId());
 

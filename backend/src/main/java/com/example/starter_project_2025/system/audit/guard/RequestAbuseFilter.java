@@ -32,6 +32,7 @@ public class RequestAbuseFilter extends OncePerRequestFilter {
 
     private final RequestAbuseDetector detector;
     private final SecurityAlertService alertService;
+    private final IpBlockService ipBlockService;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -49,6 +50,14 @@ public class RequestAbuseFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
+        if (ipBlockService.isBlocked(clientIp(request))) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(
+                    "{\"code\":\"IP_BLOCKED\",\"message\":\"Access from this IP address is temporarily blocked\"}");
+            return;
+        }
+
         try {
             filterChain.doFilter(request, response);
         } finally {
@@ -76,7 +85,7 @@ public class RequestAbuseFilter extends OncePerRequestFilter {
         }
     }
 
-    private static String clientIp(HttpServletRequest request) {
+    public static String clientIp(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
 
         if (forwarded != null && !forwarded.isBlank()) {

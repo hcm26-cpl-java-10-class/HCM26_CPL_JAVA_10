@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
 
 public interface SecurityAlertRepository extends JpaRepository<SecurityAlert, Long> {
@@ -18,6 +19,8 @@ public interface SecurityAlertRepository extends JpaRepository<SecurityAlert, Lo
     Page<SecurityAlert> findByStatus(String status, Pageable pageable);
 
     long countByStatus(String status);
+
+    long countByUserIdAndTypeInAndCreatedAtAfter(Long userId, Collection<String> types, LocalDateTime after);
 
     @Modifying
     @Query("update SecurityAlert a set a.status = :status, a.resolvedAt = :now, a.resolvedBy = :by "
