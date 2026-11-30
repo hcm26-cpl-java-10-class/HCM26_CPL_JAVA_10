@@ -34,8 +34,7 @@ class CertificateAssessmentEligibilityTest {
             lessons,
             progress,
             enrollments,
-            grades,
-            completionRules
+            grades
     );
 
     CourseEnrollment enrollment;
