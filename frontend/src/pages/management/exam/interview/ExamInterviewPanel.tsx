@@ -5,9 +5,12 @@ import {
     CameraOff,
     CheckCircle2,
     Clock,
+    Eye,
+    EyeOff,
     Mic,
     MicOff,
     Plus,
+    Radio,
     Send,
     Trash2,
     UserRound,
@@ -25,13 +28,22 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useExamInterviewRtc, type InterviewRtcStatus } from "@/hooks/useExamInterviewRtc";
 import { getErrorMessage } from "../examConfig";
 
 const STATUS_BADGE: Record<InterviewQuestionStatus, { label: string; className: string }> = {
-    PENDING: { label: "Pending", className: "bg-slate-100 text-slate-700" },
-    ASKING: { label: "Asking", className: "bg-blue-100 text-blue-700" },
-    COMPLETED: { label: "Completed", className: "bg-emerald-100 text-emerald-700" },
-    SKIPPED: { label: "Skipped", className: "bg-amber-100 text-amber-700" },
+    PENDING: { label: "Pending", className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+    ASKING: { label: "Asking", className: "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" },
+    COMPLETED: { label: "Completed", className: "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200" },
+    SKIPPED: { label: "Skipped", className: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400" },
+};
+
+const RTC_STATUS_LABEL: Record<InterviewRtcStatus, string> = {
+    off: "Disconnected",
+    connecting: "Connecting...",
+    waiting: "Waiting for candidate",
+    live: "Live",
+    error: "Connection denied",
 };
 
 function formatElapsed(seconds: number) {
@@ -44,14 +56,25 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
     const queryClient = useQueryClient();
 
     const [selectedAttemptId, setSelectedAttemptId] = useState<number | null>(null);
-    const [camEnabled, setCamEnabled] = useState(false);
-    const [micEnabled, setMicEnabled] = useState(true);
-    const [localStream, setLocalStream] = useState<MediaStream | null>(null);
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
+    const [displayedQuestionId, setDisplayedQuestionId] = useState<number | null>(null);
 
-    // Phase 2 hook integration point: assign remote candidate stream here.
     const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
     const localVideoRef = useRef<HTMLVideoElement | null>(null);
+
+    const rtc = useExamInterviewRtc({
+        attemptId: selectedAttemptId,
+        role: "INTERVIEWER",
+        enabled: Boolean(selectedAttemptId),
+        initialCamEnabled: false,
+        initialMicEnabled: true,
+    });
+
+    useEffect(() => {
+        if (rtc.mediaError) {
+            toast.warning(rtc.mediaError);
+        }
+    }, [rtc.mediaError]);
 
     const [customQuestionText, setCustomQuestionText] = useState("");
     const [customQuestionType, setCustomQuestionType] = useState("ORAL");
@@ -105,55 +128,22 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
         setDraftNotes(nextNotes);
     }, [interviewQuestions]);
 
-    // Local interviewer camera/mic preview (Phase 2 will attach tracks to RTCPeerConnection).
+    // Attach remote & local WebRTC streams to video elements.
     useEffect(() => {
-        if (!camEnabled) {
-            localStream?.getTracks().forEach((t) => t.stop());
-            setLocalStream(null);
-            return;
+        if (remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = rtc.remoteStream;
         }
-        let cancelled = false;
-        navigator.mediaDevices
-            ?.getUserMedia({ video: true, audio: true })
-            .then((stream) => {
-                if (cancelled) {
-                    stream.getTracks().forEach((t) => t.stop());
-                    return;
-                }
-                stream.getAudioTracks().forEach((t) => {
-                    t.enabled = micEnabled;
-                });
-                setLocalStream(stream);
-            })
-            .catch(() => {
-                toast.error("Cannot access camera/microphone. Please check browser permissions.");
-                setCamEnabled(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [camEnabled]);
-
-    useEffect(() => {
-        if (localStream) {
-            localStream.getAudioTracks().forEach((t) => {
-                t.enabled = micEnabled;
-            });
-        }
-    }, [localStream, micEnabled]);
+    }, [rtc.remoteStream]);
 
     useEffect(() => {
         if (localVideoRef.current) {
-            localVideoRef.current.srcObject = localStream;
+            localVideoRef.current.srcObject = rtc.localStream;
         }
-    }, [localStream]);
+    }, [rtc.localStream]);
 
     useEffect(() => {
-        return () => {
-            localStream?.getTracks().forEach((t) => t.stop());
-        };
-    }, [localStream]);
+        setDisplayedQuestionId(null);
+    }, [selectedAttemptId]);
 
     useEffect(() => {
         if (!selectedAttemptId) {
@@ -189,7 +179,18 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
             void queryClient.invalidateQueries({
                 queryKey: ["exam-interview-attempts", examId],
             });
-            // Phase 2 hook: emit WebSocket message `{ type: "interview-question", payload: created }` here.
+            setDisplayedQuestionId(created.id);
+            rtc.sendEvent("interview-question", {
+                id: created.id,
+                examId: created.examId,
+                attemptId: created.attemptId,
+                questionText: created.questionText,
+                questionType: created.questionType,
+                topic: created.topic,
+                askedOrder: created.askedOrder,
+                status: created.status,
+                createdAt: created.createdAt,
+            });
             toast.success(`Added question #${created.askedOrder} to interview`);
         },
         onError: (err) => toast.error(getErrorMessage(err, "Failed to add interview question")),
@@ -244,6 +245,34 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
         return { total, max };
     }, [interviewQuestions]);
 
+    const hasRemoteVideo = Boolean(
+        rtc.remoteStream &&
+        rtc.remoteStream.getVideoTracks().some((t) => t.readyState === "live") &&
+        rtc.remoteMediaState.camEnabled,
+    );
+
+    const pushQuestionToStudent = (q: InterviewQuestionDTO) => {
+        setDisplayedQuestionId(q.id);
+        rtc.sendEvent("interview-question", {
+            id: q.id,
+            examId: q.examId,
+            attemptId: q.attemptId,
+            questionText: q.questionText,
+            questionType: q.questionType,
+            topic: q.topic,
+            askedOrder: q.askedOrder,
+            status: q.status,
+            createdAt: q.createdAt,
+        });
+        toast.success(`Displayed Q${q.askedOrder} on candidate screen`);
+    };
+
+    const hideQuestionFromStudent = () => {
+        setDisplayedQuestionId(null);
+        rtc.sendEvent("interview-question-clear");
+        toast.info("Cleared question from candidate screen");
+    };
+
     return (
         <div className="grid gap-4 lg:grid-cols-12">
             {/* Left column: Candidate selector & 2-way Video Stage */}
@@ -290,21 +319,42 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
                             playsInline
                             className="h-full w-full object-cover"
                         />
-                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/75 p-4 text-center">
-                            <Video className="size-8 text-slate-400" />
-                            <p className="text-sm font-medium text-slate-200">
-                                {selectedAttempt
-                                    ? `Candidate Camera: ${selectedAttempt.studentName}`
-                                    : "Select a candidate to start interview"}
-                            </p>
-                            <p className="max-w-sm text-xs text-slate-400">
-                                Remote WebRTC stream slot ready (Phase 2 connects candidate &amp; interviewer streams via /ws/exam-supervisor).
-                            </p>
+                        {!hasRemoteVideo && (
+                            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/85 p-4 text-center">
+                                <Video className="size-8 text-slate-400" />
+                                <p className="text-sm font-medium text-slate-200">
+                                    {selectedAttempt
+                                        ? `${selectedAttempt.studentName} — ${
+                                              rtc.status === "live"
+                                                  ? "Candidate Camera Off"
+                                                  : RTC_STATUS_LABEL[rtc.status]
+                                          }`
+                                        : "Select a candidate to start interview"}
+                                </p>
+                                <p className="max-w-sm text-xs text-slate-400">
+                                    {selectedAttempt
+                                        ? "Candidate can join from their Assessment Overview → Join Live Interview."
+                                        : "Choose an attempt above to open the live WebRTC room."}
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="absolute left-3 top-3 flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded bg-black/65 px-2 py-0.5 text-[11px] font-medium">
+                                <Radio className="size-3" />
+                                {RTC_STATUS_LABEL[rtc.status]}
+                            </span>
+                            {rtc.status === "live" && !rtc.remoteMediaState.micEnabled && (
+                                <span className="inline-flex items-center gap-1 rounded bg-black/65 px-2 py-0.5 text-[11px]">
+                                    <MicOff className="size-3" />
+                                    Candidate Muted
+                                </span>
+                            )}
                         </div>
 
                         {/* Interviewer local PiP */}
                         <div className="absolute bottom-3 right-3 h-28 w-44 overflow-hidden rounded-md border border-white/20 bg-slate-900 shadow-lg">
-                            {camEnabled ? (
+                            {rtc.camEnabled && rtc.localStream ? (
                                 <video
                                     ref={localVideoRef}
                                     autoPlay
@@ -329,20 +379,20 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
                             <Button
                                 type="button"
                                 size="sm"
-                                variant={camEnabled ? "default" : "secondary"}
-                                onClick={() => setCamEnabled((v) => !v)}
+                                variant={rtc.camEnabled ? "default" : "secondary"}
+                                onClick={rtc.toggleCam}
                             >
-                                {camEnabled ? <Camera className="mr-1.5 size-3.5" /> : <CameraOff className="mr-1.5 size-3.5" />}
-                                {camEnabled ? "Cam On" : "Turn On Cam"}
+                                {rtc.camEnabled ? <Camera className="mr-1.5 size-3.5" /> : <CameraOff className="mr-1.5 size-3.5" />}
+                                {rtc.camEnabled ? "Cam On" : "Turn On Cam"}
                             </Button>
                             <Button
                                 type="button"
                                 size="sm"
-                                variant={micEnabled ? "secondary" : "destructive"}
-                                onClick={() => setMicEnabled((v) => !v)}
+                                variant={rtc.micEnabled ? "secondary" : "destructive"}
+                                onClick={rtc.toggleMic}
                             >
-                                {micEnabled ? <Mic className="mr-1.5 size-3.5" /> : <MicOff className="mr-1.5 size-3.5" />}
-                                {micEnabled ? "Mic On" : "Muted"}
+                                {rtc.micEnabled ? <Mic className="mr-1.5 size-3.5" /> : <MicOff className="mr-1.5 size-3.5" />}
+                                {rtc.micEnabled ? "Mic On" : "Muted"}
                             </Button>
                         </div>
                         <span className="text-xs text-slate-400">
@@ -477,16 +527,43 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
                                                 </div>
                                                 <p className="mt-1.5 text-sm">{q.questionText}</p>
                                             </div>
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                variant="ghost"
-                                                className="size-7 text-muted-foreground hover:text-destructive"
-                                                onClick={() => deleteQuestionMutation.mutate(q.id)}
-                                                title="Remove question"
-                                            >
-                                                <Trash2 className="size-3.5" />
-                                            </Button>
+                                            <div className="flex items-center gap-1">
+                                                {displayedQuestionId === q.id ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 px-2 text-[11px]"
+                                                        onClick={hideQuestionFromStudent}
+                                                        title="Hide from candidate screen"
+                                                    >
+                                                        <EyeOff className="mr-1 size-3" />
+                                                        Hide
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 px-2 text-[11px]"
+                                                        onClick={() => pushQuestionToStudent(q)}
+                                                        title="Display on candidate screen"
+                                                    >
+                                                        <Eye className="mr-1 size-3" />
+                                                        Show
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    type="button"
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    className="size-7 text-muted-foreground hover:text-destructive"
+                                                    onClick={() => deleteQuestionMutation.mutate(q.id)}
+                                                    title="Remove question"
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                </Button>
+                                            </div>
                                         </div>
 
                                         <div className="mt-3 grid gap-2 sm:grid-cols-12">

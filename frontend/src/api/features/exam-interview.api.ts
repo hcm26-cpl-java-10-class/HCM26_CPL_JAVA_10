@@ -50,6 +50,27 @@ export interface UpdateInterviewQuestionRequest {
     interviewerNote?: string;
 }
 
+export interface StudentInterviewQuestionDTO {
+    id: number;
+    examId: number;
+    attemptId: number;
+    questionText: string;
+    questionType: string;
+    topic: string | null;
+    askedOrder: number;
+    status: InterviewQuestionStatus;
+    createdAt: string;
+}
+
+export interface StudentInterviewSessionDTO {
+    examId: number;
+    examTitle: string;
+    attemptId: number;
+    attemptStatus: string;
+    activeQuestion: StudentInterviewQuestionDTO | null;
+    questions: StudentInterviewQuestionDTO[];
+}
+
 export const examInterviewApi = {
     async listAttempts(examId: number): Promise<InterviewAttemptSummaryDTO[]> {
         const res = await axiosInstance.get<InterviewAttemptSummaryDTO[]>(
@@ -101,5 +122,12 @@ export const examInterviewApi = {
         await axiosInstance.delete(
             `/exams/${examId}/interview/attempts/${attemptId}/questions/${questionId}`,
         );
+    },
+
+    async getStudentCurrent(examId: number): Promise<StudentInterviewSessionDTO> {
+        const res = await axiosInstance.get<StudentInterviewSessionDTO>(
+            `/exams/${examId}/interview/student/current`,
+        );
+        return res.data;
     },
 };

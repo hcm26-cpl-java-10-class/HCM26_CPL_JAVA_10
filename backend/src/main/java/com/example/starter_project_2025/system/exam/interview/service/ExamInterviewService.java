@@ -2,6 +2,7 @@ package com.example.starter_project_2025.system.exam.interview.service;
 
 import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
+import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttempt;
 import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptRepository;
 import com.example.starter_project_2025.system.exam.core.domain.Exam;
@@ -12,10 +13,13 @@ import com.example.starter_project_2025.system.exam.interview.domain.InterviewQu
 import com.example.starter_project_2025.system.exam.interview.dto.CreateInterviewQuestionRequest;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewAttemptSummaryDTO;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewQuestionDTO;
+import com.example.starter_project_2025.system.exam.interview.dto.StudentInterviewQuestionDTO;
+import com.example.starter_project_2025.system.exam.interview.dto.StudentInterviewSessionDTO;
 import com.example.starter_project_2025.system.exam.interview.dto.UpdateInterviewQuestionRequest;
 import com.example.starter_project_2025.system.question.core.domain.Question;
 import com.example.starter_project_2025.system.question.core.domain.QuestionRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,7 +44,7 @@ public class ExamInterviewService {
                 .sorted(Comparator.comparing(ExamAttempt::getStartedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(attempt -> {
                     long qCount = interviewQuestionRepository.countByExam_IdAndAttempt_IdAndIsActiveTrue(examId, attempt.getId());
-                    String name = attempt.getStudent() != null ? attempt.getStudent().getName() : "Unknown";
+                    String name = attempt.getStudent() != null ? attempt.getStudent().getFullName() : "Unknown";
                     String email = attempt.getStudent() != null ? attempt.getStudent().getEmail() : "";
                     Long studentId = attempt.getStudent() != null ? attempt.getStudent().getId() : null;
                     return new InterviewAttemptSummaryDTO(
@@ -161,6 +165,46 @@ public class ExamInterviewService {
         interviewQuestionRepository.save(entity);
     }
 
+    @Transactional(readOnly = true)
+    public StudentInterviewSessionDTO getStudentCurrentInterview(Long examId, UserPrincipal principal) {
+        if (principal == null || principal.getUser() == null) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        Exam exam = ensureExamExists(examId);
+        Long studentId = principal.getUser().getId();
+
+        List<ExamAttempt> attempts = attemptRepository
+                .findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(examId, studentId)
+                .stream()
+                .filter(a -> Boolean.TRUE.equals(a.getIsActive()))
+                .toList();
+
+        if (attempts.isEmpty()) {
+            throw new ResourceNotFoundException("No active exam attempt found for interview");
+        }
+
+        ExamAttempt latestAttempt = attempts.get(attempts.size() - 1);
+        List<StudentInterviewQuestionDTO> questions = interviewQuestionRepository
+                .findAllByExam_IdAndAttempt_IdAndIsActiveTrueOrderByAskedOrderAscIdAsc(examId, latestAttempt.getId())
+                .stream()
+                .map(this::toStudentDto)
+                .toList();
+
+        StudentInterviewQuestionDTO activeQuestion = questions.stream()
+                .filter(q -> q.status() == InterviewQuestionStatus.ASKING)
+                .reduce((first, second) -> second)
+                .orElse(null);
+
+        return new StudentInterviewSessionDTO(
+                exam.getId(),
+                exam.getTitle(),
+                latestAttempt.getId(),
+                latestAttempt.getStatus().name(),
+                activeQuestion,
+                questions
+        );
+    }
+
     private Exam ensureExamExists(Long examId) {
         return examRepository.findById(examId)
                 .filter(e -> Boolean.TRUE.equals(e.getIsActive()))
@@ -175,6 +219,20 @@ public class ExamInterviewService {
             throw new BadRequestException("Attempt does not belong to this exam");
         }
         return attempt;
+    }
+
+    private StudentInterviewQuestionDTO toStudentDto(ExamInterviewQuestion entity) {
+        return new StudentInterviewQuestionDTO(
+                entity.getId(),
+                entity.getExam().getId(),
+                entity.getAttempt().getId(),
+                entity.getQuestionText(),
+                entity.getQuestionType(),
+                entity.getTopic(),
+                entity.getAskedOrder(),
+                entity.getStatus(),
+                entity.getCreatedAt()
+        );
     }
 
     private InterviewQuestionDTO toDto(ExamInterviewQuestion entity) {

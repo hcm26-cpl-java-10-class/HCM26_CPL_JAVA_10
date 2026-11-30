@@ -1,8 +1,10 @@
 package com.example.starter_project_2025.system.exam.interview.controller;
 
+import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.exam.interview.dto.CreateInterviewQuestionRequest;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewAttemptSummaryDTO;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewQuestionDTO;
+import com.example.starter_project_2025.system.exam.interview.dto.StudentInterviewSessionDTO;
 import com.example.starter_project_2025.system.exam.interview.dto.UpdateInterviewQuestionRequest;
 import com.example.starter_project_2025.system.exam.interview.service.ExamInterviewService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -11,6 +13,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -30,8 +33,18 @@ public class ExamInterviewController {
         return ResponseEntity.ok(interviewService.listAttempts(examId));
     }
 
+    @GetMapping("/student/current")
+    @PreAuthorize("hasAuthority('EXAM_READ') or hasAuthority('EXAM_TAKE')")
+    @Operation(summary = "Get current student's interview session and asked questions (without interviewer notes/scores)")
+    public ResponseEntity<StudentInterviewSessionDTO> getStudentCurrentInterview(
+            @PathVariable Long examId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(interviewService.getStudentCurrentInterview(examId, principal));
+    }
+
     @GetMapping("/attempts/{attemptId}/questions")
-    @PreAuthorize("hasAuthority('EXAM_READ')")
+    @PreAuthorize("hasAuthority('EXAM_UPDATE')")
     @Operation(summary = "List live interview questions asked in an attempt")
     public ResponseEntity<List<InterviewQuestionDTO>> listQuestions(
             @PathVariable Long examId,
