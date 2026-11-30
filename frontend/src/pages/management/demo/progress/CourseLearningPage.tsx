@@ -347,7 +347,7 @@ export function CourseLearningPage() {
                         {["QUIZ", "EXAM", "ASSIGNMENT"].includes(currentLesson.contentType)
                           ? <div role="status" className="rounded-xl border p-5"><h1 className="text-xl font-semibold">{currentLesson.title}</h1><p>No linked assessment is currently available.</p></div>
                           : <LessonPreview
-                              key={currentLesson.lessonId}
+                              key={`preview-${currentLesson.lessonId}`}
                               lesson={currentLesson}
                               restrictSeeking
                               onMediaEnded={isAdmin ? undefined : completionGate.markMediaEnded}
@@ -458,7 +458,7 @@ export function CourseLearningPage() {
                                       : completionGate.waitingForMedia
                                           ? `Finish the ${currentLesson.contentType === "AUDIO" ? "audio" : "video"} to complete`
                                           : !completionGate.canComplete
-                                              ? `Available in ${completionGate.secondsLeft}s`
+                                              ? <>Available in <span className="no-translate tabular-nums">{completionGate.secondsLeft}s</span></>
                                               : "Mark lesson complete"}
                             </Button></>}
 

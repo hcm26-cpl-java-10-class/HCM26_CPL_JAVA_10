@@ -437,6 +437,7 @@ Link Existing Course | Liên kết khóa học có sẵn
 Manage rubrics | Quản lý rubric
 Mark as completed | Đánh dấu hoàn thành
 Finish the video to complete | Xem hết video để hoàn thành
+Available in | Có thể bấm sau
 Finish the audio to complete | Nghe hết audio để hoàn thành
 Reschedule | Lên lịch lại
 Cancel session | Hủy buổi học

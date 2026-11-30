@@ -70,7 +70,10 @@ function resolveVideoSource(url: URL): VideoSource {
   return { kind: "unknown", src: url.toString() };
 }
 
-
+/**
+ * Bài có player phát được và báo được sự kiện "phát hết" (video file/YouTube/Vimeo, audio).
+ * Link lạ / URL lỗi không có player -> không thể xác nhận đã xem hết.
+ */
 export function requiresMediaCompletion(lesson: LessonDTO): boolean {
   const url = toSafeUrl(lesson.contentUrl);
   if (!url) return false;
@@ -135,6 +138,7 @@ function VideoPreview({
     );
   }
 
+  // Cần bắt sự kiện "xem hết" nhưng không khóa tua -> dùng player API thay cho iframe thường.
   if (onEnded && source.kind === "embed") {
     return source.provider === "youtube" ? (
       <LockedYouTubeVideo videoId={source.id} title={title} lockSeeking={false} onEnded={onEnded} />
@@ -274,6 +278,7 @@ interface LessonPreviewProps {
    * Chỉ bật ở trang học của học viên; preview của admin/teacher để mặc định (không khóa).
    */
   restrictSeeking?: boolean;
+  /** Được gọi khi video/audio phát hết (dùng để mở khóa nút hoàn thành bài). */
   onMediaEnded?: () => void;
 }
 
