@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { programApi } from "@/api/features/program.api";
 import { topicApi } from "@/api/features/topic.api";
+import { useActiveTechnicalGroups } from "@/hooks/useTechnicalGroups";
 import type { TopicItem, TrainingProgramItem, ProgramSubjectItem, ProgramStatus } from "@/types/features/content";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,18 @@ import {
 import { toast } from "sonner";
 import { Search, Trash2, ArrowLeft, ChevronRight, ChevronLeft, ChevronUp, ChevronDown, GripVertical } from "lucide-react";
 
+const FALLBACK_TECH_GROUP_OPTIONS = [
+  { value: "JAVA", label: "Java" },
+  { value: "FRONTEND", label: "Frontend" },
+  { value: "AI", label: "AI" },
+  { value: "COBOL", label: "COBOL" },
+  { value: "CPP", label: "CPP" },
+  { value: "PYTHON", label: "Python" },
+  { value: "OTHERS", label: "Others" },
+];
+
+const KNOWN_REGIONS = ["HCM", "HN", "DN", "QN", "GLOBAL", "FSA.HCM", "FSA.HN", "FSA.DN", "FSA.QN"];
+
 interface ProgramBuilderProps {
   initialProgram?: TrainingProgramItem | null;
   onBack: () => void;
@@ -26,24 +39,40 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
   const [topicSearch, setTopicSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  const KNOWN_TECH_GROUPS = ["JAVA", "FRONTEND", "AI", "COBOL", "CPP", "PYTHON", "OTHERS"];
-  const KNOWN_REGIONS = ["HCM", "HN", "DN", "QN", "GLOBAL", "FSA.HCM", "FSA.HN", "FSA.DN", "FSA.QN"];
-
-  const normalizeTechGroupValue = (raw?: string | null) => {
-    const trimmed = (raw || "").trim();
-    if (!trimmed) return "";
-    const upper = trimmed.toUpperCase();
-    return KNOWN_TECH_GROUPS.includes(upper) ? upper : trimmed;
-  };
+  const { data: activeGroups = [] } = useActiveTechnicalGroups();
 
   // Form state
   const [code, setCode] = useState(initialProgram?.code || "");
   const [name, setName] = useState(initialProgram?.name || "");
   const [version, setVersion] = useState(initialProgram?.version || "1.0");
   const [technicalGroup, setTechnicalGroup] = useState(
-    normalizeTechGroupValue(initialProgram?.technicalGroup)
+    (initialProgram?.technicalGroup || "").trim()
   );
+
+  const techGroupOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const base: Array<{ value: string; label: string }> = [];
+    if (activeGroups.length > 0) {
+      for (const g of activeGroups) {
+        const groupName = (g.name || "").trim();
+        if (groupName && !seen.has(groupName.toLowerCase())) {
+          seen.add(groupName.toLowerCase());
+          base.push({ value: groupName, label: groupName });
+        }
+      }
+    }
+    const sourceOptions = base.length > 0 ? base : FALLBACK_TECH_GROUP_OPTIONS;
+    const current = technicalGroup.trim();
+    if (!current || sourceOptions.some((opt) => opt.value === current)) {
+      return sourceOptions;
+    }
+    const matched = activeGroups.find(
+      (g) =>
+        g.code.toUpperCase() === current.toUpperCase() ||
+        g.name.toUpperCase() === current.toUpperCase()
+    );
+    return [{ value: current, label: matched ? matched.name : current }, ...sourceOptions];
+  }, [activeGroups, technicalGroup]);
   const [statusActive, setStatusActive] = useState(
     initialProgram ? initialProgram.status === "ACTIVE" : true
   );
@@ -112,6 +141,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
         name: t.name,
         version: t.version,
         durationHours: t.durationHours,
+        totalSessions: t.totalSessions,
         orderIndex: selectedTopics.length + i + 1,
       }));
       setSelectedTopics([...selectedTopics, ...toAdd]);
@@ -125,6 +155,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
         name: t.name,
         version: t.version,
         durationHours: t.durationHours,
+        totalSessions: t.totalSessions,
         orderIndex: selectedTopics.length + i + 1,
       }));
     const next = [...selectedTopics, ...toAdd].map((item, idx) => ({ ...item, orderIndex: idx + 1 }));
@@ -173,6 +204,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
         name: t.name,
         version: t.version,
         durationHours: t.durationHours,
+        totalSessions: t.totalSessions,
         orderIndex: selectedTopics.length + 1,
       },
     ].map((item, idx) => ({ ...item, orderIndex: idx + 1 }));
@@ -335,13 +367,11 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
                 <SelectValue placeholder="Select group" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="JAVA">Java</SelectItem>
-                <SelectItem value="FRONTEND">Frontend</SelectItem>
-                <SelectItem value="AI">AI</SelectItem>
-                <SelectItem value="COBOL">COBOL</SelectItem>
-                <SelectItem value="CPP">CPP</SelectItem>
-                <SelectItem value="PYTHON">Python</SelectItem>
-                <SelectItem value="OTHERS">Others</SelectItem>
+                {techGroupOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -470,6 +500,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
                           name: t.name,
                           version: t.version,
                           durationHours: t.durationHours,
+                          totalSessions: t.totalSessions,
                           orderIndex: selectedTopics.length + 1,
                         },
                       ].map((item, idx) => ({ ...item, orderIndex: idx + 1 }));
