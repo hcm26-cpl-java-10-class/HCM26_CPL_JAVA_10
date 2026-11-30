@@ -207,7 +207,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
   return (
     <div className="space-y-0">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="sticky top-0 z-20 -mx-6 -mt-4 mb-6 flex items-center justify-between bg-white px-6 pb-3 pt-4 border-b border-gray-200">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" onClick={onBack} className="gap-1 text-gray-600 hover:text-gray-800">
             <ArrowLeft className="size-4" />
@@ -217,18 +217,6 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
           <h1 className="text-lg font-semibold text-gray-800">
             {initialProgram ? `Training Program Edit` : "Training Program Create"}
           </h1>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={onBack} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            className="bg-[#5b52e0] hover:bg-[#4d44cb] text-white"
-            onClick={() => handleSave(statusActive)}
-            disabled={saving}
-          >
-            {saving ? "Saving..." : "Save"}
-          </Button>
         </div>
       </div>
 
@@ -559,10 +547,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
       </div>
 
       {/* Bottom action bar */}
-      <div className="flex items-center justify-between pt-5 mt-2 border-t border-gray-200">
-        <Button variant="ghost" onClick={onBack} className="text-gray-500">
-          Back to Training Program List
-        </Button>
+      <div className="flex items-center justify-end pt-5 mt-2 border-t border-gray-200">
         <div className="flex gap-2">
           <Button variant="outline" onClick={onBack} disabled={saving}>Cancel</Button>
           <Button
