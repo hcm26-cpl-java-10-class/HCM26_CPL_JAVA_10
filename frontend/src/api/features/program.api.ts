@@ -1,5 +1,13 @@
 import axiosInstance from "../axios";
-import type { TrainingProgramItem, TrainingProgramRequest, ProgramSubjectRequest, ProgramStatus } from "@/types/features/content";
+import type {
+  TrainingProgramItem,
+  TrainingProgramRequest,
+  ProgramSubjectRequest,
+  ProgramStatus,
+  ProgramClassInfo,
+  ProgramVersionInfo,
+  ProgramCompareResult,
+} from "@/types/features/content";
 import type { PageResponse } from "@/types/common/pageable";
 
 const path = "/programs";
@@ -122,6 +130,23 @@ export const programApi = {
       `${path}/import/commit`,
       items
     );
+    return res.data;
+  },
+
+  getClasses: async (id: number | string): Promise<ProgramClassInfo[]> => {
+    const res = await axiosInstance.get<ProgramClassInfo[]>(`${path}/${id}/classes`);
+    return res.data;
+  },
+
+  getVersions: async (id: number | string): Promise<ProgramVersionInfo[]> => {
+    const res = await axiosInstance.get<ProgramVersionInfo[]>(`${path}/${id}/versions`);
+    return res.data;
+  },
+
+  compare: async (baseId: number | string, targetId: number | string): Promise<ProgramCompareResult> => {
+    const res = await axiosInstance.get<ProgramCompareResult>(`${path}/compare`, {
+      params: { baseId, targetId },
+    });
     return res.data;
   },
 };

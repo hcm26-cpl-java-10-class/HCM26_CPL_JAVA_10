@@ -8,4 +8,8 @@ public interface ClassTrainingProgramRepository extends JpaRepository<ClassTrain
     Optional<ClassTrainingProgram> findByClassId(Long classId);
 
     boolean existsByProgram_Id(Long programId);
+
+    java.util.List<ClassTrainingProgram> findByProgram_Id(Long programId);
+
+    long countByProgram_Id(Long programId);
 }
