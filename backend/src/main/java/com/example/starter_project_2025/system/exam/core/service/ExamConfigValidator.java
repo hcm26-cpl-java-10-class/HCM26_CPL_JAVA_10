@@ -36,6 +36,21 @@ public class ExamConfigValidator {
                 ctx.add("fastSubmitPercent", "Fast-submission threshold must be between 1% and 50% of the exam time");
             }
         }
+        {
+            int aiMedium = r.getAiMediumThreshold() != null ? r.getAiMediumThreshold()
+                    : (existing == null ? Exam.DEFAULT_AI_MEDIUM_THRESHOLD : existing.aiMediumOrDefault());
+            int aiHigh = r.getAiHighThreshold() != null ? r.getAiHighThreshold()
+                    : (existing == null ? Exam.DEFAULT_AI_HIGH_THRESHOLD : existing.aiHighOrDefault());
+            if (aiMedium < 1 || aiMedium > 99) {
+                ctx.add("aiMediumThreshold", "AI warning threshold must be between 1 and 99");
+            }
+            if (aiHigh < 1 || aiHigh > 99) {
+                ctx.add("aiHighThreshold", "AI high-risk threshold must be between 1 and 99");
+            }
+            if (aiMedium >= aiHigh) {
+                ctx.add("aiHighThreshold", "The red threshold must be higher than the amber threshold");
+            }
+        }
         LatePolicy latePolicy = r.getLatePolicy() != null ? r.getLatePolicy()
                 : (existing == null ? LatePolicy.NOT_ALLOWED : existing.getLatePolicy());
         Integer penalty = r.getLatePenaltyPercent() != null ? r.getLatePenaltyPercent()

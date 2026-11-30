@@ -156,6 +156,28 @@ public class Exam extends BaseEntity {
         return fastSubmitPercent != null ? fastSubmitPercent : DEFAULT_FAST_SUBMIT_PERCENT;
     }
 
+    // ---- Nguong canh bao AI (% bai viet/code nghi do AI) theo tung de thi; null = dung mac dinh 30 / 70 ----
+    public static final int DEFAULT_AI_MEDIUM_THRESHOLD = 30;
+    public static final int DEFAULT_AI_HIGH_THRESHOLD = 70;
+
+    /** Tu muc nay tro len bai bi canh bao "Possibly AI" (mau vang). */
+    private Integer aiMediumThreshold;
+    /** Tu muc nay tro len bai bi canh bao "Likely AI" (mau do). */
+    private Integer aiHighThreshold;
+
+    public int aiMediumOrDefault() {
+        return aiMediumThreshold != null ? aiMediumThreshold : DEFAULT_AI_MEDIUM_THRESHOLD;
+    }
+
+    public int aiHighOrDefault() {
+        return aiHighThreshold != null ? aiHighThreshold : DEFAULT_AI_HIGH_THRESHOLD;
+    }
+
+    /** LOW / MEDIUM / HIGH cua mot ty le AI theo nguong cua de thi nay. */
+    public String aiLevelOf(int percent) {
+        return percent >= aiHighOrDefault() ? "HIGH" : percent >= aiMediumOrDefault() ? "MEDIUM" : "LOW";
+    }
+
     /** Hien thong bao cho nguoi thi khi he thong ghi nhan vi pham. */
     @Column(nullable = false)
     @ColumnDefault("false")
