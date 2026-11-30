@@ -7,7 +7,6 @@ import { MyLearningPage } from "@/pages/management/learning";
 import { ModuleGroupsPage } from "@/pages/management/fams/ModuleGroupsPage";
 import { ModulesPage } from "@/pages/management/fams/ModulesPage";
 import { LocationPage } from "@/pages/management/rbac/location";
-import AuditLogPage from "@/pages/management/audit-log";
 import NotificationCenterPage from "@/pages/notifications/NotificationCenterPage";
 import EmailHistoryPage from "@/pages/communications/EmailHistoryPage";
 import EmailComposePage from "@/pages/communications/EmailComposePage";
