@@ -165,6 +165,7 @@ export interface StatusLogEntry {
 // ===================== CLASS =====================
 
 export interface ExternalClass {
+    isActive?: boolean;
     traineeSource?: "internal";
     id: number;
     code?: string;
@@ -181,6 +182,7 @@ export interface ExternalClass {
     program?: string;
     trainingProgram?: string;
     classAdmin?: string;
+    classAdminId?: number | null;
     enrolledTrainees?: number;
     masterTrainer?: string;
     masterTrainerId?: number | null;
@@ -195,6 +197,7 @@ export interface ExternalClass {
     keyProgram?: string;
     globalSe?: string;
     jobRecommendation?: string;
+    hasSchedule?: boolean;
 }
 
 export interface ExternalTrainer {
@@ -231,6 +234,8 @@ export interface OperatingInfo {
 export interface MilestoneTopic {
     id: number;
     topic: string;
+    startDate?: string;
+    endDate?: string;
     maxScore: number;
     passingScore: number;
     weightedNumber: number;
@@ -275,6 +280,7 @@ export interface TopicAssessment {
 // ===================== CLASS ACTIVITIES =====================
 
 export interface ClassActivity {
+    systemAudit?: boolean;
     id: number;
     classId: number;
     author: string;

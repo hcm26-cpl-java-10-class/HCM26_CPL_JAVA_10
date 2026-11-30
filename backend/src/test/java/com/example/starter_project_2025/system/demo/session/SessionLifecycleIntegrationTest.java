@@ -18,6 +18,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 class SessionLifecycleIntegrationTest {
 
     private static final long CLASS_ID = 101L;
@@ -74,6 +76,12 @@ class SessionLifecycleIntegrationTest {
 
     @Autowired
     private UserDetailsService userDetailsService;
+
+    @Autowired
+    private com.example.starter_project_2025.system.rbac.user.UserRepository userRepository;
+
+    @Autowired
+    private com.example.starter_project_2025.system.rbac.role.RoleRepository roleRepository;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -156,6 +164,18 @@ class SessionLifecycleIntegrationTest {
 
         performPost("/api/sessions", adminToken, sessionBody(CLASS_ID, TRAINER_ID, "Intro", NINE, ELEVEN, null))
                 .andExpect(status().isServiceUnavailable());
+        assertEquals(0, sessionRepository.count());
+    }
+
+    @Test
+    void create_SampleDirectory_Returns503AndWritesNothing() throws Exception {
+        when(externalApiService.isSampleData()).thenReturn(true);
+
+        var body = sessionBody(CLASS_ID, TRAINER_ID, "Intro", NINE, ELEVEN, null);
+        body.put("contextSource", "EXTERNAL");
+        performPost("/api/sessions", adminToken, body)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message", containsString("dữ liệu mẫu")));
         assertEquals(0, sessionRepository.count());
     }
 
@@ -288,6 +308,25 @@ class SessionLifecycleIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Intro v2"))
                 .andExpect(jsonPath("$.status").value("SCHEDULED"));
+    }
+
+    @Test
+    void legacySessionKeepsItsSourceOnEditAndRequiresVerificationForTrainerChangeOrCopy() throws Exception {
+        Session legacy = saveSession(CLASS_ID, TRAINER_ID, "Legacy", NINE, ELEVEN, "A101", Session.SessionStatus.SCHEDULED);
+        legacy.setContextSource(null);
+        sessionRepository.saveAndFlush(legacy);
+        String path = "/api/sessions/" + legacy.getId();
+
+        performPut(path, adminToken, Map.of("title", "Legacy v2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contextSource").value(nullValue()));
+        performPut(path, adminToken, Map.of("trainerId", OTHER_TRAINER_ID))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.trainerId").exists());
+        performPost(path + "/duplicate", adminToken,
+                Map.of("startTime", NINE.plusDays(1).toString(), "endTime", ELEVEN.plusDays(1).toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.contextSource").exists());
     }
 
     @Test
@@ -445,8 +484,8 @@ class SessionLifecycleIntegrationTest {
     @Test
     @DisplayName("POST /api/sessions/{id}/duplicate - a cancelled source does not pass its reason on")
     void duplicate_FromCancelled_DoesNotCopyCancellation() throws Exception {
-        Session source = saveSession(CLASS_ID, TRAINER_ID, "Intro", NINE, ELEVEN, "A101", Session.SessionStatus.CANCELLED);
-        source.setCancelReason("Trainer sick");
+        Session source = saveSession(CLASS_ID, TRAINER_ID, "Intro", NINE, ELEVEN, "A101", Session.SessionStatus.SCHEDULED);
+        source.cancel("Trainer sick");
         sessionRepository.save(source);
 
         performPost("/api/sessions/" + source.getId() + "/duplicate", adminToken,
@@ -716,13 +755,40 @@ class SessionLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("POST /api/sessions/import and GET /export - require SESSION_CREATE / SESSION_READ (403)")
-    void importExport_AsStudent_Return403() throws Exception {
+    @DisplayName("POST /api/sessions/import requires SESSION_CREATE (403 for STUDENT); GET /export requires SESSION_READ (200 for STUDENT, 403 without SESSION_READ)")
+    void importExport_PermissionsEnforced() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "sessions.csv", "text/csv", "Class ID\n1\n".getBytes(StandardCharsets.UTF_8));
 
         mockMvc.perform(multipart("/api/sessions/import").file(file).header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/sessions/export").header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isOk());
+
+        String noSessionReadEmail = "no-session-read@example.com";
+        String noPermToken = transactionTemplate.execute(status -> {
+            com.example.starter_project_2025.system.rbac.role.Role noSessionRole = roleRepository.findByName("NO_SESSION_READ")
+                    .orElseGet(() -> {
+                        com.example.starter_project_2025.system.rbac.role.Role r = new com.example.starter_project_2025.system.rbac.role.Role();
+                        r.setName("NO_SESSION_READ");
+                        r.setDescription("Role without SESSION_READ");
+                        r.setPermissions(java.util.Set.of());
+                        return roleRepository.saveAndFlush(r);
+                    });
+            com.example.starter_project_2025.system.rbac.user.User u = userRepository.findByEmail(noSessionReadEmail)
+                    .orElseGet(() -> {
+                        com.example.starter_project_2025.system.rbac.user.User created = new com.example.starter_project_2025.system.rbac.user.User();
+                        created.setEmail(noSessionReadEmail);
+                        created.setFirstName("NoPerm");
+                        created.setLastName("User");
+                        created.setPasswordHash("{noop}password");
+                        created.setIsActive(true);
+                        created.setRoles(java.util.Set.of(noSessionRole));
+                        return userRepository.saveAndFlush(created);
+                    });
+            return tokenFor(u.getEmail());
+        });
+
+        mockMvc.perform(get("/api/sessions/export").header("Authorization", "Bearer " + noPermToken))
                 .andExpect(status().isForbidden());
         assertEquals(0, sessionRepository.count());
     }
@@ -757,6 +823,7 @@ class SessionLifecycleIntegrationTest {
                                 String location, Session.SessionStatus status) {
         return sessionRepository.save(Session.builder()
                 .classId(classId)
+                .contextSource(Session.ContextSource.EXTERNAL)
                 .topicId(TOPIC_ID)
                 .trainerId(trainerId)
                 .title(title)
@@ -764,6 +831,7 @@ class SessionLifecycleIntegrationTest {
                 .endTime(end)
                 .location(location)
                 .status(status)
+                .cancelReason(status == Session.SessionStatus.CANCELLED ? "Seeded cancellation" : null)
                 .build());
     }
 

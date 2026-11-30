@@ -3,9 +3,12 @@ package com.example.starter_project_2025.system.calendar;
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.demo.session.Session;
 import com.example.starter_project_2025.system.demo.session.SessionDTO;
-import com.example.starter_project_2025.system.demo.session.SessionFilter;
 import com.example.starter_project_2025.system.demo.session.SessionService;
+import com.example.starter_project_2025.system.rbac.user.User;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -21,14 +24,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/calendar")
+@FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
+@Tag(name = "Training Calendar", description = "APIs for weekly timetable queries")
 public class CalendarController {
 
-    private final SessionService sessionService;
+    SessionService sessionService;
+    CalendarPersonalScopeResolver personalScopeResolver;
 
     private void validateDateRange(LocalDateTime from, LocalDateTime to, int page, int size) {
         if (!from.isBefore(to)) {
@@ -53,15 +59,26 @@ public class CalendarController {
         }
     }
 
-    private Long getCurrentUserId() {
+    private User getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated()) {
             Object principal = authentication.getPrincipal();
             if (principal instanceof UserPrincipal userPrincipal && userPrincipal.getUser() != null) {
-                return userPrincipal.getUser().getId();
+                return userPrincipal.getUser();
             }
         }
         return null;
+    }
+
+    private static Session.SessionStatus parseStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return Session.SessionStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     @GetMapping("/sessions")
@@ -89,6 +106,9 @@ public class CalendarController {
             @RequestParam(value = "location", required = false)
             String location,
 
+            @RequestParam(required = false)
+            Session.ContextSource contextSource,
+
             @RequestParam(value = "page", defaultValue = "0")
             int page,
 
@@ -97,34 +117,18 @@ public class CalendarController {
     ) {
         validateDateRange(from, to, page, size);
 
-        SessionFilter filter = new SessionFilter();
-        filter.setFromDate(from);
-        filter.setToDate(to);
-        if (status != null && !status.isBlank()) {
-            try {
-                filter.setStatus(List.of(Session.SessionStatus.valueOf(status.trim().toUpperCase())));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        if (classId != null) {
-            filter.setClassId(List.of(classId));
-        }
-        if (trainerId != null) {
-            filter.setTrainerId(List.of(trainerId));
-        }
-        filter.setTopicId(topicId);
-        filter.setLocation(location);
-
-        PageRequest pageable = PageRequest.of(
-                page,
-                size,
-                Sort.by(
-                        Sort.Order.asc("startTime"),
-                        Sort.Order.asc("id")
-                )
+        return sessionService.getCalendarSessions(
+                from,
+                to,
+                parseStatus(status),
+                classId,
+                trainerId,
+                topicId,
+                location,
+                contextSource,
+                null,
+                sessionPage(page, size)
         );
-
-        return sessionService.getAll(pageable, null, filter);
     }
 
     @GetMapping("/my-sessions")
@@ -143,6 +147,9 @@ public class CalendarController {
             @RequestParam(value = "classId", required = false)
             Long classId,
 
+            @RequestParam(required = false)
+            Session.ContextSource contextSource,
+
             @RequestParam(value = "page", defaultValue = "0")
             int page,
 
@@ -151,29 +158,31 @@ public class CalendarController {
     ) {
         validateDateRange(from, to, page, size);
 
-        Long currentUserId = getCurrentUserId();
-        if (currentUserId == null) {
+        User currentUser = getCurrentUser();
+        if (currentUser == null) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "User must be authenticated to view personal schedule"
             );
         }
 
-        SessionFilter filter = new SessionFilter();
-        filter.setFromDate(from);
-        filter.setToDate(to);
-        if (status != null && !status.isBlank()) {
-            try {
-                filter.setStatus(List.of(Session.SessionStatus.valueOf(status.trim().toUpperCase())));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        if (classId != null) {
-            filter.setClassId(List.of(classId));
-        }
-        filter.setTrainerId(List.of(currentUserId));
+        var scope = personalScopeResolver.resolveFor(currentUser);
+        return sessionService.getCalendarSessions(
+                from,
+                to,
+                parseStatus(status),
+                classId,
+                null,
+                null,
+                null,
+                contextSource,
+                scope,
+                sessionPage(page, size)
+        );
+    }
 
-        PageRequest pageable = PageRequest.of(
+    private static PageRequest sessionPage(int page, int size) {
+        return PageRequest.of(
                 page,
                 size,
                 Sort.by(
@@ -181,7 +190,5 @@ public class CalendarController {
                         Sort.Order.asc("id")
                 )
         );
-
-        return sessionService.getAll(pageable, null, filter);
     }
 }
