@@ -48,6 +48,20 @@ const STATUS_STYLE: Record<SecurityAlertStatus, string> = {
     DISMISSED: "bg-muted text-muted-foreground",
 };
 
+/** End of a block of `days` days counted from `from` (00:00 of the following day), like the backend. */
+function blockEnd(from: Date, days: number) {
+    const end = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+    end.setDate(end.getDate() + days);
+    return end;
+}
+
+function daysLeft(until: string | null) {
+    if (!until) return null;
+    const ms = new Date(until).getTime() - Date.now();
+    if (ms <= 0) return null;
+    return Math.max(1, Math.ceil(ms / 86_400_000));
+}
+
 function formatDateTime(value: string | null) {
     if (!value) return "—";
     return new Date(value).toLocaleString("en-GB", {
@@ -305,7 +319,9 @@ function AlertRow({
 
                 {alert.blockedUntil && (
                     <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                        Blocked until {formatDateTime(alert.blockedUntil)}
+                        This user is blocked until{" "}
+                        {formatDateTime(alert.blockedUntil)}. Manage it in
+                        Blocked users below.
                     </p>
                 )}
                 {!isOpen && alert.resolvedBy && (
@@ -323,14 +339,14 @@ function AlertRow({
             </div>
 
             <div className="flex shrink-0 gap-2">
-                {alert.userId && (
+                {isOpen && alert.userId && !alert.blockedUntil && (
                     <button
                         type="button"
                         onClick={onBlock}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-red-700"
                     >
                         <Ban className="h-3.5 w-3.5" />
-                        {alert.blockedUntil ? "Extend block" : "Block user"}
+                        Block user
                     </button>
                 )}
                 {isOpen && (
@@ -338,6 +354,7 @@ function AlertRow({
                         type="button"
                         disabled={busy}
                         onClick={onDismiss}
+                        title="Mark as reviewed (no action needed)"
                         className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 hover:bg-muted disabled:opacity-50"
                     >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -369,6 +386,9 @@ function BlockedRow({
                 </p>
                 <p className="text-xs text-muted-foreground">
                     Blocked until {formatDateTime(user.blockedUntil)}
+                    {daysLeft(user.blockedUntil) !== null
+                        ? ` (${daysLeft(user.blockedUntil)} ${daysLeft(user.blockedUntil) === 1 ? "day" : "days"} left)`
+                        : ""}
                     {user.reason ? ` · ${user.reason}` : ""}
                 </p>
             </div>
@@ -380,7 +400,7 @@ function BlockedRow({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 hover:bg-muted"
                 >
                     <CalendarPlus className="h-3.5 w-3.5" />
-                    Add days
+                    Extend
                 </button>
                 <button
                     type="button"
@@ -426,7 +446,7 @@ function BlockDialog({
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>
-                        {isExtend ? "Add more blocked days" : "Block user"}
+                        {isExtend ? "Extend block" : "Block user"}
                     </DialogTitle>
                     <DialogDescription>
                         {state.label}
@@ -439,7 +459,7 @@ function BlockDialog({
                 <div className="space-y-4">
                     <div>
                         <p className="mb-2 text-xs font-medium text-muted-foreground">
-                            {isExtend ? "Add" : "Block for"}
+                            {isExtend ? "Extend by" : "Block for"}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                             {PRESET_DAYS.map((preset) => (
@@ -469,6 +489,19 @@ function BlockDialog({
                             />
                         </div>
                     </div>
+
+                    <p className="rounded-lg bg-muted px-3 py-2 text-xs text-foreground/80">
+                        {validDays
+                            ? `${isExtend ? "New end of block" : "Blocked until"}: ${formatDateTime(
+                                  blockEnd(
+                                      isExtend && state.currentUntil
+                                          ? new Date(state.currentUntil)
+                                          : new Date(),
+                                      days,
+                                  ).toISOString(),
+                              )}`
+                            : "Enter a number of days between 1 and 365."}
+                    </p>
 
                     <div>
                         <label
