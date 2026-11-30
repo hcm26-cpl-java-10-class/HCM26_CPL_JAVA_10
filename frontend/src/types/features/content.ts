@@ -164,3 +164,58 @@ export interface TopicSyllabusDto {
   chapters: TopicChapter[];
   assessmentScheme?: TopicAssessmentItem[] | null;
 }
+
+export interface ProgramClassInfo {
+  classId: number;
+  code: string;
+  name: string;
+  status: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  plannedSize?: number | null;
+  site?: string | null;
+}
+
+export interface ProgramVersionInfo {
+  id: number;
+  code: string;
+  version: string;
+  name: string;
+  region?: string | null;
+  status: ProgramStatus;
+  subjectCount: number;
+  totalDurationHours: number;
+  classCount: number;
+  updatedAt?: string | null;
+  current: boolean;
+}
+
+export interface ProgramCompareBrief {
+  id: number;
+  code: string;
+  name: string;
+  version: string;
+  status: ProgramStatus;
+  subjectCount: number;
+  totalDurationHours: number;
+}
+
+export interface ProgramCompareResult {
+  base: ProgramCompareBrief;
+  target: ProgramCompareBrief;
+  metadataChanges: { field: string; from?: string | null; to?: string | null }[];
+  added: { code: string; name: string; version?: string | null; durationHours?: number | null; orderIndex?: number | null }[];
+  removed: { code: string; name: string; version?: string | null; durationHours?: number | null; orderIndex?: number | null }[];
+  moved: { code: string; name: string; fromOrder?: number | null; toOrder?: number | null }[];
+  durationChanged: { code: string; name: string; fromHours?: number | null; toHours?: number | null }[];
+  versionChanged: { code: string; name: string; fromVersion?: string | null; toVersion?: string | null }[];
+  summary: {
+    added: number;
+    removed: number;
+    moved: number;
+    durationChanged: number;
+    versionChanged: number;
+    metadataChanged: number;
+    durationDeltaHours: number;
+  };
+}

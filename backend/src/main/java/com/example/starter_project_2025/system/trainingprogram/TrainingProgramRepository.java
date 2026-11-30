@@ -43,6 +43,8 @@ public interface TrainingProgramRepository
 
     Optional<TrainingProgram> findByCodeAndVersion(String code, String version);
 
+    List<TrainingProgram> findByCodeIgnoreCaseOrderByIdAsc(String code);
+
     /**
      * Tìm kiếm tất cả chương trình phù hợp điều kiện.
      * Dùng cho chức năng export, không phân trang.

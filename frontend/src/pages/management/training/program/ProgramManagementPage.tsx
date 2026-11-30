@@ -6,6 +6,7 @@ import { ProgramBuilder } from "./components/ProgramBuilder";
 import { TopicDetailView } from "../topic/components/TopicDetailView";
 import type { TrainingProgramItem, TopicItem } from "@/types/features/content";
 import { topicApi } from "@/api/features/topic.api";
+import { programApi } from "@/api/features/program.api";
 import { toast } from "sonner";
 import { Layers } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -87,7 +88,16 @@ export default function ProgramManagementPage() {
 
         {view === "detail" && selectedProgram && (
           <ProgramDetailView
+            key={selectedProgram.id}
             program={selectedProgram}
+            onOpenProgram={async (programId) => {
+              try {
+                const p = await programApi.getById(programId);
+                setSelectedProgram(p);
+              } catch {
+                toast.error("Cannot load program version");
+              }
+            }}
             onBack={() => {
               setView("list");
               setSelectedProgram(null);
@@ -107,6 +117,7 @@ export default function ProgramManagementPage() {
 
         {view === "topic-detail" && selectedTopic && (
           <TopicDetailView
+            stickyHeader
             topic={selectedTopic}
             onBack={() => {
               setView("detail");

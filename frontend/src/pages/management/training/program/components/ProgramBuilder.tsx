@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Search, Trash2, ArrowLeft, ChevronRight, ChevronLeft } from "lucide-react";
+import { Search, Trash2, ArrowLeft, ChevronRight, ChevronLeft, ChevronUp, ChevronDown, GripVertical } from "lucide-react";
 
 interface ProgramBuilderProps {
   initialProgram?: TrainingProgramItem | null;
@@ -38,7 +38,6 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
   };
 
   // Form state
-  const [programType, setProgramType] = useState(initialProgram?.code?.split("_")[0] || "FR");
   const [code, setCode] = useState(initialProgram?.code || "");
   const [name, setName] = useState(initialProgram?.name || "");
   const [version, setVersion] = useState(initialProgram?.version || "1.0");
@@ -62,6 +61,8 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
 
   // Topics selection
   const [selectedTopics, setSelectedTopics] = useState<ProgramSubjectItem[]>([]);
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [dragOverId, setDragOverId] = useState<number | null>(null);
   // Highlighted in source/dest for transfer
   const [highlightedSource, setHighlightedSource] = useState<number[]>([]);
   const [highlightedDest, setHighlightedDest] = useState<number[]>([]);
@@ -161,6 +162,43 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
     setHighlightedDest((prev) => prev.filter((x) => x !== subjectId));
   };
 
+  // Move a single topic from the source list to the program (row arrow)
+  const handleAddSingle = (t: TopicItem) => {
+    if (selectedIds.has(t.id)) return;
+    const next = [
+      ...selectedTopics,
+      {
+        subjectId: t.id,
+        code: t.code,
+        name: t.name,
+        version: t.version,
+        durationHours: t.durationHours,
+        orderIndex: selectedTopics.length + 1,
+      },
+    ].map((item, idx) => ({ ...item, orderIndex: idx + 1 }));
+    setSelectedTopics(next);
+    setHighlightedSource((prev) => prev.filter((x) => x !== t.id));
+  };
+
+  // Reorder selected topics (drag & drop or up/down buttons) and renumber orderIndex
+  const reorderTopics = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+    if (fromIndex >= selectedTopics.length || toIndex >= selectedTopics.length) return;
+    const next = [...selectedTopics];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    setSelectedTopics(next.map((item, idx) => ({ ...item, orderIndex: idx + 1 })));
+  };
+
+  const handleDropOn = (targetSubjectId: number) => {
+    if (dragId == null) return;
+    const from = selectedTopics.findIndex((t) => t.subjectId === dragId);
+    const to = selectedTopics.findIndex((t) => t.subjectId === targetSubjectId);
+    reorderTopics(from, to);
+    setDragId(null);
+    setDragOverId(null);
+  };
+
   const handleSave = async (activate = false) => {
     if (!code.trim() || !name.trim() || !version.trim()) {
       toast.error("Please enter Code, Name, and Version");
@@ -224,28 +262,6 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
       <div className="grid grid-cols-[320px_1fr_1fr] gap-4 items-start">
         {/* === LEFT: Form Fields === */}
         <div className="bg-white rounded-lg border border-gray-200 p-5 shadow-sm space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold text-gray-700">
-                Type <span className="text-red-500">*</span>
-              </Label>
-              <span
-                className={`text-[10px] font-mono ${
-                  programType.length >= 50 ? "text-amber-600 font-semibold" : "text-muted-foreground"
-                }`}
-              >
-                {programType.length}/50
-              </span>
-            </div>
-            <Input
-              value={programType}
-              maxLength={50}
-              onChange={(e) => setProgramType(e.target.value)}
-              placeholder="FR, CPL, NLS..."
-              className="text-sm"
-            />
-          </div>
-
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label className="text-xs font-semibold text-gray-700">
@@ -460,14 +476,24 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
                       setSelectedTopics(next);
                     }
                   }}
-                  className={`px-4 py-2.5 cursor-pointer text-sm border-b border-gray-50 select-none transition-colors ${
+                  className={`px-4 py-2.5 cursor-pointer text-sm border-b border-gray-50 select-none transition-colors flex items-center justify-between gap-2 ${
                     highlightedSource.includes(t.id)
                       ? "bg-blue-50 text-blue-800"
                       : "hover:bg-gray-50 text-gray-700"
                   }`}
                 >
-                  <div className="font-mono text-xs font-semibold text-gray-800">{t.code} - v{t.version}</div>
-                  <div className="text-gray-700 text-xs mt-0.5 line-clamp-1">{t.name}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-mono text-xs font-semibold text-gray-800">{t.code} - v{t.version}</div>
+                    <div className="text-gray-700 text-xs mt-0.5 line-clamp-1">{t.name}</div>
+                  </div>
+                  <button
+                    type="button"
+                    title="Add to program"
+                    onClick={(e) => { e.stopPropagation(); handleAddSingle(t); }}
+                    className="shrink-0 rounded-md border border-purple-200 p-1 text-purple-600 hover:bg-purple-50 hover:border-purple-300 transition-colors"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
                 </div>
               ))
             )}
@@ -512,32 +538,90 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
             <div className="flex-1 overflow-y-auto" style={{ maxHeight: 480 }}>
               {selectedTopics.length === 0 ? (
                 <div className="p-8 text-center text-gray-400 text-sm">
-                  Double-click or select topics then press → to add
+                  Double-click or select topics then press → to add. Drag rows to reorder.
                 </div>
               ) : (
-                selectedTopics.map((t) => (
+                selectedTopics.map((t, index) => (
                   <div
                     key={t.subjectId}
+                    draggable
+                    onDragStart={(e) => {
+                      setDragId(t.subjectId);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(t.subjectId));
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverId !== t.subjectId) setDragOverId(t.subjectId);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropOn(t.subjectId);
+                    }}
+                    onDragEnd={() => {
+                      setDragId(null);
+                      setDragOverId(null);
+                    }}
                     onClick={() => handleToggleDest(t.subjectId)}
                     className={`px-4 py-2.5 border-b border-gray-50 cursor-pointer select-none flex items-center justify-between group transition-colors ${
+                      dragId === t.subjectId ? "opacity-40" : ""
+                    } ${
+                      dragOverId === t.subjectId && dragId !== null && dragId !== t.subjectId
+                        ? "border-t-2 border-t-[#5b52e0]"
+                        : ""
+                    } ${
                       highlightedDest.includes(t.subjectId)
                         ? "bg-purple-50 text-purple-800"
                         : "hover:bg-gray-50 text-gray-700"
                     }`}
                   >
+                    <button
+                      type="button"
+                      title="Remove from program"
+                      onClick={(e) => { e.stopPropagation(); handleRemoveSingle(t.subjectId); }}
+                      className="mr-2 shrink-0 rounded-md border border-gray-200 p-1 text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
+                    >
+                      <ChevronLeft className="size-4" />
+                    </button>
+                    <GripVertical className="size-4 mr-1 shrink-0 text-gray-300 group-hover:text-gray-500 cursor-grab" />
+                    <span className="mr-2 w-5 shrink-0 text-right text-[11px] font-semibold text-gray-400">
+                      {index + 1}
+                    </span>
                     <div className="flex-1 min-w-0">
                       <div className="font-mono text-xs text-purple-600">
                         [{t.code}] - v{t.version}
                       </div>
                       <div className="text-gray-700 text-xs mt-0.5 line-clamp-1">{t.name}</div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); handleRemoveSingle(t.subjectId); }}
-                      className="ml-2 text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <div className="ml-2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        title="Move up"
+                        disabled={index === 0}
+                        onClick={(e) => { e.stopPropagation(); reorderTopics(index, index - 1); }}
+                        className="text-gray-400 hover:text-[#5b52e0] disabled:opacity-30 disabled:hover:text-gray-400"
+                      >
+                        <ChevronUp className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Move down"
+                        disabled={index === selectedTopics.length - 1}
+                        onClick={(e) => { e.stopPropagation(); reorderTopics(index, index + 1); }}
+                        className="text-gray-400 hover:text-[#5b52e0] disabled:opacity-30 disabled:hover:text-gray-400"
+                      >
+                        <ChevronDown className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Remove"
+                        onClick={(e) => { e.stopPropagation(); handleRemoveSingle(t.subjectId); }}
+                        className="ml-1 text-gray-300 hover:text-red-500 transition-colors"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -547,7 +631,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
       </div>
 
       {/* Bottom action bar */}
-      <div className="flex items-center justify-end pt-5 mt-2 border-t border-gray-200">
+      <div className="flex items-center justify-center pt-5 mt-2 border-t border-gray-200">
         <div className="flex gap-2">
           <Button variant="outline" onClick={onBack} disabled={saving}>Cancel</Button>
           <Button
