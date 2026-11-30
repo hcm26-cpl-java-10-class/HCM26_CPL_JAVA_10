@@ -679,18 +679,21 @@ function BlockDialog({
     const isIp = state.mode === "block-ip";
 
     const mutation = useMutation({
-        mutationFn: () => {
+        mutationFn: async (): Promise<void> => {
             const payload = { days, reason: reason.trim() || undefined };
             if (isIp) {
-                return securityAlertApi.blockIp({
+                await securityAlertApi.blockIp({
                     ...payload,
                     ip: state.ip ?? "",
                 });
+                return;
             }
             const userId = state.userId as number;
-            return isExtend
-                ? securityAlertApi.extendBlock(userId, payload)
-                : securityAlertApi.blockUser(userId, payload);
+            if (isExtend) {
+                await securityAlertApi.extendBlock(userId, payload);
+            } else {
+                await securityAlertApi.blockUser(userId, payload);
+            }
         },
         onSuccess: onDone,
     });
