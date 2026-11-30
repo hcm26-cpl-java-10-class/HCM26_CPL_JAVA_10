@@ -2,7 +2,6 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
     clsApi,
     type ClassFilterParams,
-    type ClassPage,
 } from "@/api/features/cls.api";
 import type { ExternalClass } from "@/types";
 
@@ -27,34 +26,16 @@ export function useClasses(
 
     return useQuery({
         queryKey: hasClassId ? ["classes", String(classId)] : ["classes", params ?? "all"],
-        queryFn: async () => {
+        queryFn: async ({ signal }) => {
             if (hasClassId) {
-                const response = await clsApi.getClassById(classId);
-                return response.data as ExternalClass;
+                return (await clsApi.getClassById(classId, signal)).data;
             }
 
-            const listParams = params ?? { status: "all", size: 100 };
-            const response = await clsApi.getClasses(listParams);
-            const data = response.data;
-
-            if (Array.isArray(data)) {
-                return data as ExternalClass[];
+            if (typeof params === "object" && params.page != null) {
+                const { data } = await clsApi.getClasses(params, signal);
+                return Array.isArray(data) ? data : data.content;
             }
-
-            if (data && typeof data === "object" && "content" in data && Array.isArray((data as ClassPage).content)) {
-                const first = data as ClassPage;
-                // Class List filters and paginates locally, so it needs every server page.
-                // Explicit page requests keep their existing single-page behavior.
-                if (typeof params === "object") return first.content as ExternalClass[];
-                const remaining = await Promise.all(
-                    Array.from({ length: Math.max(0, (first.totalPages ?? 1) - 1) }, (_, index) =>
-                        clsApi.getClasses({ status: typeof params === "string" ? params : "all", page: index + 1, size: first.size }),
-                    ),
-                );
-                return [first.content, ...remaining.map(page => (page.data as ClassPage).content)].flat() as ExternalClass[];
-            }
-
-            return [] as ExternalClass[];
+            return clsApi.getAllClasses(params, signal);
         },
         enabled: enabled && (!classId || String(classId).trim().length > 0),
         staleTime: 60_000,

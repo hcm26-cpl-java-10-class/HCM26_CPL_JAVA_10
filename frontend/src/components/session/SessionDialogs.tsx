@@ -15,7 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useAssignableTrainers, useExternalRooms } from "@/hooks/useExternalLookups";
+import { useAssignableTrainers, useExternalClass, useExternalRooms } from "@/hooks/useExternalLookups";
 import { useClasses } from "@/hooks/useClasses";
 import type { SessionCancelDTO, SessionDTO, SessionDuplicateDTO, SessionRescheduleDTO } from "@/types";
 import { describeApiError } from "@/utils/api-error.utils";
@@ -45,6 +45,7 @@ import {
     type SessionFormValues,
 } from "./session-form";
 import { useSessionMutation } from "./useSessionMutation";
+import { useInternalSessionTrainers } from "./useInternalSessionTrainers";
 
 /* ───────────────────────────── shared building blocks ───────────────────────────── */
 
@@ -261,9 +262,16 @@ function SessionFormDialog({ action, onClose }: { action: FormAction; onClose: (
     const [errors, setErrors] = useState<SessionFormErrors>({});
     const [formError, setFormError] = useState<string | null>(null);
 
-    const trainers = useAssignableTrainers();
+    const internalContext = mode === "create" || session?.contextSource === "INTERNAL";
+    const isExternal = session?.contextSource === "EXTERNAL";
+    const unknownSource = !internalContext && !isExternal;
+    const externalTrainers = useAssignableTrainers(isExternal);
+    const internalTrainers = useInternalSessionTrainers(internalContext);
+    const trainers = internalContext ? internalTrainers : externalTrainers;
     const classes = useClasses({ enabled: classIsPickable });
-    const currentClass = useClasses({ classId: values.classId, enabled: !!values.classId });
+    const currentClass = useClasses({ classId: values.classId, enabled: !!values.classId && internalContext });
+    const externalClass = useExternalClass(isExternal && values.classId ? values.classId : undefined);
+    const classItem = internalContext ? currentClass.data : isExternal ? externalClass.data : undefined;
 
     const mutation = useSessionMutation<SessionDTO>({
         mutationFn: (payload) => (session ? sessionApi.update(String(idOf(session)), payload) : sessionApi.create(payload)),
@@ -285,7 +293,10 @@ function SessionFormDialog({ action, onClose }: { action: FormAction; onClose: (
         setFormError(null);
         if (Object.keys(found).length > 0) return;
 
-        mutation.mutate(mode === "create" ? buildCreatePayload(values) : buildUpdatePayload(values, initial), {
+        const payload: SessionDTO = mode === "create"
+            ? { ...buildCreatePayload(values), contextSource: "INTERNAL" }
+            : buildUpdatePayload(values, initial);
+        mutation.mutate(payload, {
             onError: (error) => {
                 const info = describeApiError(error);
                 setErrors(mapServerFieldErrors(info.fieldErrors));
@@ -294,14 +305,14 @@ function SessionFormDialog({ action, onClose }: { action: FormAction; onClose: (
         });
     };
 
-    const classText = currentClass.data
-        ? `${classTitle(currentClass.data)}${currentClass.data.code && currentClass.data.name ? ` · ${currentClass.data.name}` : ""}`
+    const classText = classItem
+        ? `${classTitle(classItem)}${classItem.code && classItem.name ? ` · ${classItem.name}` : ""}`
         : values.classId
           ? `Class #${values.classId}`
           : "";
 
     const trainerOptions = (() => {
-        const options = (trainers.data ?? [])
+        const options = (unknownSource ? [] : trainers.data ?? [])
             .map((trainer) => ({
                 id: trainer.id,
                 label: `${trainer.name || `Trainer #${trainer.id}`}${trainer.email ? ` (${trainer.email})` : ""}`,
@@ -311,7 +322,7 @@ function SessionFormDialog({ action, onClose }: { action: FormAction; onClose: (
         const currentId = session?.trainerId;
         if (currentId != null && !options.some((option) => option.id === currentId)) {
             // keep the saved trainer selectable (and visible) even when they are no longer active
-            options.unshift({ id: currentId, label: `Trainer #${currentId}${trainers.data ? " (not active)" : ""}` });
+            options.unshift({ id: currentId, label: `Trainer #${currentId}${!unknownSource && trainers.data ? " (not active)" : ""}` });
         }
 
         return options;
@@ -399,10 +410,12 @@ function SessionFormDialog({ action, onClose }: { action: FormAction; onClose: (
                         />
                     </FormField>
 
-                    <FormField id={`${id}-trainer`} label="Trainer" required error={errors.trainerId}>
+                    <FormField id={`${id}-trainer`} label="Trainer" required error={errors.trainerId}
+                        hint={unknownSource ? "Cần xác minh nguồn buổi học trước khi đổi giảng viên." : undefined}>
                         <NativeSelect
                             id={`${id}-trainer`}
                             value={values.trainerId}
+                            disabled={unknownSource}
                             onChange={(event) => setField("trainerId", event.target.value)}
                             {...describedBy(`${id}-trainer`, errors.trainerId)}
                         >
@@ -413,9 +426,9 @@ function SessionFormDialog({ action, onClose }: { action: FormAction; onClose: (
                                 </option>
                             ))}
                         </NativeSelect>
-                        {trainers.isError ? (
+                        {!unknownSource && trainers.isError ? (
                             <p className="text-xs text-destructive">
-                                {describeApiError(trainers.error).message}{" "}
+                                {internalContext ? "Không tải được danh mục giảng viên nội bộ." : describeApiError(trainers.error).message}{" "}
                                 <button type="button" className="underline" onClick={() => void trainers.refetch()}>
                                     Retry
                                 </button>

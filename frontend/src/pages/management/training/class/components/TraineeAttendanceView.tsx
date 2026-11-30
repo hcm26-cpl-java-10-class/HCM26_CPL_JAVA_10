@@ -14,9 +14,10 @@ import {
     ShieldAlert,
     Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { utils, writeFile } from "xlsx";
+import { externalApi } from "@/api/features/external.api";
 import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
 import { NativeSelect } from "@/components/common/NativeSelect";
 import { Badge } from "@/components/ui/badge";
@@ -305,7 +306,7 @@ const AUTO_DEFAULT_NOTES = new Set([
     "Arrived late",
 ]);
 
-function recalculateRecordFromLogs(
+export function recalculateRecordFromLogs(
     traineeId: number,
     logs: TraineeAttendanceLogItem[],
     todayIso: string = getTodayLocalIsoDate(),
@@ -339,7 +340,7 @@ export function resetClassAttendanceStoreForTest() {
     classAttendanceStore.clear();
 }
 
-function getOrInitClassAttendanceState(
+export function getOrInitClassAttendanceState(
     classId: string,
     trainees: Trainee[],
     expectedStartDate = "2026-10-01",
@@ -424,6 +425,68 @@ function getOrInitClassAttendanceState(
     };
     classAttendanceStore.set(classId, nextState);
     return nextState;
+}
+
+/**
+ * Fetches class attendance from the backend API and merges it into the in-memory store.
+ * Fails silently when the endpoint is unavailable (e.g. unmocked offline environments).
+ */
+export async function fetchAndHydrateClassAttendance(
+    classId: string,
+    trainees: Trainee[],
+    expectedStartDate: string,
+    expectedEndDate: string,
+    todayIso: string = getTodayLocalIsoDate(),
+    shouldCommit?: () => boolean,
+): Promise<ClassAttendanceState | null> {
+    const synced = getOrInitClassAttendanceState(
+        classId,
+        trainees,
+        expectedStartDate,
+        expectedEndDate,
+    );
+    const remote = await externalApi.getClassAttendance(classId).catch(() => null);
+    if (shouldCommit && !shouldCommit()) return null;
+    if (!remote?.recordsByTraineeId) {
+        return null;
+    }
+    const entries = Object.entries(remote.recordsByTraineeId);
+    if (entries.length === 0) return null;
+
+    const hasAnyMatchedTrainee = trainees.some(
+        (t) => remote.recordsByTraineeId[String(t.id)] !== undefined,
+    );
+    if (trainees.length > 0 && !hasAnyMatchedTrainee) {
+        return null;
+    }
+
+    const remoteRecords: Record<number, TraineeAttendanceRecord> = {};
+    for (const [key, value] of entries) {
+        const tid = Number(key);
+        if (!Number.isFinite(tid) || !value) continue;
+        remoteRecords[tid] = recalculateRecordFromLogs(tid, value.logs ?? [], todayIso);
+    }
+
+    const remoteConducted =
+        typeof remote.conductedSessions === "number" && remote.conductedSessions > 0
+            ? remote.conductedSessions
+            : synced.conductedSessions;
+    const remotePlanned =
+        typeof remote.plannedSessions === "number" && remote.plannedSessions > 0
+            ? Math.max(remote.plannedSessions, remoteConducted)
+            : synced.plannedSessions;
+
+    const hydrated: ClassAttendanceState = {
+        ...synced,
+        conductedSessions: Math.max(synced.conductedSessions, remoteConducted),
+        plannedSessions: Math.max(synced.plannedSessions, remotePlanned),
+        recordsByTraineeId: {
+            ...synced.recordsByTraineeId,
+            ...remoteRecords,
+        },
+    };
+    classAttendanceStore.set(classId, hydrated);
+    return hydrated;
 }
 
 export type AttendanceStatusLabel = "Eligible" | "At Risk" | "Disqualified";
@@ -540,7 +603,10 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
     const [logEditReason, setLogEditReason] = useState("");
     const [logModalError, setLogModalError] = useState("");
 
+    const hasLocalMutationRef = useRef(false);
+
     useEffect(() => {
+        hasLocalMutationRef.current = false;
         const synced = getOrInitClassAttendanceState(
             classId,
             trainees,
@@ -548,14 +614,47 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
             expectedEndDate,
         );
         setAttendanceState(synced);
-    }, [classId, expectedEndDate, expectedStartDate, trainees]);
+
+        let cancelled = false;
+        void fetchAndHydrateClassAttendance(
+            classId,
+            trainees,
+            expectedStartDate,
+            expectedEndDate,
+            todayIso,
+            () => !cancelled && !hasLocalMutationRef.current,
+        ).then((hydrated) => {
+            if (!cancelled && !hasLocalMutationRef.current && hydrated) {
+                setAttendanceState(hydrated);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [classId, expectedEndDate, expectedStartDate, todayIso, trainees]);
 
     const updateAttendanceState = (updater: (prev: ClassAttendanceState) => ClassAttendanceState) => {
-        setAttendanceState((prev) => {
-            const next = updater(prev);
-            classAttendanceStore.set(classId, next);
-            return next;
-        });
+        hasLocalMutationRef.current = true;
+        const next = updater(attendanceState);
+        classAttendanceStore.set(classId, next);
+        setAttendanceState(next);
+
+        void externalApi
+            .saveClassAttendance(classId, {
+                conductedSessions: next.conductedSessions,
+                plannedSessions: next.plannedSessions,
+                expectedStartDate: next.expectedStartDate,
+                expectedEndDate: next.expectedEndDate,
+                trainees: trainees.map((t) => ({
+                    id: t.id,
+                    studentId: formatFptStudentIdForSite(t.fptAccount || t.code, classSite, t.id),
+                    fullName: t.fullName,
+                    personalEmail: t.personalEmail || t.email,
+                })),
+                recordsByTraineeId: next.recordsByTraineeId,
+            })
+            .catch(() => {});
     };
 
     const computedRows = useMemo(() => {
@@ -662,7 +761,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
     const handleExportReport = () => {
         if (sortedRows.length === 0) {
-            toast.info("No attendance records to export.");
+            toast.info("Không có dữ liệu điểm danh để xuất.");
             return;
         }
         const exportRows = sortedRows.map((row, index) => ({
@@ -797,7 +896,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
         if (nextSessionNum > attendanceState.conductedSessions + 1 || scheduledDate > todayIso) {
             loadSessionIntoModal(nextSessionNum, attendanceState);
             toast.warning(
-                `Cannot take attendance for a future date (Session scheduled for ${scheduledDate}).`,
+                `Chưa thể điểm danh buổi tương lai (ngày dự kiến ${scheduledDate}).`,
             );
             return;
         }
@@ -826,7 +925,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
     const handleMarkAllPresent = () => {
         if (isFutureSession) {
-            toast.error(`Cannot take attendance for a future date (Session scheduled for ${sessionDate}).`);
+            toast.error(`Chưa thể điểm danh buổi tương lai (ngày dự kiến ${sessionDate}).`);
             return;
         }
         const nextMarks: Record<number, SessionAttendanceMark> = { ...dailyMarks };
@@ -852,7 +951,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
         // Strict Date-Based Future Locking (session.date > today or outside class bounds)
         if (sessionDate > todayIso || selectedSessionNumber > attendanceState.conductedSessions + 1) {
-            const msg = `Cannot take attendance for a future date (Session scheduled for ${sessionDate}).`;
+            const msg = `Chưa thể điểm danh buổi tương lai (ngày dự kiến ${sessionDate}).`;
             setAttendanceFormError(msg);
             toast.error(msg);
             return;
@@ -874,7 +973,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
         });
 
         if (missingExcusedNoteTrainee) {
-            const msg = `Note / Reason is required when marking ${missingExcusedNoteTrainee.fullName} as Excused.`;
+            const msg = `Cần ghi lý do vắng có phép cho ${missingExcusedNoteTrainee.fullName}.`;
             setAttendanceFormError(msg);
             toast.error(msg);
             return;
@@ -882,7 +981,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
         // Validate mandatory Audit Reason when modifying any trainee's status in a Past Session
         if (isPastSession && modifiedPastTrainees.length > 0 && !auditReason.trim()) {
-            const msg = "Audit Reason for Modification is required when updating past session attendance.";
+            const msg = "Cần nhập lý do khi sửa điểm danh buổi đã học.";
             setAttendanceFormError(msg);
             toast.error(msg);
             return;
@@ -1061,7 +1160,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
         setLogModalError("");
 
         if (changedLogSessions.length > 0 && !logEditReason.trim()) {
-            const msg = "Reason for Edit is required when changing a past session's attendance status.";
+            const msg = "Cần nhập lý do khi đổi trạng thái điểm danh buổi đã học.";
             setLogModalError(msg);
             toast.error(msg);
             return;
@@ -1130,7 +1229,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
             {/* Header & Action Bar */}
             <div className="flex shrink-0 flex-col gap-2.5 rounded-lg border bg-muted/20 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <h2 className="text-base font-semibold text-foreground sm:text-lg">
-                    Attendance &amp; Absence Statistics
+                    Thống kê chuyên cần
                 </h2>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -1142,7 +1241,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                         className="h-8"
                     >
                         <Download className="size-3.5" aria-hidden />
-                        <span>Export Report</span>
+                        <span>Xuất báo cáo</span>
                     </Button>
                     <Button
                         type="button"
@@ -1151,7 +1250,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                         className="h-8 bg-[#283593] text-white hover:bg-[#1a237e] dark:bg-blue-600 dark:hover:bg-blue-500"
                     >
                         <ClipboardCheck className="size-3.5" aria-hidden />
-                        <span>Take Attendance</span>
+                        <span>Điểm danh</span>
                     </Button>
                 </div>
             </div>
@@ -1173,7 +1272,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                     <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
                             <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                Class Attendance Rate
+                                Tỷ lệ chuyên cần
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                                 <p
@@ -1183,7 +1282,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                     {summaryStats.classAttendanceRate}%
                                 </p>
                                 <p className="truncate text-[11px] text-muted-foreground">
-                                    Eligible (&lt; 10% Absent) across {trainees.length} trainees
+                                    Đủ điều kiện (vắng dưới 10%) across {trainees.length} trainees
                                 </p>
                             </div>
                         </div>
@@ -1193,7 +1292,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                     </div>
                 </button>
 
-                {/* 2. At Risk (10% - 19% Absent) */}
+                {/* 2. Có nguy cơ (vắng 10%–19%) */}
                 <button
                     type="button"
                     aria-pressed={statusFilter === "At Risk"}
@@ -1208,7 +1307,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                     <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
                             <span className="block text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                                At Risk (10% - 19% Absent)
+                                Có nguy cơ (vắng 10%–19%)
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                                 <p
@@ -1219,7 +1318,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                     {summaryStats.atRiskCount === 1 ? "Trainee" : "Trainees"}
                                 </p>
                                 <p className="truncate text-[11px] text-amber-700/80 dark:text-amber-300/80">
-                                    Approaching maximum absence threshold
+                                    Gần ngưỡng vắng tối đa
                                 </p>
                             </div>
                         </div>
@@ -1244,7 +1343,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                     <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
                             <span className="block text-[11px] font-semibold uppercase tracking-wider text-rose-800 dark:text-rose-300">
-                                Critical (&gt;= 20% Absent)
+                                Vượt ngưỡng (vắng từ 20%)
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                                 <p
@@ -1255,7 +1354,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                     {summaryStats.criticalCount === 1 ? "Trainee" : "Trainees"}
                                 </p>
                                 <p className="truncate text-[11px] text-rose-700/80 dark:text-rose-300/80">
-                                    Disqualified — Exceeded allowed absence limit
+                                    Không đủ điều kiện do vượt ngưỡng vắng
                                 </p>
                             </div>
                         </div>
@@ -1274,8 +1373,8 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                         aria-hidden
                     />
                     <Input
-                        aria-label="Search attendance trainees"
-                        placeholder="Search by name or student ID..."
+                        aria-label="Tìm học viên để điểm danh"
+                        placeholder="Tìm theo tên hoặc mã học viên..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         className="h-8.5 pl-9 text-sm"
@@ -1284,7 +1383,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
                 <div className="w-full sm:w-56">
                     <NativeSelect
-                        aria-label="Filter by Attendance Status"
+                        aria-label="Lọc trạng thái chuyên cần"
                         value={statusFilter}
                         onChange={(e) =>
                             setStatusFilter(
@@ -1293,10 +1392,10 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                         }
                         className="h-8.5 text-sm"
                     >
-                        <option value="">All Attendance Statuses</option>
-                        <option value="Eligible">Eligible (&lt; 10% Absent)</option>
-                        <option value="At Risk">At Risk (10% - 19% Absent)</option>
-                        <option value="Disqualified">Disqualified (&gt;= 20% Absent)</option>
+                        <option value="">Tất cả trạng thái chuyên cần</option>
+                        <option value="Eligible">Đủ điều kiện (vắng dưới 10%)</option>
+                        <option value="At Risk">Có nguy cơ (vắng 10%–19%)</option>
+                        <option value="Disqualified">Không đủ điều kiện (vắng từ 20%)</option>
                     </NativeSelect>
                 </div>
             </div>
@@ -1304,19 +1403,19 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
             {/* Expanded Single-Scroll Attendance Table */}
             <div className="flex-1 min-h-0 max-h-[calc(100vh-300px)] w-full overflow-x-auto overflow-y-auto rounded-md border">
                 <table
-                    aria-label="Trainee Attendance Table"
+                    aria-label="Bảng điểm danh học viên"
                     className="w-full caption-bottom border-separate border-spacing-0 text-sm [&_td]:border-r [&_td]:border-b [&_td:last-child]:border-r-0 [&_tbody_tr:last-child_td]:border-b-0 [&_th]:border-r [&_th:last-child]:border-r-0"
                 >
                     <TableHeader className="sticky top-0 z-20 bg-slate-50 dark:bg-slate-900">
                         <TableRow className="hover:bg-transparent">
                             <TableHead className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[5%] text-center")}>
-                                No.
+                                STT
                             </TableHead>
                             <TableHead className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[16%] text-left")}>
-                                Full Name
+                                Họ tên
                             </TableHead>
                             <TableHead className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[10%] text-left")}>
-                                Student ID
+                                Mã học viên
                             </TableHead>
                             <TableHead className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[20%] text-left")}>
                                 Email
@@ -1326,7 +1425,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[11%] text-center")}
                             >
                                 <SortableHeaderButton
-                                    label="Attended / Total"
+                                    label="Tham gia / Tổng số"
                                     columnKey="attended"
                                     sortKey={sortKey}
                                     sortDir={sortDir}
@@ -1338,7 +1437,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[15%] text-center")}
                             >
                                 <SortableHeaderButton
-                                    label="Absent (Excused / Unexcused)"
+                                    label="Vắng (có phép / không phép)"
                                     columnKey="absent"
                                     sortKey={sortKey}
                                     sortDir={sortDir}
@@ -1350,7 +1449,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[7%] text-center")}
                             >
                                 <SortableHeaderButton
-                                    label="Late"
+                                    label="Đi muộn"
                                     columnKey="late"
                                     sortKey={sortKey}
                                     sortDir={sortDir}
@@ -1362,7 +1461,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[10%] text-left")}
                             >
                                 <SortableHeaderButton
-                                    label="Absent Rate (Max 20%)"
+                                    label="Tỷ lệ vắng (tối đa 20%)"
                                     columnKey="absentRate"
                                     sortKey={sortKey}
                                     sortDir={sortDir}
@@ -1370,7 +1469,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 />
                             </TableHead>
                             <TableHead className={cn(ATTENDANCE_STICKY_HEADER_CLASS, "w-[6%] text-center")}>
-                                Attendance Status
+                                Trạng thái chuyên cần
                             </TableHead>
                         </TableRow>
                     </TableHeader>
@@ -1381,7 +1480,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 <TableCell colSpan={9} className="py-12 text-center text-muted-foreground">
                                     <div className="flex flex-col items-center gap-2">
                                         <Users className="size-7 text-muted-foreground/70" aria-hidden />
-                                        <p className="text-sm">No trainees match your filter criteria.</p>
+                                        <p className="text-sm">Không có học viên phù hợp với bộ lọc.</p>
                                     </div>
                                 </TableCell>
                             </TableRow>
@@ -1416,7 +1515,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
                                         <TableCell className="px-3 py-2 text-left">
                                             <TooltipWrapper
-                                                content="Click to view attendance logs"
+                                                content="Xem lịch sử điểm danh"
                                                 side="bottom"
                                                 portal={false}
                                                 contentClassName="z-10"
@@ -1424,8 +1523,8 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                                 <button
                                                     type="button"
                                                     onClick={() => handleOpenLogsModal(trainee)}
-                                                    aria-label={`View Logs for ${trainee.fullName}`}
-                                                    title="Click to view attendance logs"
+                                                    aria-label={`Xem lịch sử điểm danh của ${trainee.fullName}`}
+                                                    title="Xem lịch sử điểm danh"
                                                     className="w-fit cursor-pointer text-left text-sm font-medium whitespace-nowrap text-blue-600 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring dark:text-blue-400"
                                                 >
                                                     {trainee.fullName}
@@ -1511,7 +1610,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                     className="gap-1.5 font-medium"
                 >
                     <ArrowLeft className="size-4" aria-hidden />
-                    <span>Back to Trainee List</span>
+                    <span>Về danh sách học viên</span>
                 </Button>
             </div>
 
@@ -1522,33 +1621,33 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                         <DialogTitle className="flex flex-wrap items-center gap-2">
                             <ClipboardCheck className="size-5 text-blue-600" aria-hidden />
                             <span>
-                                Take Daily Attendance — Session #{selectedSessionNumber}
+                                Điểm danh ngày — Buổi #{selectedSessionNumber}
                             </span>
                             {isFutureSession ? (
                                 <Badge
                                     variant="secondary"
                                     className="border border-rose-300 bg-rose-100 text-xs font-semibold text-rose-800 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
                                 >
-                                    Upcoming - Locked
+                                    Sắp tới (chưa thể điểm danh)
                                 </Badge>
                             ) : isPastSession ? (
                                 <Badge
                                     variant="secondary"
                                     className="border border-amber-300 bg-amber-100 text-xs font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
                                 >
-                                    Editing Past Session
+                                    Đang sửa buổi đã học
                                 </Badge>
                             ) : (
                                 <Badge
                                     variant="secondary"
                                     className="border border-emerald-200 bg-emerald-100 text-xs font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
                                 >
-                                    Current Active Session
+                                    Buổi học hiện tại
                                 </Badge>
                             )}
                         </DialogTitle>
                         <DialogDescription>
-                            Select a session and mark attendance status for active trainees in{" "}
+                            Chọn buổi học và điểm danh học viên đang học trong lớp{" "}
                             <strong>{classItem.code ?? classItem.name}</strong> (Schedule:{" "}
                             {expectedStartDate} to {expectedEndDate}). Future sessions (date &gt;{" "}
                             {todayIso}) are strictly locked.
@@ -1560,11 +1659,11 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                         <div className="grid gap-3 sm:grid-cols-3">
                             <div className="space-y-1.5">
                                 <Label htmlFor="attendance-session-select">
-                                    Attendance Session <span className="text-destructive">*</span>
+                                    Buổi điểm danh <span className="text-destructive">*</span>
                                 </Label>
                                 <NativeSelect
                                     id="attendance-session-select"
-                                    aria-label="Select Attendance Session"
+                                    aria-label="Chọn buổi điểm danh"
                                     value={String(selectedSessionNumber)}
                                     onChange={(e) => handleSessionSelectChange(Number(e.target.value))}
                                 >
@@ -1583,10 +1682,10 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                                 sNum === attendanceState.conductedSessions + 1);
                                         const isCompleted = !isFuture && !isCurrent;
                                         const label = isCompleted
-                                            ? `Session #${padded} (${schedDate}) — Completed (Editable with Audit Reason)`
+                                            ? `Buổi #${padded} (${schedDate}) — Đã hoàn thành (cần lý do khi sửa)`
                                             : isCurrent
-                                              ? `Session #${padded} (${schedDate}) — Today (Current Session)`
-                                              : `Session #${padded} (${schedDate}) — Upcoming - Locked`;
+                                              ? `Buổi #${padded} (${schedDate}) — Hôm nay (buổi hiện tại)`
+                                              : `Buổi #${padded} (${schedDate}) — Sắp tới (chưa thể điểm danh)`;
                                         return (
                                             <option key={sNum} value={sNum} disabled={isFuture}>
                                                 {label}
@@ -1598,11 +1697,11 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="attendance-session-date">
-                                    Session Date <span className="text-destructive">*</span>
+                                    Ngày học <span className="text-destructive">*</span>
                                 </Label>
                                 <Input
                                     id="attendance-session-date"
-                                    aria-label="Session Date"
+                                    aria-label="Ngày học"
                                     type="date"
                                     min={expectedStartDate}
                                     max={maxSelectableDate}
@@ -1615,11 +1714,11 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                             </div>
 
                             <div className="space-y-1.5">
-                                <Label htmlFor="attendance-session-topic">Session Topic / Note</Label>
+                                <Label htmlFor="attendance-session-topic">Chuyên đề hoặc ghi chú</Label>
                                 <Input
                                     id="attendance-session-topic"
-                                    aria-label="Session Topic"
-                                    placeholder="e.g. Session 21: Spring Boot Security"
+                                    aria-label="Chuyên đề"
+                                    placeholder="Ví dụ: Buổi 21 - Spring Boot Security"
                                     value={sessionTopic}
                                     onChange={(e) => setSessionTopic(e.target.value)}
                                 />
@@ -1635,8 +1734,8 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                             >
                                 <AlertTriangle className="size-4 shrink-0 text-rose-600" aria-hidden />
                                 <span>
-                                    Cannot take attendance for a future date (Session scheduled for{" "}
-                                    {sessionDate || "future date"}).
+                                    Chưa thể điểm danh buổi tương lai (ngày dự kiến{" "}
+                                    {sessionDate || "ngày tương lai"}).
                                 </span>
                             </div>
                         )}
@@ -1649,21 +1748,21 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                         htmlFor="attendance-audit-reason"
                                         className="text-xs font-semibold text-amber-900 dark:text-amber-200"
                                     >
-                                        Audit Reason for Modification{" "}
+                                        Lý do chỉnh sửa{" "}
                                         {modifiedPastTrainees.length > 0 && (
                                             <span className="text-destructive">*</span>
                                         )}
                                     </Label>
                                     <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
                                         {modifiedPastTrainees.length === 0
-                                            ? "No status changes staged yet"
+                                            ? "Chưa có thay đổi trạng thái"
                                             : `${modifiedPastTrainees.length} trainee status change(s) staged`}
                                     </span>
                                 </div>
                                 <Input
                                     id="attendance-audit-reason"
-                                    aria-label="Audit Reason for Modification"
-                                    placeholder="e.g. Late medical certificate submitted, Data entry correction..."
+                                    aria-label="Lý do chỉnh sửa"
+                                    placeholder="Ví dụ: bổ sung giấy xác nhận, sửa dữ liệu nhập sai..."
                                     value={auditReason}
                                     onChange={(e) => {
                                         setAuditReason(e.target.value);
@@ -1685,7 +1784,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2">
                             <span className="text-xs text-muted-foreground">
-                                Quick Action: Reset all active trainees to Present with one click.
+                                Đánh dấu có mặt cho toàn bộ học viên đang học.
                             </span>
                             <Button
                                 type="button"
@@ -1696,18 +1795,18 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 className="h-8 border-emerald-600 text-xs text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-500 dark:text-emerald-300"
                             >
                                 <CheckCircle2 className="mr-1.5 size-3.5" aria-hidden />
-                                Mark All Present
+                                Đánh dấu tất cả có mặt
                             </Button>
                         </div>
 
                         <div className="max-h-80 overflow-y-auto rounded-md border">
-                            <Table aria-label="Daily Attendance Roll Call">
+                            <Table aria-label="Danh sách điểm danh theo buổi">
                                 <TableHeader className="sticky top-0 z-10 bg-muted/50">
                                     <TableRow>
                                         <TableHead className="w-10 px-2.5 text-center">#</TableHead>
-                                        <TableHead className="w-48 px-2.5">Trainee</TableHead>
-                                        <TableHead className="w-80 px-2.5">Attendance Status</TableHead>
-                                        <TableHead className="px-2.5">Note / Reason</TableHead>
+                                        <TableHead className="w-48 px-2.5">Học viên</TableHead>
+                                        <TableHead className="w-80 px-2.5">Trạng thái điểm danh</TableHead>
+                                        <TableHead className="px-2.5">Ghi chú hoặc lý do</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -1838,7 +1937,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
                                                         {/* Accessible Select fallback synced with segmented buttons */}
                                                         <NativeSelect
-                                                            aria-label={`Attendance status for ${trainee.fullName}`}
+                                                            aria-label={`Trạng thái điểm danh của ${trainee.fullName}`}
                                                             disabled={isInactiveOrDropped || isFutureSession}
                                                             value={currentMark}
                                                             onChange={(e) => {
@@ -1854,23 +1953,23 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                                             className="sr-only"
                                                         >
                                                             <option value="Present" disabled={isFutureSession}>
-                                                                Present
+                                                                Có mặt
                                                             </option>
                                                             <option value="Late" disabled={isFutureSession}>
-                                                                Late
+                                                                Đi muộn
                                                             </option>
                                                             <option value="Excused">
-                                                                Absent - Excused (E)
+                                                                Vắng có phép (E)
                                                             </option>
                                                             <option value="Unexcused" disabled={isFutureSession}>
-                                                                Absent - Unexcused (U)
+                                                                Vắng không phép (U)
                                                             </option>
                                                         </NativeSelect>
                                                     </div>
                                                 </TableCell>
                                                 <TableCell className="px-2.5 py-2">
                                                     <Input
-                                                        aria-label={`Attendance note for ${trainee.fullName}`}
+                                                        aria-label={`Ghi chú điểm danh của ${trainee.fullName}`}
                                                         disabled={isInactiveOrDropped || isFutureSession}
                                                         required={!isInactiveOrDropped && currentMark === "Excused"}
                                                         placeholder={
@@ -1909,7 +2008,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setTakeAttendanceOpen(false)}>
-                            Cancel
+                            Hủy
                         </Button>
                         <Button
                             type="button"
@@ -1918,7 +2017,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                             className="bg-emerald-600 text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500"
                         >
                             <Save className="mr-1.5 size-4" aria-hidden />
-                            Save Changes
+                            Lưu thay đổi
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -1930,10 +2029,10 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <History className="size-5 text-blue-600" aria-hidden />
-                            Attendance Logs — {activeLogTrainee?.fullName}
+                            Lịch sử điểm danh — {activeLogTrainee?.fullName}
                         </DialogTitle>
                         <DialogDescription>
-                            Session-by-session attendance history for{" "}
+                            Lịch sử điểm danh từng buổi của{" "}
                             <strong>{activeLogRow?.studentId}</strong> (
                             {liveDraftSummary?.attended ?? activeLogRow?.attended} /{" "}
                             {liveDraftSummary?.totalConducted ?? activeLogRow?.totalConducted} sessions attended •{" "}
@@ -1948,7 +2047,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                             <div className="rounded-md border bg-muted/25 p-3">
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                        Calculated Attendance Summary (From Session History)
+                                        Tổng hợp chuyên cần theo lịch sử điểm danh
                                     </span>
                                     <Badge
                                         variant="secondary"
@@ -1962,25 +2061,25 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 </div>
                                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                                     <div className="rounded border bg-background px-3 py-2">
-                                        <div className="text-[11px] text-muted-foreground">Attended / Total</div>
+                                        <div className="text-[11px] text-muted-foreground">Tham gia / Tổng số</div>
                                         <div className="text-sm font-bold text-foreground">
                                             {liveDraftSummary.attended} / {liveDraftSummary.totalConducted}
                                         </div>
                                     </div>
                                     <div className="rounded border bg-background px-3 py-2">
-                                        <div className="text-[11px] text-muted-foreground">Excused Absent (E)</div>
+                                        <div className="text-[11px] text-muted-foreground">Vắng có phép (E)</div>
                                         <div className="text-sm font-bold text-blue-600 dark:text-blue-400">
                                             {liveDraftSummary.excused}
                                         </div>
                                     </div>
                                     <div className="rounded border bg-background px-3 py-2">
-                                        <div className="text-[11px] text-muted-foreground">Unexcused Absent (U)</div>
+                                        <div className="text-[11px] text-muted-foreground">Vắng không phép (U)</div>
                                         <div className="text-sm font-bold text-rose-600 dark:text-rose-400">
                                             {liveDraftSummary.unexcused}
                                         </div>
                                     </div>
                                     <div className="rounded border bg-background px-3 py-2">
-                                        <div className="text-[11px] text-muted-foreground">Late Sessions (L)</div>
+                                        <div className="text-[11px] text-muted-foreground">Đi muộn (L)</div>
                                         <div className="text-sm font-bold text-amber-600 dark:text-amber-400">
                                             {liveDraftSummary.late}
                                         </div>
@@ -1988,7 +2087,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 </div>
                             </div>
 
-                            {/* Reason for Edit input when modifying session status in logs */}
+                            {/* Lý do sửa input when modifying session status in logs */}
                             <div
                                 className={cn(
                                     "rounded-md border p-3 transition-colors",
@@ -2002,7 +2101,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                         htmlFor="log-edit-reason"
                                         className="text-xs font-semibold text-foreground"
                                     >
-                                        Reason for Edit{" "}
+                                        Lý do sửa{" "}
                                         {changedLogSessions.length > 0 && (
                                             <span className="text-destructive">*</span>
                                         )}
@@ -2015,8 +2114,8 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                 </div>
                                 <Input
                                     id="log-edit-reason"
-                                    aria-label="Reason for Edit"
-                                    placeholder="Required when changing a past session's status (e.g., Late medical certificate verified)..."
+                                    aria-label="Lý do sửa"
+                                    placeholder="Nhập lý do khi sửa buổi đã học, ví dụ đã xác minh giấy xác nhận..."
                                     value={logEditReason}
                                     onChange={(e) => {
                                         setLogEditReason(e.target.value);
@@ -2038,21 +2137,21 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                             {/* Session History Logs Table */}
                             <div className="space-y-1.5">
                                 <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                    Session History ({validActiveLogs.length} Sessions)
+                                    Lịch sử điểm danh ({validActiveLogs.length} buổi)
                                 </Label>
                                 <div className="max-h-72 overflow-y-auto rounded-md border">
                                     <Table>
                                         <TableHeader className="sticky top-0 z-10 bg-muted/50">
                                             <TableRow>
                                                 <TableHead className="w-20 px-2.5 text-center text-xs">
-                                                    Session #
+                                                    Buổi #
                                                 </TableHead>
-                                                <TableHead className="w-24 px-2.5 text-xs">Date</TableHead>
-                                                <TableHead className="px-2.5 text-xs">Session Topic</TableHead>
+                                                <TableHead className="w-24 px-2.5 text-xs">Ngày</TableHead>
+                                                <TableHead className="px-2.5 text-xs">Chuyên đề</TableHead>
                                                 <TableHead className="w-40 px-2.5 text-center text-xs">
-                                                    Status
+                                                    Trạng thái
                                                 </TableHead>
-                                                <TableHead className="px-2.5 text-xs">Note &amp; Audit Trail</TableHead>
+                                                <TableHead className="px-2.5 text-xs">Ghi chú và lịch sử thay đổi</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
@@ -2101,14 +2200,14 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                                                                 )}
                                                             >
                                                                 <option value="Present" disabled={isRowFuture}>
-                                                                    Present
+                                                                    Có mặt
                                                                 </option>
                                                                 <option value="Late" disabled={isRowFuture}>
-                                                                    Late
+                                                                    Đi muộn
                                                                 </option>
-                                                                <option value="Excused">Excused</option>
+                                                                <option value="Excused">Có phép</option>
                                                                 <option value="Unexcused" disabled={isRowFuture}>
-                                                                    Unexcused
+                                                                    Không phép
                                                                 </option>
                                                             </NativeSelect>
                                                         </TableCell>
@@ -2151,7 +2250,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
 
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setActiveLogTrainee(null)}>
-                            Close
+                            Đóng
                         </Button>
                         <Button
                             type="button"
@@ -2159,7 +2258,7 @@ export function TraineeAttendanceView({ classItem, trainees, onBack }: TraineeAt
                             className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500"
                         >
                             <Save className="mr-1.5 size-4" aria-hidden />
-                            Save Changes
+                            Lưu thay đổi
                         </Button>
                     </DialogFooter>
                 </DialogContent>

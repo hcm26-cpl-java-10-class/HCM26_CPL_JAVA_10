@@ -24,7 +24,7 @@ public class TrainingCalendarService {
     public List<ObjectNode> list(Long classId) {
         var cls = requireClass(classId);
         var result = new ArrayList<ObjectNode>();
-        var live = sessions.findByClassId(classId).stream()
+        var live = sessions.findInternalByClassId(classId).stream()
             .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && s.getStatus() != Session.SessionStatus.CANCELLED)
             .sorted(Comparator.comparing(Session::getStartTime).thenComparing(Session::getId)).toList();
         {
@@ -68,7 +68,12 @@ public class TrainingCalendarService {
         var entity = new TrainingCalendar();
         entity.setClassId(classId); entity.setRevision(revision);
         entity.setName(cls.getCode() + "_Calendar_" + revision);
-        entity.setHistoryChange(sourceId == null ? "Initial training calendar" : "Adjusted calendar version");
+        var requestedNote = body.path("historyChange");
+        String defaultNote = sourceId == null ? "Initial training calendar" : "Adjusted calendar version";
+        String historyNote = requestedNote.isTextual() && !requestedNote.asText().isBlank()
+            ? requestedNote.asText().trim()
+            : defaultNote;
+        entity.setHistoryChange(historyNote.length() > 200 ? historyNote.substring(0, 200) : historyNote);
         entity.setModifiedBy(actor());
         entity.setClassStartDate(cls.getStartDate());
         entity.setActualLearningStartDate(date(body, "actualLearningStartDate"));

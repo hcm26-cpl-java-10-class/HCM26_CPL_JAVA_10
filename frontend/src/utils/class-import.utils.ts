@@ -83,12 +83,12 @@ export function parseClassWorkbook(workbook: XLSX.WorkBook) {
         for (const field of ["startDate", "endDate"] as const) {
             if (!isIsoDate(item[field])) issue(field, "Bắt buộc có ngày hợp lệ dạng YYYY-MM-DD hoặc ô ngày Excel.");
         }
-        if (isIsoDate(item.startDate) && isIsoDate(item.endDate) && item.endDate <= item.startDate) issue("endDate", "Phải sau startDate.");
-        if (item.status && item.status !== "planning") issue("status", "Lớp mới phải có trạng thái planning.");
+        if (isIsoDate(item.startDate) && isIsoDate(item.endDate) && item.endDate <= item.startDate) issue("endDate", "Phải sau ngày bắt đầu.");
+        if (item.status && item.status !== "planning") issue("status", "Lớp mới phải có trạng thái Đang lập kế hoạch (planning).");
         data.push(item);
         rowNumbers.push(row);
     });
-    if (data.length === 0 || data.length > 500) errors.push({ field: "input", message: "Mỗi lần import phải có từ 1 đến 500 lớp." });
+    if (data.length === 0 || data.length > 500) errors.push({ field: "input", message: "Mỗi lần nhập phải có từ 1 đến 500 lớp." });
     return { data, rowNumbers, errors };
 }
 
