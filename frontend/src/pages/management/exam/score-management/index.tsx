@@ -346,8 +346,12 @@ function CourseList({ onOpen }: { onOpen: (id: number) => void }) {
 
 /* ------------------------------------------------------------------ people tables */
 
-function PeopleTable({ title, description, rows, showScore, defaultOpen }: { title: string; description: string; rows: SmPerson[]; showScore?: boolean; defaultOpen?: boolean }) {
+function PeopleTable({ title, description, rows, showScore, defaultOpen, emptyText }: { title: string; description: string; rows: SmPerson[]; showScore?: boolean; defaultOpen?: boolean; emptyText?: string }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
+  // Nobody in the list: hide the table and show a single red line instead.
+  if (rows.length === 0 && emptyText) {
+    return <p className="text-sm font-medium text-red-600">{emptyText}</p>;
+  }
   return (
     <div className="space-y-2">
       <div className="flex items-start justify-between gap-3">
@@ -421,6 +425,7 @@ function ScanRowDetail({ column, scored, onClose }: { column: SmColumn; scored: 
             description="Enrolled in this course but have no score in the assessment."
             rows={report.missing}
             defaultOpen
+            emptyText="No missing students."
           />
         </>
       )}
@@ -442,6 +447,10 @@ function ExtraGradebook({ data, q, onBonus }: { data: SmGradebook; q: string; on
   const extras = data.extraStudents ?? [];
   const [open, setOpen] = useState(true);
   const visible = q ? extras.filter((s) => `${s.name} ${s.email}`.toLowerCase().includes(q)) : extras;
+  // Nobody in the extra table: hide it and show a single red line instead.
+  if (extras.length === 0) {
+    return <p className="text-sm font-medium text-red-600">No extra students.</p>;
+  }
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">

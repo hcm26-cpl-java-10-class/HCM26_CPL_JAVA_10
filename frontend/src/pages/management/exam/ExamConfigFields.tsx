@@ -315,6 +315,35 @@ export function ExamConfigFields({ title: newTitle, setTitle: setNewTitle, durat
         )}
       </div>
 
+      {/* AI-content warning thresholds (per exam, editable any time) */}
+      <div className="grid min-w-0 max-w-full gap-3 border-t pt-4 sm:col-span-2">
+        <SectionTitle>AI-content warning</SectionTitle>
+        <p className="text-xs text-muted-foreground">
+          Essay and coding answers get an estimated "% AI-written" tag. Choose where the tag turns amber ("Possibly AI") and red ("Likely AI").
+          This only changes how the warning is shown, so it can be edited at any time. Leave blank to keep the default.
+        </p>
+        <div className="grid w-full gap-4 sm:grid-cols-2">
+          {([
+            ["aiMediumThreshold", "Amber from (%)", "30"],
+            ["aiHighThreshold", "Red from (%)", "70"],
+          ] as const).map(([key, label, def]) => (
+            <label key={key} className="space-y-1 text-xs font-medium">
+              {label}
+              <Input
+                type="number"
+                min={1}
+                max={99}
+                step={1}
+                placeholder={`Default ${def}`}
+                value={cfg[key]}
+                onChange={(event) => setCfg((c) => ({ ...c, [key]: event.target.value }))}
+              />
+              <span className="block text-[11px] font-normal text-muted-foreground">Allowed 1–99; red must be higher than amber</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
       {/* Tu danh gia / danh gia cheo (UFR-EXM-012) */}
       <div className="grid min-w-0 max-w-full gap-3 border-t pt-4 sm:col-span-2">
         <SectionTitle>Self / Peer review</SectionTitle>
