@@ -5,6 +5,7 @@ import com.example.starter_project_2025.base.dataio.importer.parser.ParserFactor
 import com.example.starter_project_2025.base.dataio.importer.result.ImportResult;
 import com.example.starter_project_2025.system.rbac.permission.PermissionRepository;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,9 @@ class RoleImportServiceTest {
     @Mock
     private FileParser fileParser;
 
+    @Mock
+    private EntityManager entityManager;
+
     private RoleServiceImpl roleService;
 
     @BeforeEach
@@ -54,7 +58,8 @@ class RoleImportServiceTest {
                 roleRepository,
                 permissionRepository,
                 userRepository,
-                parserFactory);
+                parserFactory,
+                entityManager);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(
                         "admin",
