@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     Camera,
@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useExamInterviewRtc, type InterviewRtcStatus } from "@/hooks/useExamInterviewRtc";
+import type { InterviewSignalingMessage } from "@/lib/exam-interview-rtc";
 import { getErrorMessage } from "../examConfig";
 
 const STATUS_BADGE: Record<InterviewQuestionStatus, { label: string; className: string }> = {
@@ -46,6 +47,25 @@ const RTC_STATUS_LABEL: Record<InterviewRtcStatus, string> = {
     error: "Connection denied",
 };
 
+// Stable references: `data ?? []` creates a new array every render, which made the
+// effects below set state on every render (infinite render loop).
+const EMPTY_ATTEMPTS: InterviewAttemptSummaryDTO[] = [];
+const EMPTY_QUESTIONS: InterviewQuestionDTO[] = [];
+
+function toStudentPayload(q: InterviewQuestionDTO) {
+    return {
+        id: q.id,
+        examId: q.examId,
+        attemptId: q.attemptId,
+        questionText: q.questionText,
+        questionType: q.questionType,
+        topic: q.topic,
+        askedOrder: q.askedOrder,
+        status: q.status,
+        createdAt: q.createdAt,
+    };
+}
+
 function formatElapsed(seconds: number) {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
@@ -62,13 +82,30 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
     const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
     const localVideoRef = useRef<HTMLVideoElement | null>(null);
 
+    // The question currently shown on the candidate's screen (re-sent when the candidate (re)joins).
+    const displayedQuestionRef = useRef<ReturnType<typeof toStudentPayload> | null>(null);
+    const sendEventRef = useRef<(type: string, payload?: unknown) => void>(() => undefined);
+
+    const handleRtcEvent = useCallback((message: InterviewSignalingMessage) => {
+        if (message.type === "peer-joined") {
+            const current = displayedQuestionRef.current;
+            if (current) {
+                sendEventRef.current("interview-question", current);
+            } else {
+                sendEventRef.current("interview-question-clear");
+            }
+        }
+    }, []);
+
     const rtc = useExamInterviewRtc({
         attemptId: selectedAttemptId,
         role: "INTERVIEWER",
         enabled: Boolean(selectedAttemptId),
         initialCamEnabled: false,
         initialMicEnabled: true,
+        onEvent: handleRtcEvent,
     });
+    sendEventRef.current = rtc.sendEvent;
 
     useEffect(() => {
         if (rtc.mediaError) {
@@ -96,7 +133,7 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
         enabled: Number.isFinite(examId) && examId > 0,
     });
 
-    const attempts: InterviewAttemptSummaryDTO[] = attemptsQuery.data ?? [];
+    const attempts: InterviewAttemptSummaryDTO[] = attemptsQuery.data ?? EMPTY_ATTEMPTS;
 
     useEffect(() => {
         if (!selectedAttemptId && attempts.length > 0) {
@@ -115,7 +152,7 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
         enabled: Boolean(selectedAttemptId),
     });
 
-    const interviewQuestions: InterviewQuestionDTO[] = questionsQuery.data ?? [];
+    const interviewQuestions: InterviewQuestionDTO[] = questionsQuery.data ?? EMPTY_QUESTIONS;
 
     useEffect(() => {
         const nextScores: Record<number, string> = {};
@@ -130,19 +167,23 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
 
     // Attach remote & local WebRTC streams to video elements.
     useEffect(() => {
-        if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = rtc.remoteStream;
-        }
+        const el = remoteVideoRef.current;
+        if (!el) return;
+        el.srcObject = rtc.remoteStream;
+        if (rtc.remoteStream) void el.play().catch(() => undefined);
     }, [rtc.remoteStream]);
 
+    // The local <video> is unmounted while the camera is off, so re-bind when it is toggled back on.
     useEffect(() => {
-        if (localVideoRef.current) {
-            localVideoRef.current.srcObject = rtc.localStream;
-        }
-    }, [rtc.localStream]);
+        const el = localVideoRef.current;
+        if (!el) return;
+        el.srcObject = rtc.localStream;
+        if (rtc.localStream) void el.play().catch(() => undefined);
+    }, [rtc.localStream, rtc.camEnabled]);
 
     useEffect(() => {
         setDisplayedQuestionId(null);
+        displayedQuestionRef.current = null;
     }, [selectedAttemptId]);
 
     useEffect(() => {
@@ -180,17 +221,9 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
                 queryKey: ["exam-interview-attempts", examId],
             });
             setDisplayedQuestionId(created.id);
-            rtc.sendEvent("interview-question", {
-                id: created.id,
-                examId: created.examId,
-                attemptId: created.attemptId,
-                questionText: created.questionText,
-                questionType: created.questionType,
-                topic: created.topic,
-                askedOrder: created.askedOrder,
-                status: created.status,
-                createdAt: created.createdAt,
-            });
+            const payload = toStudentPayload(created);
+            displayedQuestionRef.current = payload;
+            rtc.sendEvent("interview-question", payload);
             toast.success(`Added question #${created.askedOrder} to interview`);
         },
         onError: (err) => toast.error(getErrorMessage(err, "Failed to add interview question")),
@@ -253,22 +286,15 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
 
     const pushQuestionToStudent = (q: InterviewQuestionDTO) => {
         setDisplayedQuestionId(q.id);
-        rtc.sendEvent("interview-question", {
-            id: q.id,
-            examId: q.examId,
-            attemptId: q.attemptId,
-            questionText: q.questionText,
-            questionType: q.questionType,
-            topic: q.topic,
-            askedOrder: q.askedOrder,
-            status: q.status,
-            createdAt: q.createdAt,
-        });
+        const payload = toStudentPayload(q);
+        displayedQuestionRef.current = payload;
+        rtc.sendEvent("interview-question", payload);
         toast.success(`Displayed Q${q.askedOrder} on candidate screen`);
     };
 
     const hideQuestionFromStudent = () => {
         setDisplayedQuestionId(null);
+        displayedQuestionRef.current = null;
         rtc.sendEvent("interview-question-clear");
         toast.info("Cleared question from candidate screen");
     };
@@ -324,11 +350,10 @@ export function ExamInterviewPanel({ examId }: { examId: number }) {
                                 <Video className="size-8 text-slate-400" />
                                 <p className="text-sm font-medium text-slate-200">
                                     {selectedAttempt
-                                        ? `${selectedAttempt.studentName} — ${
-                                              rtc.status === "live"
-                                                  ? "Candidate Camera Off"
-                                                  : RTC_STATUS_LABEL[rtc.status]
-                                          }`
+                                        ? `${selectedAttempt.studentName} — ${rtc.status === "live"
+                                            ? "Candidate Camera Off"
+                                            : RTC_STATUS_LABEL[rtc.status]
+                                        }`
                                         : "Select a candidate to start interview"}
                                 </p>
                                 <p className="max-w-sm text-xs text-slate-400">

@@ -52,12 +52,18 @@ export default function StudentInterviewRoomPage() {
         queryFn: () => examInterviewApi.getStudentCurrent(examId),
         enabled: validExamId,
         retry: false,
+        // Live questions arrive over the socket; a background refetch must not overwrite them.
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        staleTime: Infinity,
     });
 
     const session = sessionQuery.data;
 
+    const initializedRef = useRef(false);
     useEffect(() => {
-        if (!session) return;
+        if (!session || initializedRef.current) return;
+        initializedRef.current = true;
         setActiveQuestion(session.activeQuestion);
         setAskedQuestions(session.questions);
     }, [session]);
@@ -95,16 +101,19 @@ export default function StudentInterviewRoomPage() {
     }, [rtc.mediaError]);
 
     useEffect(() => {
-        if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = rtc.remoteStream;
-        }
-    }, [rtc.remoteStream]);
+        const el = remoteVideoRef.current;
+        if (!el) return;
+        el.srcObject = rtc.remoteStream;
+        if (rtc.remoteStream) void el.play().catch(() => undefined);
+    }, [rtc.remoteStream, session]);
 
+    // The local <video> is unmounted while the camera is off, so re-bind when it is toggled back on.
     useEffect(() => {
-        if (localVideoRef.current) {
-            localVideoRef.current.srcObject = rtc.localStream;
-        }
-    }, [rtc.localStream]);
+        const el = localVideoRef.current;
+        if (!el) return;
+        el.srcObject = rtc.localStream;
+        if (rtc.localStream) void el.play().catch(() => undefined);
+    }, [rtc.localStream, rtc.camEnabled, session]);
 
     const hasRemoteVideo = Boolean(
         rtc.remoteStream &&
@@ -331,11 +340,10 @@ export default function StudentInterviewRoomPage() {
                                         {askedQuestions.map((q) => (
                                             <div
                                                 key={q.id}
-                                                className={`rounded-lg border p-3 ${
-                                                    activeQuestion?.id === q.id
+                                                className={`rounded-lg border p-3 ${activeQuestion?.id === q.id
                                                         ? "border-slate-900 bg-muted/40 dark:border-slate-100"
                                                         : ""
-                                                }`}
+                                                    }`}
                                             >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <span className="text-xs font-semibold text-muted-foreground">

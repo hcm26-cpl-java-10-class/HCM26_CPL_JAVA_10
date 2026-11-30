@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Video } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -17,7 +17,7 @@ export default function ExamInterviewStandalonePage() {
         queryFn: () => examApi.getAll({ page: 0, size: 100 }),
     });
 
-    const exams = examsQuery.data?.content ?? [];
+    const exams = useMemo(() => examsQuery.data?.content ?? [], [examsQuery.data]);
     const [selectedExamId, setSelectedExamId] = useState<number | null>(
         Number.isInteger(paramExamId) && paramExamId > 0 ? paramExamId : null,
     );

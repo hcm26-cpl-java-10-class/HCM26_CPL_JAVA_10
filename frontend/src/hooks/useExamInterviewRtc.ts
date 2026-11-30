@@ -270,6 +270,8 @@ export function useExamInterviewRtc({
                             micEnabled: micEnabledRef.current,
                         },
                     });
+                    // Let the page react (e.g. interviewer re-sends the question on screen).
+                    onEventRef.current?.(message);
                     return;
                 }
 
