@@ -39,6 +39,7 @@ export * from "./features/score-appeal";
 export * from "./features/demo/session";
 export * from "./features/external";
 export * from "./features/content";
+export * from "./features/technical-group";
 export * from "./features/calendar";
 export * from "./features/workspace";
 export * from "./features/project-analytics";

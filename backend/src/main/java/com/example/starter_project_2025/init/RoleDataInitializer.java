@@ -102,6 +102,7 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT",
                         "PROGRAM_READ",
                         "SUBJECT_READ",
+                        "TECHNICAL_GROUP_READ",
                         "SESSION_READ"
                 )
         );
@@ -160,6 +161,7 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "WORKSPACE_ACTIVITY_READ", "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT",
                         "PROGRAM_READ", "PROGRAM_CREATE", "PROGRAM_UPDATE", "PROGRAM_DELETE",
                         "SUBJECT_READ", "SUBJECT_CREATE", "SUBJECT_UPDATE", "SUBJECT_DELETE",
+                        "TECHNICAL_GROUP_READ", "TECHNICAL_GROUP_CREATE", "TECHNICAL_GROUP_UPDATE", "TECHNICAL_GROUP_DELETE",
                         "SESSION_CREATE", "SESSION_READ", "SESSION_UPDATE", "SESSION_DELETE",
                         "EMAIL_LOG_READ", "EMAIL_SEND", "EMAIL_TEMPLATE_READ"
                 )
