@@ -40,7 +40,17 @@ export interface LearningPlan {
 }
 
 export const learningApi = {
-  mine: async (): Promise<LearningRecords> => (await axios.get("/learning/me")).data,
+  mine: async (): Promise<LearningRecords> => {
+    const enrolledCourses = (await axios.get<Enrollment[]>("/enrollments/my-courses")).data;
+    return {
+      enrolledCourses,
+      inProgressCourses: null,
+      completedCourses: null,
+      overallProgress: null,
+      certificates: null,
+      learningActivity: null,
+    };
+  },
   forUser: async (id: string): Promise<LearningRecords> =>
     (await axios.get(`/users/${encodeURIComponent(id)}/learning`)).data,
   insights: async (signal?: AbortSignal): Promise<LearningInsights> =>

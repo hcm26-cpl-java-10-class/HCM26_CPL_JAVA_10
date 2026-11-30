@@ -21,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/hooks/usePermissions";
 import { computePresetRange, dashboardApi } from "./dashboard-api";
 import type { PeriodPreset } from "./dashboard-api";
-import { DashboardFilterBar } from "./components/DashboardFilterBar";
+import { AnalyticsToolbar } from "./components/AnalyticsToolbar";
+import type { AnalyticsFilterState, ReportingPeriodPreset } from "./types";
 import { AiReportTriggerModal } from "./components/AiReportTriggerModal";
 import { exportGoalsHabitsExcel, exportGoalsHabitsPdf } from "./components/DashboardExport";
 
@@ -44,7 +45,14 @@ export function GoalsHabitsReportPage() {
   const [to, setTo] = useState(initial.to);
   const [heatmapView, setHeatmapView] = useState<"month" | "week">("month");
   const [sessionPage, setSessionPage] = useState(0);
+  const [exportLang, setExportLang] = useState<"en" | "vi">("en");
   const [aiOpen, setAiOpen] = useState(false);
+
+  const filterState: AnalyticsFilterState = {
+    preset: preset as ReportingPeriodPreset,
+    startDate: from,
+    endDate: to,
+  };
 
   const query = useQuery({
     queryKey: ["learning-dashboard-goals-habits", user.email, from, to],
@@ -133,21 +141,21 @@ export function GoalsHabitsReportPage() {
           </p>
         </div>
 
-        <DashboardFilterBar
-          preset={preset}
-          from={from}
-          to={to}
-          zone={data?.zone}
+        <AnalyticsToolbar
+          filter={filterState}
+          showCourseFilter={false}
           loading={query.isFetching}
+          exportLanguage={exportLang}
+          onExportLanguageChange={setExportLang}
           onPresetChange={handlePresetChange}
-          onDateChange={(f, t) => {
-            setFrom(f);
-            setTo(t);
+          onFilterChange={(next) => {
+            setFrom(next.startDate);
+            setTo(next.endDate);
             setSessionPage(0);
           }}
           onRefresh={() => void query.refetch()}
-          onExportPdf={() => data && exportGoalsHabitsPdf(data)}
-          onExportExcel={() => data && exportGoalsHabitsExcel(data)}
+          onExportPdf={(lang) => data && exportGoalsHabitsPdf(data, lang)}
+          onExportExcel={(lang) => data && exportGoalsHabitsExcel(data, lang)}
           onGenerateAi={() => setAiOpen(true)}
         />
 

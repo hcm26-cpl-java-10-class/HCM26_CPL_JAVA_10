@@ -1,5 +1,5 @@
-import { usePermissions } from "@/hooks/usePermissions";
-import { Link } from "react-router-dom";
+
+
 import React, { useState, useMemo, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
@@ -10,11 +10,7 @@ import { initialProfileData } from "./mockData";
 import { ProfileHeader } from "./components/ProfileHeader";
 import { ProfileSummaryCard } from "./components/ProfileSummaryCard";
 import { PersonalInfoCard } from "./components/PersonalInfoCard";
-import { LearningOverviewCard } from "./components/LearningOverviewCard";
-import { LearningGoalCard } from "./components/LearningGoalCard";
-import { AccountSecurityCard } from "./components/AccountSecurityCard";
-import { SkillsCard } from "./components/SkillsCard";
-import { ChangePasswordModal } from "./components/ChangePasswordModal";
+
 import type { UserProfileData, ProfileFormValues } from "./types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertTriangle, ShieldX, RefreshCw } from "lucide-react";
@@ -23,7 +19,7 @@ import { profileApi } from "@/api/features/profile.api";
 import { updateUserProfile } from "@/store/slices/auth/authSlice";
 
 export const PersonalProfilePage: React.FC = () => {
-  const { canLearn } = usePermissions();
+
   const dispatch = useDispatch();
   const auth = useSelector((state: RootState) => state.auth);
 
@@ -59,7 +55,6 @@ export const PersonalProfilePage: React.FC = () => {
   const [profile, setProfile] = useState<UserProfileData>(initialData);
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
-  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [profileError, setProfileError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -106,7 +101,6 @@ export const PersonalProfilePage: React.FC = () => {
 
     setProfile(initialData);
     setIsEditing(false);
-    setIsChangePasswordOpen(false);
     fetchProfile();
     return () => { cancelled = true; };
   }, [auth.isAuthenticated, auth.email, dispatch, reload]);
@@ -167,10 +161,10 @@ export const PersonalProfilePage: React.FC = () => {
   return (
     <MainLayout
       pathName={{
-        "/fams/ho-so-ca-nhan-oi-mat-khau": "Personal Profile & Password",
-        "/fams/ho-so-ca-nhan-doi-mat-khau": "Personal Profile & Password",
-        "/fams/profile": "Personal Profile & Password",
-        "/profile": "Personal Profile & Password",
+        "/fams/ho-so-ca-nhan-oi-mat-khau": "Personal Profile",
+        "/fams/ho-so-ca-nhan-doi-mat-khau": "Personal Profile",
+        "/fams/profile": "Personal Profile",
+        "/profile": "Personal Profile",
         fams: "FAMS & LMS",
         identity: "Identity",
       }}
@@ -181,7 +175,6 @@ export const PersonalProfilePage: React.FC = () => {
           isEditing={isEditing}
           disabled={isLoading || profileError}
           isSaving={isSaving}
-          onOpenChangePassword={() => setIsChangePasswordOpen(true)}
           onTriggerUpdateProfile={() => { if (!profileError && !isLoading) setIsEditing(true); }}
           onCancelEditing={() => setIsEditing(false)}
         />
@@ -263,31 +256,10 @@ export const PersonalProfilePage: React.FC = () => {
                 onCancelEditing={() => setIsEditing(false)}
                 onSaveProfile={handleSaveProfile}
               />
-              {canLearn && auth.permissions.includes("COURSE_READ") && <LearningGoalCard key={auth.email} account={auth.email} />}
-              {canLearn && <LearningOverviewCard />}
-              {canLearn && <section className="rounded-xl border bg-card p-4">
-                <h2 className="font-semibold">Personal Learning Reports</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Review and export your saved learning reports.</p>
-                <Button asChild variant="outline" size="sm" className="mt-3">
-                  <Link to="/my-learning?tab=reports">Open Reports</Link>
-                </Button>
-              </section>}
             </div>
 
-            {/* Right Column: Account Security & Skills */}
-            <div className="lg:col-span-4 flex flex-col gap-6">
-              <AccountSecurityCard profile={displayedProfile} />
-              <SkillsCard skills={displayedProfile.skills} />
-            </div>
           </div>
         ) : null}
-
-        {/* Change Password Modal */}
-        <ChangePasswordModal
-          key={auth.email}
-          open={isChangePasswordOpen}
-          onOpenChange={setIsChangePasswordOpen}
-        />
       </div>
     </MainLayout>
   );

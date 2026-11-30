@@ -3,6 +3,7 @@ package com.example.starter_project_2025.system.learning.report;
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentService;
 import com.example.starter_project_2025.system.demo.progress.LessonProgressService;
+import com.example.starter_project_2025.system.demo.progress.LessonProgressRepository;
 import com.example.starter_project_2025.system.exam.result.service.PublishedExamScoreService;
 import com.example.starter_project_2025.system.learning.habits.HabitStatistics;
 import com.example.starter_project_2025.system.learning.roadmap.*;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.*;
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 import static com.example.starter_project_2025.system.learning.report.ReportData.*;
@@ -21,6 +23,7 @@ class ReportAggregation {
     private final CourseEnrollmentService enrollments;
     private final RoadmapCatalog catalog;
     private final LessonProgressService progress;
+    private final LessonProgressRepository progressRepository;
     private final LearningRoadmapService roadmaps;
     private final HabitStatistics habits;
     private final PublishedExamScoreService scores;
@@ -54,8 +57,14 @@ class ReportAggregation {
                 if (enrolledOn != null && inside(enrolledOn, input)) enrolledInPeriod++;
                 var view = views.get(row.getId());
                 var lessons = sections.contains(Section.COURSES) && canReadProgress ? progress.getProgress(owner, row.getId()) : null;
-                measured.add(new Course(row.getCourse().getId(), row.getCourse().getName(), enrolledOn,
-                    view == null ? "UNKNOWN" : view.status().name(), view == null ? null : view.progressPercent(),
+                String courseName = row.getCourse().getName();
+                if (courseName == null || courseName.isBlank()) {
+                    courseName = view != null && view.title() != null ? view.title() : "Course #" + row.getCourse().getId();
+                }
+                String courseStatus = view == null ? "UNKNOWN" : view.status().name();
+                Integer coursePercent = view == null ? null : (view.status() == RoadmapCatalog.Status.COMPLETED ? 100 : view.progressPercent());
+                measured.add(new Course(row.getCourse().getId(), courseName, enrolledOn,
+                    courseStatus, coursePercent,
                     lessons == null || lessons.totalLessons() == 0 ? null : lessons.completedLessons(),
                     lessons == null || lessons.totalLessons() == 0 ? null : lessons.totalLessons()));
             }
@@ -154,8 +163,51 @@ class ReportAggregation {
         if (courseId != null && courses != null) {
             courses = courses.stream().filter(c -> courseId.equals(c.id())).toList();
         }
+        var history = has(principal, "LESSON_PROGRESS_READ") && has(principal, "COURSE_READ")
+            ? progressOverTime(principal.getUser().getId(), courseId, start, end, zone, snap.courses())
+            : new ProgressOverTime(List.of(), List.of(), List.of());
         return new PerformanceDashboard(start, end, zone.getId(), snap.overview(), courses,
-            snap.roadmap(), snap.assessments(), snap.limitations());
+            snap.roadmap(), snap.assessments(), snap.limitations(), history);
+    }
+
+    private ProgressOverTime progressOverTime(Long userId, Long courseId, LocalDate start, LocalDate end, ZoneId zone,
+                                               List<Course> courses) {
+        var times = progressRepository.findCompletionTimes(userId, courseId,
+            start.atStartOfDay(zone).toLocalDateTime(), end.plusDays(1).atStartOfDay(zone).toLocalDateTime());
+        if (times.isEmpty()) return new ProgressOverTime(List.of(), List.of(), List.of());
+
+        var dayCounts = new TreeMap<LocalDate, Long>();
+        for (var time : times) dayCounts.merge(time.toLocalDate(), 1L, Long::sum);
+        long totalLessons = courses == null ? 0 : courses.stream()
+            .filter(course -> courseId == null || courseId.equals(course.id()))
+            .map(Course::totalLessons).filter(Objects::nonNull).mapToLong(Integer::longValue).sum();
+        if (totalLessons == 0) return new ProgressOverTime(List.of(), List.of(), List.of());
+
+        var daily = new ArrayList<ProgressPoint>();
+        long completed = 0;
+        for (var entry : dayCounts.entrySet()) {
+            completed += entry.getValue();
+            daily.add(new ProgressPoint(entry.getKey().toString(), percentage(completed, totalLessons)));
+        }
+        var weekly = rollupProgress(daily, ChronoUnit.WEEKS);
+        var monthly = rollupProgress(daily, ChronoUnit.MONTHS);
+        return new ProgressOverTime(daily, weekly, monthly);
+    }
+
+    private List<ProgressPoint> rollupProgress(List<ProgressPoint> daily, ChronoUnit unit) {
+        var latest = new TreeMap<LocalDate, ProgressPoint>();
+        for (var point : daily) {
+            var date = LocalDate.parse(point.date());
+            var bucket = unit == ChronoUnit.WEEKS
+                ? date.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                : date.withDayOfMonth(1);
+            latest.put(bucket, new ProgressPoint(bucket.toString(), point.progress()));
+        }
+        return List.copyOf(latest.values());
+    }
+
+    private double percentage(long completed, long total) {
+        return Math.min(100.0, Math.round(completed * 1000.0 / total) / 10.0);
     }
 
     @Transactional(readOnly = true)

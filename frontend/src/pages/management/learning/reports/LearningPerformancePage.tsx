@@ -20,7 +20,8 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { usePermissions } from "@/hooks/usePermissions";
 import { computePresetRange, dashboardApi } from "./dashboard-api";
 import type { PeriodPreset } from "./dashboard-api";
-import { DashboardFilterBar } from "./components/DashboardFilterBar";
+import { AnalyticsToolbar } from "./components/AnalyticsToolbar";
+import type { AnalyticsFilterState, ReportingPeriodPreset } from "./types";
 import { AiReportTriggerModal } from "./components/AiReportTriggerModal";
 import { exportPerformanceExcel, exportPerformancePdf } from "./components/DashboardExport";
 
@@ -37,7 +38,15 @@ export function LearningPerformancePage() {
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [courseId, setCourseId] = useState<number | undefined>(undefined);
+  const [exportLang, setExportLang] = useState<"en" | "vi">("en");
   const [aiOpen, setAiOpen] = useState(false);
+
+  const filterState: AnalyticsFilterState = {
+    preset: preset as ReportingPeriodPreset,
+    startDate: from,
+    endDate: to,
+    courseId: courseId !== undefined ? String(courseId) : "ALL",
+  };
 
   const query = useQuery({
     queryKey: ["learning-dashboard-performance", user.email, from, to, courseId],
@@ -110,23 +119,22 @@ export function LearningPerformancePage() {
           </p>
         </div>
 
-        <DashboardFilterBar
-          preset={preset}
-          from={from}
-          to={to}
-          zone={data?.zone}
-          courseId={courseId}
+        <AnalyticsToolbar
+          filter={filterState}
+          showCourseFilter={true}
           courses={courses.map((c) => ({ id: c.id, name: c.name }))}
           loading={query.isFetching}
+          exportLanguage={exportLang}
+          onExportLanguageChange={setExportLang}
           onPresetChange={handlePresetChange}
-          onDateChange={(f, t) => {
-            setFrom(f);
-            setTo(t);
+          onFilterChange={(next) => {
+            setFrom(next.startDate);
+            setTo(next.endDate);
+            setCourseId(next.courseId && next.courseId !== "ALL" ? Number(next.courseId) : undefined);
           }}
-          onCourseChange={setCourseId}
           onRefresh={() => void query.refetch()}
-          onExportPdf={() => data && exportPerformancePdf(data)}
-          onExportExcel={() => data && exportPerformanceExcel(data)}
+          onExportPdf={(lang) => data && exportPerformancePdf(data, lang)}
+          onExportExcel={(lang) => data && exportPerformanceExcel(data, lang)}
           onGenerateAi={() => setAiOpen(true)}
         />
 

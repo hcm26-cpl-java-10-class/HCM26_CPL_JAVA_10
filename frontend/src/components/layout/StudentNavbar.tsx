@@ -206,6 +206,27 @@ export function StudentNavbar() {
       });
     }
 
+    const analyticsPerfItem = {
+      id: "analytics-learning-performance",
+      title: "Learning Performance",
+      url: "/analytics/learning-performance",
+      icon: FileCheck2,
+      isActive: pathname === "/analytics/learning-performance",
+    };
+    const analyticsGoalsItem = {
+      id: "analytics-goals-habits",
+      title: "Goals & Habits",
+      url: "/analytics/goals-habits",
+      icon: FileCheck2,
+      isActive: pathname === "/analytics/goals-habits",
+    };
+    const analyticsGroup = groups.find(group => !group.hiddenInMenu && group.name.trim().toLowerCase() === "analytics");
+    if (analyticsGroup) {
+      analyticsGroup.items.push(analyticsPerfItem, analyticsGoalsItem);
+    } else {
+      groups.push({ id: "analytics", name: "Analytics", hiddenInMenu: false, items: [analyticsPerfItem, analyticsGoalsItem] });
+    }
+
     return groups.filter((group) => !group.hiddenInMenu && group.items.length > 0);
   }, [moduleGroups, pathname, hasPermission, canLearn, location.hash]);
 

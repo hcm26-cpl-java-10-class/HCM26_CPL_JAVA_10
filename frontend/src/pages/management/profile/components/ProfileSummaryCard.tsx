@@ -24,7 +24,8 @@ export const ProfileSummaryCard: React.FC<ProfileSummaryCardProps> = ({ profile 
           </h2>
 
           <div className="text-sm font-medium text-gray-500 dark:text-gray-400">
-            {profile.role} · {profile.department}
+            {profile.role}
+            {profile.department ? ` · ${profile.department}` : ""}
           </div>
 
           <div className="mt-0.5">

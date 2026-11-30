@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge.tsx";
 import type { RootState } from "@/store/store";
 import { useSelector } from "react-redux";
 import { useRoleSwitch } from "@/contexts/RoleSwitchContext";
-import { ChevronDown, ShieldCheck, GraduationCap } from "lucide-react";
+import { ChevronDown, ShieldCheck, GraduationCap, User as UserIcon } from "lucide-react";
 import {
   formatRoleLabel,
   getHomePathByRole,
@@ -64,6 +64,15 @@ export default function HeaderRight() {
         </Badge>
 
         <NotificationBell key={email} />
+        <button
+          type="button"
+          onClick={() => navigate("/profile")}
+          title="My Profile"
+          aria-label="My Profile"
+          className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
+        >
+          <UserIcon className="h-4 w-4" />
+        </button>
         <LanguageSwitcher />
         <ToggleTheme />
       </div>
@@ -169,6 +178,15 @@ export default function HeaderRight() {
 
       <LanguageSwitcher />
       <NotificationBell key={email} />
+      <button
+        type="button"
+        onClick={() => navigate("/profile")}
+        title="My Profile"
+        aria-label="My Profile"
+        className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
+      >
+        <UserIcon className="h-4 w-4" />
+      </button>
       <ToggleTheme />
     </div >
   );

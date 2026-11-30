@@ -81,6 +81,11 @@ export interface PerformanceDashboardData {
   roadmap: Roadmap | null;
   assessments: Assessments | null;
   limitations: string[];
+  progressOverTime?: {
+    daily: { date: string; progress: number }[];
+    weekly: { date: string; progress: number }[];
+    monthly: { date: string; progress: number }[];
+  };
 }
 
 export interface StudyWeekly {

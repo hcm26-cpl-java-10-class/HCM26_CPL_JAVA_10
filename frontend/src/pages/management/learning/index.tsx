@@ -10,8 +10,8 @@ import { LearningInsightsPanel } from "./components/LearningInsightsPanel";
 import { LearningRecordsPanel } from "./components/LearningRecordsPanel";
 import { LearningRoadmapPanel, LearningRoadmapSummary } from "./components/LearningRoadmapPanel";
 import { LearningActivityCalendar } from "./components/LearningActivityCalendar";
-import { GoalsHabitsPanel } from "./components/habits/GoalsHabitsPanel";
-import { LearningReportsPanel } from "./components/reports/LearningReportsPanel";
+
+
 
 export function MyLearningPage() {
   const { activeRole, user, canLearn } = usePermissions();
@@ -73,9 +73,7 @@ export function MyLearningPage() {
         <TabsList variant="line" aria-label="My Learning" className="h-auto w-full flex-wrap justify-start gap-x-2 gap-y-2 border-b pb-2">
           <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
           {canUseRoadmap && <TabsTrigger value="roadmap" className="flex-none">My Roadmap</TabsTrigger>}
-          {canLearn && <TabsTrigger value="goals" className="flex-none">Goals &amp; Habits</TabsTrigger>}
           {canLearn && <TabsTrigger value="history" className="flex-none">Learning History</TabsTrigger>}
-          {canLearn && <TabsTrigger value="reports" className="flex-none">Reports</TabsTrigger>}
         </TabsList>
         <TabsContent value="overview" className="space-y-5">
           {canUseRoadmap && <LearningRoadmapSummary roadmap={roadmap.data} account={user.email}
@@ -93,14 +91,8 @@ export function MyLearningPage() {
           <LearningRoadmapPanel key={user.email} account={user.email} roadmap={roadmap.data}
             loading={roadmap.isPending} error={roadmap.isError} reload={() => void roadmap.refetch()} />
         </TabsContent>}
-        {canLearn && <TabsContent value="goals">
-          <GoalsHabitsPanel key={user.email} account={user.email} roadmapHours={roadmap.data?.goal?.hoursPerWeek} />
-        </TabsContent>}
         {canLearn && <TabsContent value="history">
           <LearningActivityCalendar key={user.email} account={user.email} />
-        </TabsContent>}
-        {canLearn && <TabsContent value="reports">
-          <LearningReportsPanel key={user.email} account={user.email} />
         </TabsContent>}
       </Tabs>
     </div>

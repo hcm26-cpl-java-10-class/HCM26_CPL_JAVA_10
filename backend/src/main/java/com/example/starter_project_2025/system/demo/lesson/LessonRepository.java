@@ -46,4 +46,5 @@ public interface LessonRepository extends BaseCrudRepository<Lesson, Long> {
             group by section.course.id
             """)
     List<CourseLessonStats> findStatsByCourseIds(@Param("courseIds") Collection<Long> courseIds);
+
 }

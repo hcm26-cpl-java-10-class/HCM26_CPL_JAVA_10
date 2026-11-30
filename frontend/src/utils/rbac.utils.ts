@@ -200,7 +200,7 @@ export const canAccessByPermission = (
 export const canAccessPath = (path: string, activeRole: string | null, permissions: string[]): boolean => {
   const granted = new Set(uniquePermissions(permissions));
   path = path.replace(/\/+$/, "") || "/";
-  if (["/profile", "/fams/profile", "/fams/ho-so-ca-nhan-oi-mat-khau", "/fams/ho-so-ca-nhan-doi-mat-khau"].includes(path)) return true;
+  if (["/profile", "/account", "/fams/profile", "/fams/ho-so-ca-nhan-oi-mat-khau", "/fams/ho-so-ca-nhan-doi-mat-khau"].includes(path)) return true;
   if (path === "/dashboard") return activeRole !== STUDENT_ROLE && granted.has("ADMIN_ACCESS") && granted.has("USER_READ");
   if (path === "/notifications") return true;
   if (path === "/student" || path.startsWith("/student/")) {
@@ -209,7 +209,7 @@ export const canAccessPath = (path: string, activeRole: string | null, permissio
   if (path === "/invitations" && activeRole === STUDENT_ROLE) {
     return granted.has("LEARNER_ACCESS") && granted.has("INVITATION_READ");
   }
-  if (["/my-learning", "/fams/my-learning", "/learning", "/enrollments", "/my-learning/reports/performance", "/my-learning/reports/goals-habits"].includes(path)) {
+  if (["/my-learning", "/analytics/learning-performance", "/analytics/goals-habits", "/fams/my-learning", "/learning", "/enrollments", "/my-learning/reports/performance", "/my-learning/reports/goals-habits"].includes(path)) {
     return granted.has("LEARNER_ACCESS") && granted.has("LEARNING_SELF_READ");
   }
   if (activeRole === STUDENT_ROLE && /^\/courses\/\d+$/.test(path)) {

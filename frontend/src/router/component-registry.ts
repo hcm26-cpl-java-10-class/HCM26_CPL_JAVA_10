@@ -1,4 +1,7 @@
 import { PersonalProfilePage } from "@/pages/management/profile";
+import LearningPerformanceReportPage from "@/pages/analytics/learning-performance";
+import AnalyticsReportsPage from "@/pages/analytics/reports";
+import GoalsHabitsReportPageNew from "@/pages/analytics/goals-habits";
 import { MyLearningPage } from "@/pages/management/learning";
 import { ModuleGroupsPage } from "@/pages/management/fams/ModuleGroupsPage";
 import { ModulesPage } from "@/pages/management/fams/ModulesPage";
@@ -155,7 +158,12 @@ export const routes: RouteConfig[] = [
   { path: "/fams/ho-so-ca-nhan-doi-mat-khau", component: PersonalProfilePage },
   { path: "/fams/profile", component: PersonalProfilePage },
   { path: "/profile", component: PersonalProfilePage },
+  { path: "/account", component: PersonalProfilePage },
   { path: "/my-learning", component: MyLearningPage },
+  { path: "/analytics", component: LearningPerformanceReportPage },
+  { path: "/analytics/learning-performance", component: LearningPerformanceReportPage },
+  { path: "/analytics/goals-habits", component: GoalsHabitsReportPageNew },
+  { path: "/analytics/reports", component: AnalyticsReportsPage },
   { path: "/my-learning/reports/performance", component: LearningPerformancePage },
   { path: "/my-learning/reports/goals-habits", component: GoalsHabitsReportPage },
   { path: "/fams/my-learning", component: MyLearningPage },

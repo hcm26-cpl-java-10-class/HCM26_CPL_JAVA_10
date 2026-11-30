@@ -38,7 +38,11 @@ public final class ReportData {
     public record Detail(Item report, Snapshot snapshot, Analysis analysis, Map<String, Number> evidence) {}
     public record History(List<Item> items, long matches, long totalSaved, long createdThisMonth, Instant lastGenerated) {}
     public record PerformanceDashboard(LocalDate from, LocalDate to, String zone, Overview overview,
-        List<Course> courses, Roadmap roadmap, Assessments assessments, List<String> limitations) {}
+        List<Course> courses, Roadmap roadmap, Assessments assessments, List<String> limitations,
+        ProgressOverTime progressOverTime) {}
+    public record ProgressPoint(String date, double progress) {}
+    public record ProgressOverTime(List<ProgressPoint> daily, List<ProgressPoint> weekly,
+        List<ProgressPoint> monthly) {}
     public record GoalsHabitsDashboard(LocalDate from, LocalDate to, String zone, ReportStudy study,
         ReportStudy.Objectives objectives, List<String> limitations) {}
 }

@@ -65,6 +65,8 @@ public class RoleDataInitializer implements CommandLineRunner {
         ensurePermission("EMAIL_TEMPLATE", "MANAGE");
         ensurePermission("EMAIL_LOG", "READ");
         ensurePermission("EMAIL", "SEND");
+        ensurePermission("LEARNER", "ACCESS");
+        ensurePermission("LEARNING_SELF", "READ");
         List<Permission> allPermissions = permissionRepository.findAll();
 
         upsertRole(ADMIN_ROLE, "Administrator with full system access", permissionRepository.findAll());
@@ -102,7 +104,9 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT",
                         "PROGRAM_READ",
                         "SUBJECT_READ",
-                        "SESSION_READ"
+                        "SESSION_READ",
+                        "LEARNER_ACCESS",
+                        "LEARNING_SELF_READ"
                 )
         );
         upsertRole(

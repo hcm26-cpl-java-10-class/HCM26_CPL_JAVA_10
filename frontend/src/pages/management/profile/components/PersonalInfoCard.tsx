@@ -28,9 +28,7 @@ const VIEW_MODE_INPUT_CLASSES =
 export const PersonalInfoCard: React.FC<PersonalInfoCardProps> = ({
   profile,
   isEditing,
-  disabled = false,
   isSaving = false,
-  onStartEditing,
   onCancelEditing,
   onSaveProfile,
 }) => {
@@ -124,19 +122,6 @@ export const PersonalInfoCard: React.FC<PersonalInfoCardProps> = ({
             View and manage your personal contact details.
           </p>
         </div>
-
-        {!isEditing && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={disabled}
-            onClick={onStartEditing}
-            className="text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer font-medium"
-          >
-            Edit Information
-          </Button>
-        )}
       </div>
 
       <form id="profile-form" onSubmit={handleSave}>
@@ -145,7 +130,7 @@ export const PersonalInfoCard: React.FC<PersonalInfoCardProps> = ({
           {/* 1. Full Name (Editable) */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="fullName" className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-              Full Name <span className="text-red-500">*</span>
+              Full Name {isEditing && <span className="text-red-500">*</span>}
             </Label>
             <div className="relative">
               <Input
@@ -215,7 +200,7 @@ export const PersonalInfoCard: React.FC<PersonalInfoCardProps> = ({
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <Label htmlFor="employeeCode" className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Employee Code
+                {profile.role?.toUpperCase() === "STUDENT" ? "Student Code" : "Employee Code"}
               </Label>
               <span className="text-[11px] text-muted-foreground flex items-center gap-1">
                 <Lock className="size-3 text-gray-400" /> Read-only
@@ -234,14 +219,14 @@ export const PersonalInfoCard: React.FC<PersonalInfoCardProps> = ({
           {/* 4. Phone Number (Editable) */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="phoneNumber" className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-              Phone Number <span className="text-red-500">*</span>
+              Phone Number {isEditing && <span className="text-red-500">*</span>}
             </Label>
             <Input
               id="phoneNumber"
               name="phoneNumber"
               type="tel"
               disabled={!isEditing || saving}
-              value={formValues.phoneNumber}
+              value={!isEditing && !formValues.phoneNumber ? "Not provided" : formValues.phoneNumber}
               onChange={(e) => {
                 setFormValues((prev) => ({ ...prev, phoneNumber: e.target.value }));
                 if (errors.phoneNumber) {
@@ -251,9 +236,9 @@ export const PersonalInfoCard: React.FC<PersonalInfoCardProps> = ({
               className={`${
                 isEditing
                   ? `${EDITABLE_INPUT_CLASSES} ${errors.phoneNumber ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""}`
-                  : VIEW_MODE_INPUT_CLASSES
+                  : `${VIEW_MODE_INPUT_CLASSES} ${!formValues.phoneNumber ? "text-muted-foreground italic" : ""}`
               }`}
-              placeholder="e.g. 0903 221 879"
+              placeholder={isEditing ? "e.g. 0903 221 879" : "Not provided"}
             />
             {errors.phoneNumber && (
               <p className="text-xs text-red-500 flex items-center gap-1 mt-0.5">
