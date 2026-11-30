@@ -631,11 +631,7 @@ export function ProgramBuilder({ initialProgram, onBack, onSaved }: ProgramBuild
       </div>
 
       {/* Bottom action bar */}
-<<<<<<< HEAD
-      <div className="flex items-center justify-end pt-5 mt-2 border-t border-gray-200">
-=======
       <div className="flex items-center justify-center pt-5 mt-2 border-t border-gray-200">
->>>>>>> a1ce617b (feat(training-program): add class tab, version history/compare, drag-drop reorder, builder UI updates)
         <div className="flex gap-2">
           <Button variant="outline" onClick={onBack} disabled={saving}>Cancel</Button>
           <Button
