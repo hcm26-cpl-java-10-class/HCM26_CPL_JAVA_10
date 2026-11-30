@@ -36,7 +36,7 @@ describe("Class duplication", () => {
         await waitFor(() => expect(screen.getByLabelText(/^Mã lớp học/)).toHaveValue("HCM26_FR_JAVA_02"));
         expect(screen.getByRole("heading", { name: "Nhân bản lớp học: SOURCE_CLASS" })).toBeInTheDocument();
         expect(screen.getByLabelText(/^Tên hiển thị/)).toHaveValue(source.name);
-        expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("100");
+        expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("FULLSTACK_JAVA — Đào tạo Java");
         expect(screen.getByLabelText(/^Trạng thái lớp học/)).toHaveValue("planning");
         expect(screen.getByLabelText(/^Quản lý lớp/)).toHaveValue("");
         expect(screen.getByLabelText(/^Giảng viên chính/)).toHaveValue("");
