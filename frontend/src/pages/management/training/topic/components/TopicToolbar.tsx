@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Download, Plus, RefreshCw, Search, SlidersHorizontal, Upload, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TECHNICAL_GROUP_OPTIONS } from "@/schemas/topic.schema";
+import { useActiveTechnicalGroups } from "@/hooks/useTechnicalGroups";
 
 interface TopicToolbarProps {
   totalElements: number;
@@ -44,6 +46,34 @@ export function TopicToolbar({
   onOpenExport,
   onOpenCreate,
 }: TopicToolbarProps) {
+  const { data: activeGroups = [] } = useActiveTechnicalGroups();
+
+  const groupOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: Array<{ value: string; label: string }> = [];
+    if (activeGroups.length > 0) {
+      for (const g of activeGroups) {
+        const name = (g.name || "").trim();
+        if (name && !seen.has(name.toLowerCase())) {
+          seen.add(name.toLowerCase());
+          merged.push({ value: name, label: name });
+        }
+      }
+    } else {
+      for (const opt of TECHNICAL_GROUP_OPTIONS) {
+        if (!seen.has(opt.value.toLowerCase()) && !seen.has(opt.label.toLowerCase())) {
+          seen.add(opt.value.toLowerCase());
+          merged.push(opt);
+        }
+      }
+    }
+    const current = (technicalGroup || "").trim();
+    if (current && current !== "ALL" && !merged.some((opt) => opt.value === current)) {
+      merged.push({ value: current, label: current });
+    }
+    return merged;
+  }, [activeGroups, technicalGroup]);
+
   const activeFilters = [technicalGroup !== "ALL", statusFilter !== "ALL"].filter(Boolean).length;
 
   return (
@@ -134,7 +164,7 @@ export function TopicToolbar({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All Groups</SelectItem>
-                {TECHNICAL_GROUP_OPTIONS.map((opt) => (
+                {groupOptions.map((opt) => (
                   <SelectItem key={opt.value} value={opt.value}>
                     {opt.label}
                   </SelectItem>

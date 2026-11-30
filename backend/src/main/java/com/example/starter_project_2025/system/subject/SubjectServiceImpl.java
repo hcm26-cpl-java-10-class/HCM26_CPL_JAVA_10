@@ -7,15 +7,20 @@ import com.example.starter_project_2025.base.crud.validation.ValidationContext;
 import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.system.demo.session.SessionRepository;
+import com.example.starter_project_2025.system.trainingprogram.ProgramSubject;
 import com.example.starter_project_2025.system.trainingprogram.ProgramSubjectRepository;
 import com.example.starter_project_2025.system.trainingprogram.TeachingAssignmentRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Service
 @Transactional
@@ -45,7 +50,7 @@ public class SubjectServiceImpl
 
     @Override
     protected String[] searchableFields() {
-        return new String[]{"code", "name", "technicalGroup"};
+        return new String[] { "code", "name", "technicalGroup" };
     }
 
     @Override
@@ -59,12 +64,62 @@ public class SubjectServiceImpl
     }
 
     @Override
+    public SubjectDTO create(SubjectDTO request) {
+        SubjectDTO created = super.create(request);
+        created.setTotalSessions(0);
+        return created;
+    }
+
+    @Override
+    public SubjectDTO update(Long id, SubjectDTO request) {
+        SubjectDTO updated = super.update(id, request);
+        syncLinkedProgramSubjects(updated);
+        attachSessionCounts(List.of(updated));
+        return updated;
+    }
+
+    private void syncLinkedProgramSubjects(SubjectDTO updated) {
+        if (programSubjectRepository == null || updated == null || updated.getId() == null) {
+            return;
+        }
+        List<ProgramSubject> linked = programSubjectRepository.findBySubject_Id(updated.getId());
+        if (linked == null || linked.isEmpty()) {
+            return;
+        }
+        for (ProgramSubject link : linked) {
+            link.setSubjectCode(updated.getCode());
+            link.setSubjectName(updated.getName());
+            link.setSubjectVersion(updated.getVersion());
+            link.setDurationHours(updated.getDurationHours());
+        }
+        programSubjectRepository.saveAll(linked);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SubjectDTO getById(Long id) {
+        SubjectDTO dto = super.getById(id);
+        attachSessionCounts(List.of(dto));
+        return dto;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<SubjectDTO> getAll(Pageable pageable, String search, SubjectFilter filter) {
+        Page<SubjectDTO> page = super.getAll(pageable, search, filter);
+        attachSessionCounts(page.getContent());
+        return page;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<SubjectDTO> getActiveSubjects() {
-        return subjectRepository.findByIsActiveTrueAndStatus(SubjectStatus.ACTIVE)
+        List<SubjectDTO> active = subjectRepository.findByIsActiveTrueAndStatus(SubjectStatus.ACTIVE)
                 .stream()
                 .map(subjectMapper::toResponse)
                 .toList();
+        attachSessionCounts(active);
+        return active;
     }
 
     @Override
@@ -76,7 +131,27 @@ public class SubjectServiceImpl
         subject.setIsActive(active);
         subject.setStatus(active ? SubjectStatus.ACTIVE : SubjectStatus.INACTIVE);
         Subject saved = subjectRepository.save(subject);
-        return subjectMapper.toResponse(saved);
+        SubjectDTO response = subjectMapper.toResponse(saved);
+        attachSessionCounts(List.of(response));
+        return response;
+    }
+
+    private void attachSessionCounts(List<SubjectDTO> dtos) {
+        if (dtos == null || dtos.isEmpty()) {
+            return;
+        }
+        List<Long> ids = dtos.stream()
+                .filter(Objects::nonNull)
+                .map(SubjectDTO::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, Integer> counts = SubjectSyllabusMetrics.countSessionsBySubjectId(subjectSyllabusRepository, ids);
+        for (SubjectDTO dto : dtos) {
+            if (dto != null) {
+                dto.setTotalSessions(dto.getId() == null ? 0 : counts.getOrDefault(dto.getId(), 0));
+            }
+        }
     }
 
     @Override
@@ -84,9 +159,8 @@ public class SubjectServiceImpl
         if (isSubjectReferenced(subject.getId())) {
             throw new BadRequestException(String.format(
                     "Cannot delete topic [%s - v%s] because it is referenced in the system. " +
-                    "Please set status to Inactive instead to preserve historical training records.",
-                    subject.getCode(), subject.getVersion()
-            ));
+                            "Please set status to Inactive instead to preserve historical training records.",
+                    subject.getCode(), subject.getVersion()));
         }
         if (subjectSyllabusRepository != null && subject.getId() != null) {
             subjectSyllabusRepository.deleteBySubject_Id(subject.getId());

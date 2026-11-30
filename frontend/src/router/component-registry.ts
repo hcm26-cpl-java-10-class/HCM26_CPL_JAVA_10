@@ -15,6 +15,7 @@ import TraineePage from "@/pages/management/training/trainee";
 import LogWorkPage from "@/pages/management/training/log-work";
 import TopicManagementPage from "@/pages/management/training/topic/TopicManagementPage";
 import ProgramManagementPage from "@/pages/management/training/program/ProgramManagementPage";
+import TechnicalGroupManagementPage from "@/pages/management/training/technical-group/TechnicalGroupManagementPage";
 import ReportsPage from "@/pages/management/training/reports";
 import ClassListPage from "@/pages/management/training/class/ClassListPage";
 import ClassDetailPage from "@/pages/management/training/class/ClassDetailPage";
@@ -168,6 +169,7 @@ export const routes: RouteConfig[] = [
   { path: "/training/topics", component: TopicManagementPage, requiredPermission: "SUBJECT_READ" },
   { path: "/programs", component: ProgramManagementPage, requiredPermission: "PROGRAM_READ", isModuleDriven: true },
   { path: "/training/programs", component: ProgramManagementPage, requiredPermission: "PROGRAM_READ" },
+  { path: "/technical-groups", component: TechnicalGroupManagementPage, requiredPermission: "TECHNICAL_GROUP_READ", isModuleDriven: true },
   { path: "/class-setup", component: ClassSetupPage, requiredPermission: "CLASS_READ", isModuleDriven: true },
   { path: "/training/reports", component: ReportsPage, isModuleDriven: true },
   { path: "/classes", component: ClassListPage, requiredPermission: "SESSION_READ", isModuleDriven: true },

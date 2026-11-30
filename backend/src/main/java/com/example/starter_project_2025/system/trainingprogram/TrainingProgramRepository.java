@@ -43,6 +43,20 @@ public interface TrainingProgramRepository
 
     Optional<TrainingProgram> findByCodeAndVersion(String code, String version);
 
+    List<TrainingProgram> findByCodeIgnoreCaseOrderByIdAsc(String code);
+
+    boolean existsByTechnicalGroupIgnoreCase(String technicalGroup);
+
+    List<TrainingProgram> findByTechnicalGroupIgnoreCase(String technicalGroup);
+
+    @Query("""
+            select lower(trim(p.technicalGroup)), count(p)
+            from TrainingProgram p
+            where p.technicalGroup is not null and trim(p.technicalGroup) <> ''
+            group by lower(trim(p.technicalGroup))
+            """)
+    List<Object[]> countGroupedByTechnicalGroup();
+
     /**
      * Tìm kiếm tất cả chương trình phù hợp điều kiện.
      * Dùng cho chức năng export, không phân trang.

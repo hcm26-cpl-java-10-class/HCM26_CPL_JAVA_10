@@ -82,6 +82,9 @@ export function TopicTable({
               <th className="text-right px-4 py-3 font-semibold text-gray-600 text-xs w-28">
                 Duration
               </th>
+              <th className="text-center px-4 py-3 font-semibold text-gray-600 text-xs w-28">
+                Sessions
+              </th>
               <th className="text-center px-4 py-3 font-semibold text-gray-600 text-xs w-24">
                 Status
               </th>
@@ -92,14 +95,14 @@ export function TopicTable({
           <tbody className="divide-y divide-gray-100">
             {loading ? (
               <tr>
-                <td colSpan={8} className="text-center py-16 text-gray-400">
+                <td colSpan={9} className="text-center py-16 text-gray-400">
                   <RefreshCw className="size-5 animate-spin mx-auto mb-2 text-purple-500" />
                   Loading topics...
                 </td>
               </tr>
             ) : topics.length === 0 ? (
               <tr>
-                <td colSpan={8} className="text-center py-16 text-gray-400 text-sm">
+                <td colSpan={9} className="text-center py-16 text-gray-400 text-sm">
                   No topics found
                 </td>
               </tr>
@@ -153,6 +156,24 @@ export function TopicTable({
                       <Clock className="size-3 text-gray-400" />
                       {topic.durationHours}h
                     </span>
+                  </td>
+
+                  <td className="px-4 py-3 text-center">
+                    {(topic.totalSessions ?? 0) > 0 ? (
+                      <span
+                        className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-slate-100 text-slate-800 border border-slate-200"
+                        title={`${topic.totalSessions} configured sessions`}
+                      >
+                        {topic.totalSessions}
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono text-slate-400 bg-slate-50 border border-slate-200/70"
+                        title="No schedule matrix configured yet"
+                      >
+                        0
+                      </span>
+                    )}
                   </td>
 
                   <td className="px-4 py-3 text-center">
