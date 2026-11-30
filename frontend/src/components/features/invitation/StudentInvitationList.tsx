@@ -18,6 +18,7 @@ import {
     KeyRound,
     Mail,
     RefreshCw,
+    Video,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -427,25 +428,35 @@ export default function StudentInvitationList() {
                                                 Accept Invitation
                                             </Button>
                                         ) : canTake ? (
-                                            <Button
-                                                onClick={() =>
-                                                    goTakeExam(
-                                                        invitation.examId,
-                                                        invitation.examTitle,
-                                                        invitation.examHasPassword,
-                                                    )
-                                                }
-                                                disabled={windowGate.disabled}
-                                                title={
-                                                    windowGate.waiting
-                                                        ? `Exam opens in ${formatRemaining(windowGate.remainingMs)}`
-                                                        : windowGate.disabled
-                                                            ? windowGate.label
-                                                            : undefined
-                                                }
-                                            >
-                                                {windowGate.label}
-                                            </Button>
+                                            invitation.invitationType === "INTERVIEW" ? (
+                                                <Button
+                                                    onClick={() => navigate(`/student/exams/${invitation.examId}/interview`)}
+                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                >
+                                                    <Video className="mr-1.5 size-4" />
+                                                    Join Live Interview
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    onClick={() =>
+                                                        goTakeExam(
+                                                            invitation.examId,
+                                                            invitation.examTitle,
+                                                            invitation.examHasPassword,
+                                                        )
+                                                    }
+                                                    disabled={windowGate.disabled}
+                                                    title={
+                                                        windowGate.waiting
+                                                            ? `Exam opens in ${formatRemaining(windowGate.remainingMs)}`
+                                                            : windowGate.disabled
+                                                                ? windowGate.label
+                                                                : undefined
+                                                    }
+                                                >
+                                                    {windowGate.label}
+                                                </Button>
+                                            )
                                         ) : (
                                             <span className="text-xs text-muted-foreground">
                                                 No available actions

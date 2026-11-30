@@ -139,6 +139,10 @@ public class InvitationService {
         LocalDateTime expiresAt = anonymousInvitationFlow.resolveExpiresAt(request.getExpiresAt(), exam);
         LocalDateTime availableFrom = parseDateTime(request.getAvailableFrom());
 
+        String invType = request.getInvitationType() != null && !request.getInvitationType().isBlank()
+                ? request.getInvitationType().trim().toUpperCase()
+                : "ASSESSMENT";
+
         Invitation invitation = Invitation.builder()
                 .exam(exam)
                 .user(user)
@@ -148,6 +152,7 @@ public class InvitationService {
                 .availableFrom(availableFrom)
                 .note(request.getNote())
                 .anonymous(false)
+                .invitationType(invType)
                 .build();
 
         invitation = invitationRepository.save(invitation);
@@ -545,6 +550,7 @@ public class InvitationService {
         dto.setAccessAttemptCount(invitation.getAccessAttemptCount());
         dto.setSourceType(invitation.getSourceType());
         dto.setSourceCourseId(invitation.getSourceCourseId());
+        dto.setInvitationType(invitation.getInvitationType() != null ? invitation.getInvitationType() : "ASSESSMENT");
 
         if (exam != null) {
             dto.setExamDurationMinutes(exam.getDurationMinutes());
