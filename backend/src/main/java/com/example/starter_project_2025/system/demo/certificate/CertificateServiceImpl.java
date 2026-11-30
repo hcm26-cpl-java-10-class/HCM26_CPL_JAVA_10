@@ -13,6 +13,7 @@ import com.example.starter_project_2025.system.demo.certificate.CertificateExtra
 import com.example.starter_project_2025.system.demo.course.Course;
 import com.example.starter_project_2025.system.demo.course.CourseAssessmentService;
 import com.example.starter_project_2025.system.demo.course.CourseRepository;
+import com.example.starter_project_2025.system.demo.coursepolicy.CourseCompletionRuleService;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.demo.lesson.Lesson;
@@ -61,6 +62,7 @@ public class CertificateServiceImpl
     LessonProgressRepository lessonProgressRepository;
     CourseEnrollmentRepository courseEnrollmentRepository;
     CourseAssessmentService assessments;
+    CourseCompletionRuleService rules;
 
     /**
      * Optional injection so existing unit-test constructors remain binary-compatible.

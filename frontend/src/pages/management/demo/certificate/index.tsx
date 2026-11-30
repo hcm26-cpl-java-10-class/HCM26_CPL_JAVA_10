@@ -304,7 +304,7 @@ function StudentCertificateHub() {
                 </Button>
               )}
             </div>
-          ) : (
+          ) : (          
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {certificates.map((item) => {
                 const verifyUrl = item.verificationToken
@@ -312,6 +312,7 @@ function StudentCertificateHub() {
                       item.verificationToken
                     )}`
                   : "";
+
                 const linkedInUrl = buildLinkedInCertUrl({
                   courseName: item.courseName || "Course",
                   issuedAt: item.issuedAt,
@@ -322,66 +323,102 @@ function StudentCertificateHub() {
                 return (
                   <article
                     key={item.id}
-                    className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition-all hover:shadow-md"
+                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-xl dark:border-slate-800 dark:bg-card"
                   >
-                    <div className="border-b bg-muted/30 p-5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white dark:bg-slate-100 dark:text-slate-900">
-                            {PLATFORM_BRAND.shortCode}
+                    {/* Certificate Preview */}
+                    <div className="relative overflow-hidden g-linear-to-br from-slate-50 via-white to-blue-50 p-4 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950/40">
+                      {/* Decorative circles */}
+                      <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full border border-blue-200/70 dark:border-blue-800/50" />
+                      <div className="pointer-events-none absolute -right-6 -top-6 size-28 rounded-full border border-blue-200/70 dark:border-blue-800/50" />
+
+                      <div className="relative rounded-xl border border-blue-200/80 bg-white/90 p-4 shadow-sm dark:border-blue-900 dark:bg-slate-950/80">
+                        {/* Brand and status */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-700 text-sm font-bold text-white">
+                              {PLATFORM_BRAND.shortCode || "RB"}
+                            </div>
+
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                                {PLATFORM_BRAND.name}
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Online Learning Platform
+                              </p>
+                            </div>
                           </div>
+
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-400">
+                            <CheckCircle2 className="size-3" />
+                            Completed
+                          </span>
+                        </div>
+
+                        {/* Certificate title */}
+                        <div className="mt-4 space-y-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-700 dark:text-blue-400">
+                            Certificate of Completion
+                          </p>
+
+                          <h3 className="line-clamp-2 min-h-14 text-xl font-bold leading-7 tracking-tight text-slate-900 transition-colors group-hover:text-blue-700 dark:text-white dark:group-hover:text-blue-400">
+                            {item.courseName || `Course #${item.courseId}`}
+                          </h3>
+
+                          <div className="h-1 w-12 rounded-full bg-blue-600" />
+                        </div>
+
+                        {/* Recipient */}
+                        <div className="mt-3">
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Awarded to
+                          </p>
+                          <p className="mt-1 line-clamp-2 wrap-break-word text-sm font-semibold text-slate-800 dark:text-slate-100">
+                            {item.userFullName || "Student"}
+                          </p>
+                        </div>
+
+                        {/* Skills */}
+                        {item.skills && item.skills.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {item.skills.slice(0, 3).map((skill) => (
+                              <span
+                                key={skill}
+                                className="rounded border border-blue-100 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300"
+                              >
+                                {skill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Issue date */}
+                        <div className="mt-3 flex items-center gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                          <Calendar className="size-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                          <span>
+                            Issued on: {formatDate(item.issuedAt)}
+                          </span>
+                        </div>
+
+                        {/* Credential code and decoration */}
+                        <div className="mt-4 flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-bold text-foreground">
-                              {PLATFORM_BRAND.name}
+                            <p className="text-[10px] font-medium uppercase tracking-widest text-slate-400">
+                              Academic Achievement
                             </p>
-                            <p className="font-mono text-[11px] text-muted-foreground">
+                            <p className="mt-1 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                               {item.credentialCode || `CERT-${item.id}`}
                             </p>
                           </div>
+                          <Award className="size-6 shrink-0 text-blue-200 dark:text-blue-800" />
                         </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white dark:bg-slate-100 dark:text-slate-900">
-                          <CheckCircle2 className="size-3" />
-                          Verified
-                        </span>
-                      </div>
-
-                      <div className="mt-4">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                          Certificate of Completion
-                        </p>
-                        <h3 className="mt-1 line-clamp-2 min-h-12 text-lg font-bold leading-snug text-foreground">
-                          {item.courseName || `Course #${item.courseId}`}
-                        </h3>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Awarded to{" "}
-                          <span className="font-semibold text-foreground">
-                            {item.userFullName}
-                          </span>
-                        </p>
-                      </div>
-
-                      {item.skills && item.skills.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {item.skills.slice(0, 3).map((skill) => (
-                            <span
-                              key={skill}
-                              className="rounded border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
-                            >
-                              {skill}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="mt-4 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
-                        <Calendar className="size-3.5 shrink-0" />
-                        <span>Issued {formatDate(item.issuedAt)}</span>
                       </div>
                     </div>
 
-                    <div className="mt-auto space-y-2 p-4">
+                    {/* Card actions */}
+                    <div className="mt-auto space-y-2 p-4 pt-3">
                       <Button
-                        className="w-full gap-2 bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                        className="w-full gap-2 bg-blue-700 text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
                         onClick={() => {
                           if (item.verificationToken) {
                             navigate(
@@ -391,6 +428,7 @@ function StudentCertificateHub() {
                             );
                           }
                         }}
+                        disabled={!item.verificationToken}
                       >
                         <Award className="size-4" />
                         View &amp; Verify Certificate
@@ -400,13 +438,16 @@ function StudentCertificateHub() {
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={downloadingId === item.id}
+                          disabled={
+                            !item.verificationToken || downloadingId === item.id
+                          }
                           onClick={() => void handleQuickDownload(item)}
                           className="gap-1.5 text-xs"
                         >
                           <Download className="size-3.5" />
                           {downloadingId === item.id ? "Building..." : "PDF"}
                         </Button>
+
                         <Button
                           variant="outline"
                           size="sm"

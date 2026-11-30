@@ -5,6 +5,7 @@ import com.example.starter_project_2025.system.demo.certificate.insights.Certifi
 import com.example.starter_project_2025.system.demo.course.Course;
 import com.example.starter_project_2025.system.demo.course.CourseAssessmentService;
 import com.example.starter_project_2025.system.demo.course.CourseRepository;
+import com.example.starter_project_2025.system.demo.coursepolicy.CourseCompletionRuleService;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.demo.lesson.Lesson;
@@ -42,6 +43,7 @@ class CertificateLifecycleAndSecurityTest {
     private LessonProgressRepository progress;
     private CourseEnrollmentRepository enrollments;
     private CourseAssessmentService assessments;
+    private CourseCompletionRuleService rules;
     private CertificateServiceImpl service;
 
     private Course course;
@@ -58,6 +60,8 @@ class CertificateLifecycleAndSecurityTest {
         progress = mock(LessonProgressRepository.class);
         enrollments = mock(CourseEnrollmentRepository.class);
         assessments = mock(CourseAssessmentService.class);
+        rules = mock(CourseCompletionRuleService.class);
+
 
         service = new CertificateServiceImpl(
                 certificates,
@@ -67,7 +71,8 @@ class CertificateLifecycleAndSecurityTest {
                 lessons,
                 progress,
                 enrollments,
-                assessments
+                assessments,
+                rules
         );
 
         course = Course.builder().id(1L).name("Java Spring Boot").instructor("Prof. Minh").build();

@@ -532,7 +532,7 @@ export default function IssuedCertificatesTab() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] border-collapse text-sm">
+              <table className="w-full min-w-220 border-collapse text-sm">
                 <thead className="border-b bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 text-left font-medium">Student</th>
