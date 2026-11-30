@@ -1,6 +1,6 @@
 import axiosInstance from "@/api/axios";
 
-export type SecurityAlertType = "RATE_LIMIT" | "REPEATED_DENIED";
+export type SecurityAlertType = "RATE_LIMIT" | "REPEATED_DENIED" | "BLOCKED_ATTEMPT";
 export type SecurityAlertStatus = "OPEN" | "DISMISSED" | "BLOCKED";
 
 export interface SecurityAlertDTO {

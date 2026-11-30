@@ -12,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -71,14 +72,20 @@ public class SecurityAlertService {
                 .build());
 
         String who = email != null ? email : "IP " + ip;
-        String title = SecurityAlert.TYPE_RATE_LIMIT.equals(detection.type())
-                ? "Suspicious request spam"
-                : "Repeated unauthorized access";
-        String message = SecurityAlert.TYPE_RATE_LIMIT.equals(detection.type())
-                ? who + " sent " + detection.count() + " requests in "
-                        + detection.windowSeconds() + "s. Review and block if needed."
-                : who + " was denied " + detection.count() + " times in "
-                        + detection.windowSeconds() + "s. Review and block if needed.";
+        String title;
+        String message;
+        if (SecurityAlert.TYPE_BLOCKED_ATTEMPT.equals(detection.type())) {
+            title = "Blocked user tried to sign in";
+            message = who + " is blocked but tried to sign in again. Review the block if needed.";
+        } else if (SecurityAlert.TYPE_RATE_LIMIT.equals(detection.type())) {
+            title = "Suspicious request spam";
+            message = who + " sent " + detection.count() + " requests in "
+                    + detection.windowSeconds() + "s. Review and block if needed.";
+        } else {
+            title = "Repeated unauthorized access";
+            message = who + " was denied " + detection.count() + " times in "
+                    + detection.windowSeconds() + "s. Review and block if needed.";
+        }
 
         for (User admin : userRepository.findActiveAdmins()) {
             notificationService.createOnce(
@@ -100,6 +107,30 @@ public class SecurityAlertService {
                         "ip", ip,
                         "path", path),
                 null, "SUCCESS");
+    }
+
+    /**
+     * A blocked account tried to sign in (or refresh a token). Runs in its own transaction because the
+     * caller is about to throw, which would otherwise roll the alert back. Never throws.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void raiseBlockedAttempt(String email, String ip, String path) {
+        try {
+            if (email == null || email.isBlank()) {
+                return;
+            }
+
+            User user = userRepository.findByEmail(email.trim()).orElse(null);
+
+            if (user == null || !user.hasActiveLock()) {
+                return;
+            }
+
+            raise(new RequestAbuseDetector.Detection(SecurityAlert.TYPE_BLOCKED_ATTEMPT, 1, 0),
+                    "user:" + user.getEmail(), user.getId(), user.getEmail(), ip, path);
+        } catch (RuntimeException ex) {
+            // monitoring must never break sign-in
+        }
     }
 
     @Transactional(readOnly = true)

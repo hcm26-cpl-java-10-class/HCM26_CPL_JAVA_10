@@ -75,6 +75,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(jwt.getSubject());
 
                 request.setAttribute(RequestAbuseFilter.ATTR_USER_EMAIL, userDetails.getUsername());
+                if (userDetails.getAuthorities().stream()
+                        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+                    // Administrators cannot be blocked, so their traffic is not monitored for abuse.
+                    request.setAttribute(RequestAbuseFilter.ATTR_SKIP, true);
+                }
                 if (userDetails instanceof UserPrincipal principal) {
                     request.setAttribute(RequestAbuseFilter.ATTR_USER_ID, principal.getUser().getId());
                 }

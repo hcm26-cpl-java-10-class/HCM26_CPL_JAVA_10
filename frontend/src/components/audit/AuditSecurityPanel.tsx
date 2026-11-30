@@ -9,6 +9,7 @@ import {
     Ban,
     CalendarPlus,
     CheckCircle2,
+    History,
     ShieldAlert,
     ShieldCheck,
 } from "lucide-react";
@@ -19,6 +20,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import {
+    AuditHistoryExplorer,
+    type AuditHistoryScope,
+} from "@/components/audit/AuditHistoryExplorer";
 import {
     securityAlertApi,
     type BlockedUserDTO,
@@ -40,6 +45,7 @@ const PRESET_DAYS = [1, 3, 7, 30];
 const TYPE_LABEL: Record<string, string> = {
     RATE_LIMIT: "Request spam (F5)",
     REPEATED_DENIED: "Repeated unauthorized access",
+    BLOCKED_ATTEMPT: "Blocked user tried to sign in",
 };
 
 const STATUS_STYLE: Record<SecurityAlertStatus, string> = {
@@ -85,6 +91,7 @@ export function AuditSecurityPanel() {
         SecurityAlertStatus | "ALL"
     >("OPEN");
     const [dialog, setDialog] = useState<DialogState>(null);
+    const [history, setHistory] = useState<AuditHistoryScope | null>(null);
 
     const alertsQuery = useQuery({
         queryKey: ["security-alerts", statusFilter],
@@ -180,6 +187,13 @@ export function AuditSecurityPanel() {
                                 key={alert.id}
                                 alert={alert}
                                 busy={dismissMutation.isPending}
+                                onHistory={() =>
+                                    alert.userId &&
+                                    setHistory({
+                                        entityType: "USER",
+                                        entityId: String(alert.userId),
+                                    })
+                                }
                                 onDismiss={() =>
                                     dismissMutation.mutate(alert.id)
                                 }
@@ -226,6 +240,12 @@ export function AuditSecurityPanel() {
                                 key={user.userId}
                                 user={user}
                                 busy={unblockMutation.isPending}
+                                onHistory={() =>
+                                    setHistory({
+                                        entityType: "USER",
+                                        entityId: String(user.userId),
+                                    })
+                                }
                                 onUnblock={() =>
                                     unblockMutation.mutate(user.userId)
                                 }
@@ -249,6 +269,13 @@ export function AuditSecurityPanel() {
                 )}
             </section>
 
+            {history && (
+                <AuditHistoryExplorer
+                    initialScope={history}
+                    onClose={() => setHistory(null)}
+                />
+            )}
+
             {dialog && (
                 <BlockDialog
                     state={dialog}
@@ -268,11 +295,13 @@ function AlertRow({
     busy,
     onDismiss,
     onBlock,
+    onHistory,
 }: {
     alert: SecurityAlertDTO;
     busy: boolean;
     onDismiss: () => void;
     onBlock: () => void;
+    onHistory: () => void;
 }) {
     const isOpen = alert.status === "OPEN";
 
@@ -309,9 +338,13 @@ function AlertRow({
                 </p>
 
                 <p className="text-xs text-muted-foreground">
-                    {alert.requestCount}{" "}
-                    {alert.type === "RATE_LIMIT" ? "requests" : "denied calls"}{" "}
-                    in {alert.windowSeconds}s
+                    {alert.type === "BLOCKED_ATTEMPT"
+                        ? "Tried to sign in while blocked"
+                        : `${alert.requestCount} ${
+                              alert.type === "RATE_LIMIT"
+                                  ? "requests"
+                                  : "denied calls"
+                          } in ${alert.windowSeconds}s`}
                     {alert.lastPath ? ` · last path ${alert.lastPath}` : ""} ·
                     first seen {formatDateTime(alert.createdAt)} · last seen{" "}
                     {formatDateTime(alert.lastSeenAt)}
@@ -339,6 +372,16 @@ function AlertRow({
             </div>
 
             <div className="flex shrink-0 gap-2">
+                {alert.userId && (
+                    <button
+                        type="button"
+                        onClick={onHistory}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 hover:bg-muted"
+                    >
+                        <History className="h-3.5 w-3.5" />
+                        History
+                    </button>
+                )}
                 {isOpen && alert.userId && !alert.blockedUntil && (
                     <button
                         type="button"
@@ -371,11 +414,13 @@ function BlockedRow({
     busy,
     onUnblock,
     onExtend,
+    onHistory,
 }: {
     user: BlockedUserDTO;
     busy: boolean;
     onUnblock: () => void;
     onExtend: () => void;
+    onHistory: () => void;
 }) {
     return (
         <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-5">
@@ -394,6 +439,14 @@ function BlockedRow({
             </div>
 
             <div className="flex gap-2">
+                <button
+                    type="button"
+                    onClick={onHistory}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 hover:bg-muted"
+                >
+                    <History className="h-3.5 w-3.5" />
+                    History
+                </button>
                 <button
                     type="button"
                     onClick={onExtend}

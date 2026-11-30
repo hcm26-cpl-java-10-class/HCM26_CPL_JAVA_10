@@ -6,6 +6,7 @@ import com.example.starter_project_2025.security.UserDetailsServiceImpl;
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.audit.AuditAction;
 import com.example.starter_project_2025.system.audit.AuditLogService;
+import com.example.starter_project_2025.system.audit.guard.SecurityAlertService;
 import com.example.starter_project_2025.system.audit.AuditSupport;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditAction;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditService;
@@ -70,6 +71,7 @@ public class AuthServiceImpl implements AuthService {
     PasswordEncoder passwordEncoder;
     AuthAuditService authAuditService;
     AuditLogService auditLogService;
+    SecurityAlertService securityAlertService;
 
     @NonFinal
     @Value("${app.auth.sso.jit-provisioning-enabled:true}")
@@ -90,6 +92,9 @@ public class AuthServiceImpl implements AuthService {
                     new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
             );
         } catch (AuthenticationException ex) {
+            if (ex instanceof LockedException) {
+                securityAlertService.raiseBlockedAttempt(normalizedEmail, ipAddress, "/api/auth/login");
+            }
             authAuditService.record(null, null, normalizedEmail, null,
                     AuthAuditAction.LOGIN_FAILED, ipAddress, userAgent, ex.getClass().getSimpleName());
             auditLogService.logLoginFailure(normalizedEmail, UUID.randomUUID().toString());
@@ -451,6 +456,7 @@ public class AuthServiceImpl implements AuthService {
         if (user.hasActiveLock()) {
             authAuditService.record(user.getTenantId(), user.getId(), user.getEmail(), user.getId(),
                     failAction, ipAddress, userAgent, "Account is locked");
+            securityAlertService.raiseBlockedAttempt(user.getEmail(), ipAddress, "/api/auth");
             throw new LockedException("Account is locked");
         }
         if (!Boolean.TRUE.equals(user.getIsActive())) {

@@ -23,6 +23,7 @@ public class SecurityAlert {
 
     public static final String TYPE_RATE_LIMIT = "RATE_LIMIT";
     public static final String TYPE_REPEATED_DENIED = "REPEATED_DENIED";
+    public static final String TYPE_BLOCKED_ATTEMPT = "BLOCKED_ATTEMPT";
 
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_DISMISSED = "DISMISSED";
