@@ -147,7 +147,7 @@ describe("ClassModal Master Trainer directory contract", () => {
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={savedClass} />, { route: "/classes", client });
         expect(trainerSelect()).toBeDisabled();
         expect(screen.getByText("Đang kiểm tra danh sách giảng viên...")).toBeInTheDocument();
-        await screen.findByRole("option", { name: "PROGRAM — Chương trình đang hoạt động" });
+        await waitFor(() => expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("PROGRAM — Chương trình đang hoạt động"));
         // A stale DOM selection must also be rejected by submit validation.
         fireEvent.change(trainerSelect(), { target: { value: "9100" } });
         await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
@@ -166,7 +166,10 @@ describe("ClassModal Master Trainer directory contract", () => {
         await screen.findByRole("option", { name: "Verified Trainer (trainer@example.test)" });
         await user.click(screen.getByLabelText("Tự động sinh mã lớp"));
         fireEvent.change(document.querySelector("#class-code")!, { target: { value: "NEW_CLASS" } });
-        await user.selectOptions(screen.getByLabelText(/^Chương trình đào tạo/), "1");
+        const program = screen.getByLabelText(/^Chương trình đào tạo/);
+        await waitFor(() => expect(program).toBeEnabled());
+        await user.click(program);
+        await user.click(screen.getByRole("option", { name: "PROGRAM — Chương trình đang hoạt động" }));
         await user.selectOptions(adminSelect(), "1");
         await user.selectOptions(trainerSelect(), "9100");
         await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));

@@ -10,6 +10,7 @@ import { clsApi } from "@/api/features/cls.api";
 import { userApi } from "@/api/features/rbac/user.api";
 import { classSetupApi } from "@/api/features/class-setup.api";
 import { AlertCircle, ChevronDown, X } from "lucide-react";
+import { TrainingProgramCombobox } from "./TrainingProgramCombobox";
 
 // Keep the select styling local to the class form.
 function ClassSelect(props: ComponentProps<"select">) {
@@ -461,30 +462,26 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
 
                         {/* Program */}
                         <div className="space-y-1.5">
-                            <Label htmlFor="class-program" className="font-semibold text-xs">
+                            <Label id="class-program-label" htmlFor="class-program" className="font-semibold text-xs">
                                 Chương trình đào tạo <span className="text-red-500">*</span>
                             </Label>
-                            <ClassSelect
+                            <TrainingProgramCombobox
                                 id="class-program"
-                                value={selectedProgram ? String(selectedProgram.id) : program ? "saved" : ""}
-                                onChange={(e) => {
-                                    const selected = programCandidates.find(p => String(p.id) === e.target.value);
-                                    setProgram(selected ? selected.code || selected.name : "");
-                                    setProgramSelectionId(selected?.id ?? null);
+                                programs={programCandidates}
+                                selected={selectedProgram}
+                                unavailableLabel={program && !selectedProgram
+                                    ? `${program} (Đã lưu${!isProgramLoading && !programsQuery.isError ? "; hiện không khả dụng" : ""})`
+                                    : undefined}
+                                onSelect={selected => {
+                                    setProgram(selected.code || selected.name);
+                                    setProgramSelectionId(selected.id);
                                     setProgramError("");
                                 }}
                                 disabled={isProgramLoading || programsQuery.isError || programCandidates.length === 0}
                                 aria-busy={isProgramLoading}
                                 aria-invalid={Boolean(programError)}
                                 aria-describedby={programError ? "class-program-error" : programStatusMessage ? "class-program-status" : undefined}
-                                required
-                            >
-                                <option value="">-- Chọn Chương trình đào tạo --</option>
-                                {program && !selectedProgram && (
-                                    <option value="saved" disabled>{program} (Đã lưu{!isProgramLoading && !programsQuery.isError ? "; hiện không khả dụng" : ""})</option>
-                                )}
-                                {programCandidates.map(p => <option key={p.id} value={String(p.id)}>{p.code} — {p.name}{p.version ? ` · Phiên bản ${p.version}` : ""}</option>)}
-                            </ClassSelect>
+                            />
                             {programError && <p id="class-program-error" role="alert" className="text-xs text-red-600 dark:text-red-400">{programError}</p>}
                             {programStatusMessage && <p id="class-program-status" role={isProgramLoading ? "status" : "alert"} className="text-xs text-muted-foreground">{programStatusMessage}</p>}
                             {programsQuery.isError && (
