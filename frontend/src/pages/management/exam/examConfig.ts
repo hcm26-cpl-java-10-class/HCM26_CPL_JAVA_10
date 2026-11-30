@@ -121,13 +121,13 @@ export const getLocalDatetimeString = (date = new Date()) => {
 };
 
 export const getFutureDatetimeString = (minutesAhead: number) =>
-  getLocalDatetimeString(new Date(Date.now() + minutesAhead * 60 * 1000));
+    getLocalDatetimeString(new Date(Date.now() + minutesAhead * 60 * 1000));
 
 /** Keep an enum value only when it is one of the known options (unknown / empty -> fallback). */
 const pickEnum = <T extends string, F extends string = T>(
-  value: string | null | undefined,
-  allowed: Record<T, unknown>,
-  fallback: F,
+    value: string | null | undefined,
+    allowed: Record<T, unknown>,
+    fallback: F,
 ): T | F => (value && value in allowed ? (value as T) : fallback);
 
 export const configFromExam = (exam: ExamDTO): ExamConfigForm => ({
@@ -146,9 +146,9 @@ export const configFromExam = (exam: ExamDTO): ExamConfigForm => ({
   latePenaltyPercent: exam.latePenaltyPercent != null ? String(exam.latePenaltyPercent) : "",
   lateGraceMinutes: String(exam.lateGraceMinutes ?? 0),
   resultVisibility: pickEnum(
-    exam.resultVisibility,
-    RESULT_VISIBILITY_LABEL,
-    "IMMEDIATE",
+      exam.resultVisibility,
+      RESULT_VISIBILITY_LABEL,
+      "IMMEDIATE",
   ),
   examType: pickEnum(exam.examType, EXAM_TYPE_LABEL, ""),
   accessCode: exam.accessCode ?? "",
@@ -255,9 +255,9 @@ export function buildExamRequest(title: string, duration: string, cfg: ExamConfi
     maxScore: cfg.maxScore !== "" ? Number(cfg.maxScore) : undefined,
     latePolicy: cfg.latePolicy || undefined,
     latePenaltyPercent:
-      cfg.latePolicy === "ALLOWED_WITH_PENALTY" && cfg.latePenaltyPercent !== ""
-        ? Number(cfg.latePenaltyPercent)
-        : undefined,
+        cfg.latePolicy === "ALLOWED_WITH_PENALTY" && cfg.latePenaltyPercent !== ""
+            ? Number(cfg.latePenaltyPercent)
+            : undefined,
     lateGraceMinutes: Number(cfg.lateGraceMinutes || 0),
     resultVisibility: cfg.resultVisibility || undefined,
     examType: cfg.examType || undefined,
