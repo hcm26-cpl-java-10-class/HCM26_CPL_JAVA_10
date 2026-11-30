@@ -70,6 +70,18 @@ function resolveVideoSource(url: URL): VideoSource {
   return { kind: "unknown", src: url.toString() };
 }
 
+/**
+ * Bài có player phát được và báo được sự kiện "phát hết" (video file/YouTube/Vimeo, audio).
+ * Link lạ / URL lỗi không có player -> không thể xác nhận đã xem hết.
+ */
+export function requiresMediaCompletion(lesson: LessonDTO): boolean {
+  const url = toSafeUrl(lesson.contentUrl);
+  if (!url) return false;
+  if (lesson.contentType === "AUDIO") return true;
+  if (lesson.contentType === "VIDEO") return resolveVideoSource(url).kind !== "unknown";
+  return false;
+}
+
 function OpenLinkButton({ href, label }: { href: string; label: string }) {
   return (
     <Button asChild variant="outline" size="sm">
@@ -88,7 +100,15 @@ function InvalidContent({ message }: { message: string }) {
   );
 }
 
-function VideoPreview({ lesson, restrictSeeking }: { lesson: LessonDTO; restrictSeeking: boolean }) {
+function VideoPreview({
+  lesson,
+  restrictSeeking,
+  onEnded,
+}: {
+  lesson: LessonDTO;
+  restrictSeeking: boolean;
+  onEnded?: () => void;
+}) {
   const url = toSafeUrl(lesson.contentUrl);
   if (!url) return <InvalidContent message="Video URL is missing or invalid." />;
 
@@ -100,9 +120,9 @@ function VideoPreview({ lesson, restrictSeeking }: { lesson: LessonDTO; restrict
     return (
       <div>
         {source.provider === "youtube" ? (
-          <LockedYouTubeVideo videoId={source.id} title={title} />
+          <LockedYouTubeVideo videoId={source.id} title={title} onEnded={onEnded} />
         ) : (
-          <LockedVimeoVideo videoId={source.id} title={title} />
+          <LockedVimeoVideo videoId={source.id} title={title} onEnded={onEnded} />
         )}
         <SeekLockedNotice />
       </div>
@@ -112,9 +132,18 @@ function VideoPreview({ lesson, restrictSeeking }: { lesson: LessonDTO; restrict
   if (locked && source.kind === "file") {
     return (
       <div>
-        <LockedFileVideo src={source.src} />
+        <LockedFileVideo src={source.src} onEnded={onEnded} />
         <SeekLockedNotice />
       </div>
+    );
+  }
+
+  // Cần bắt sự kiện "xem hết" nhưng không khóa tua -> dùng player API thay cho iframe thường.
+  if (onEnded && source.kind === "embed") {
+    return source.provider === "youtube" ? (
+      <LockedYouTubeVideo videoId={source.id} title={title} lockSeeking={false} onEnded={onEnded} />
+    ) : (
+      <LockedVimeoVideo videoId={source.id} title={title} lockSeeking={false} onEnded={onEnded} />
     );
   }
 
@@ -140,6 +169,7 @@ function VideoPreview({ lesson, restrictSeeking }: { lesson: LessonDTO; restrict
         src={source.src}
         controls
         preload="metadata"
+        onEnded={onEnded}
         className="aspect-video w-full rounded-xl border bg-black"
       />
     );
@@ -167,7 +197,15 @@ function TextPreview({ lesson }: { lesson: LessonDTO }) {
   );
 }
 
-function AudioPreview({ lesson, restrictSeeking }: { lesson: LessonDTO; restrictSeeking: boolean }) {
+function AudioPreview({
+  lesson,
+  restrictSeeking,
+  onEnded,
+}: {
+  lesson: LessonDTO;
+  restrictSeeking: boolean;
+  onEnded?: () => void;
+}) {
   const url = toSafeUrl(lesson.contentUrl);
   if (!url) return <InvalidContent message="Audio URL is missing or invalid." />;
   const locked = restrictSeeking && lesson.allowSeeking !== true;
@@ -177,13 +215,14 @@ function AudioPreview({ lesson, restrictSeeking }: { lesson: LessonDTO; restrict
       <div className="flex items-center gap-4 rounded-xl border bg-muted/30 p-4">
         <Music2 className="size-8 shrink-0 text-muted-foreground" />
         {locked ? (
-          <LockedAudio src={url.toString()} />
+          <LockedAudio src={url.toString()} onEnded={onEnded} />
         ) : (
           <audio
             key={url.toString()}
             src={url.toString()}
             controls
             preload="metadata"
+            onEnded={onEnded}
             className="w-full"
           />
         )}
@@ -239,6 +278,8 @@ interface LessonPreviewProps {
    * Chỉ bật ở trang học của học viên; preview của admin/teacher để mặc định (không khóa).
    */
   restrictSeeking?: boolean;
+  /** Được gọi khi video/audio phát hết (dùng để mở khóa nút hoàn thành bài). */
+  onMediaEnded?: () => void;
 }
 
 /**
@@ -248,7 +289,7 @@ interface LessonPreviewProps {
  * - TEXT             -> nội dung văn bản
  * - DOCUMENT / LINK  -> resource link
  */
-export function LessonPreview({ lesson, hideHeader = false, restrictSeeking = false }: LessonPreviewProps) {
+export function LessonPreview({ lesson, hideHeader = false, restrictSeeking = false, onMediaEnded }: LessonPreviewProps) {
   return (
     <div className="space-y-4">
       {!hideHeader && (
@@ -261,8 +302,8 @@ export function LessonPreview({ lesson, hideHeader = false, restrictSeeking = fa
         </div>
       )}
 
-      {lesson.contentType === "VIDEO" && <VideoPreview lesson={lesson} restrictSeeking={restrictSeeking} />}
-      {lesson.contentType === "AUDIO" && <AudioPreview lesson={lesson} restrictSeeking={restrictSeeking} />}
+      {lesson.contentType === "VIDEO" && <VideoPreview lesson={lesson} restrictSeeking={restrictSeeking} onEnded={onMediaEnded} />}
+      {lesson.contentType === "AUDIO" && <AudioPreview lesson={lesson} restrictSeeking={restrictSeeking} onEnded={onMediaEnded} />}
       {["TEXT", "QUIZ", "EXAM", "ASSIGNMENT"].includes(lesson.contentType || "") && <TextPreview lesson={lesson} />}
       {(lesson.contentType === "DOCUMENT" || lesson.contentType === "LINK") && (
         <ResourcePreview lesson={lesson} />
