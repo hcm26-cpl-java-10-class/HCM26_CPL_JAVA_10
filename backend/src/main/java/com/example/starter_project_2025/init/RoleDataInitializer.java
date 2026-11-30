@@ -59,7 +59,11 @@ public class RoleDataInitializer implements CommandLineRunner {
         ensurePermission("EXAM_REVIEW", "CREATE");
         ensurePermission("EXAM_REVIEW", "ASSIGN");
         ensurePermission("EXAM_REVIEW", "VIEW_ALL");
-        // Quan ly thong bao va email (UFR-COM-001..007)
+        ensurePermission("INTERVIEW", "MANAGE");
+        ensurePermission("INTERVIEW", "SCORE");
+        ensurePermission("INTERVIEW", "PUBLISH");
+        List<Permission> allPermissions = permissionRepository.findAll();
+// Quan ly thong bao va email (UFR-COM-001..007)
         ensurePermission("NOTIFICATION_POLICY", "MANAGE");
         ensurePermission("EMAIL_TEMPLATE", "READ");
         ensurePermission("EMAIL_TEMPLATE", "MANAGE");
@@ -67,8 +71,6 @@ public class RoleDataInitializer implements CommandLineRunner {
         ensurePermission("EMAIL", "SEND");
         ensurePermission("LEARNER", "ACCESS");
         ensurePermission("LEARNING_SELF", "READ");
-        List<Permission> allPermissions = permissionRepository.findAll();
-
         upsertRole(ADMIN_ROLE, "Administrator with full system access", permissionRepository.findAll());
         upsertRole(
                 STUDENT_ROLE,
@@ -84,6 +86,7 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "LESSON_PROGRESS_READ",
                         "LESSON_PROGRESS_UPDATE",
                         "CERTIFICATE_READ",
+                        "INTERVIEW_READ",
                         "LESSON_QUESTION_READ",
                         "LESSON_QUESTION_CREATE",
                         "LESSON_QUESTION_UPDATE",
@@ -165,7 +168,8 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "PROGRAM_READ", "PROGRAM_CREATE", "PROGRAM_UPDATE", "PROGRAM_DELETE",
                         "SUBJECT_READ", "SUBJECT_CREATE", "SUBJECT_UPDATE", "SUBJECT_DELETE",
                         "SESSION_CREATE", "SESSION_READ", "SESSION_UPDATE", "SESSION_DELETE",
-                        "EMAIL_LOG_READ", "EMAIL_SEND", "EMAIL_TEMPLATE_READ"
+                        "EMAIL_LOG_READ", "EMAIL_SEND", "EMAIL_TEMPLATE_READ",
+                        "INTERVIEW_READ", "INTERVIEW_SCORE", "INTERVIEW_PUBLISH"
                 )
         );
 
@@ -184,6 +188,7 @@ public class RoleDataInitializer implements CommandLineRunner {
                 "MENTOR", "Mentor with team allocation access");
         ensureAllocationPermissionForRole(
                 "CLASS_ADMIN", "Class administrator with team allocation access");
+        grantInterviewAccessToMentors();
         grantWorkspaceLogAccess("MENTOR");
         grantWorkspaceLogAccess("PROGRAM_MANAGER");
         grantWorkspaceLogAccess("CLASS_ADMIN");
@@ -256,6 +261,20 @@ public class RoleDataInitializer implements CommandLineRunner {
     private void grantProjectAnalyticsAccess(String roleName) {
         roleRepository.findByName(roleName).ifPresent(role -> {
             role.getPermissions().addAll(findPermissions("PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT"));
+            roleRepository.save(role);
+        });
+    }
+
+    private void grantInterviewAccessToMentors() {
+        roleRepository.findByName("MENTOR").ifPresent(role -> {
+            role.getPermissions().addAll(findPermissions(
+                    "INTERVIEW_READ",
+                    "INTERVIEW_CREATE",
+                    "INTERVIEW_UPDATE",
+                    "INTERVIEW_DELETE",
+                    "INTERVIEW_MANAGE",
+                    "INTERVIEW_SCORE",
+                    "INTERVIEW_PUBLISH"));
             roleRepository.save(role);
         });
     }

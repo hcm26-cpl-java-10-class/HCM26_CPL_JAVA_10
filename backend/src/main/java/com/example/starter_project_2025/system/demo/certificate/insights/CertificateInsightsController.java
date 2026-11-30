@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
         name = "Certificate Insights",
         description = "Certificate coverage by department and skill group"
 )
-@PreAuthorize("hasAuthority('CERTIFICATE_READ')")
+@PreAuthorize("hasAnyRole('ADMIN', 'TEACHER', 'CLASS_ADMIN', 'PROGRAM_MANAGER') or hasAuthority('COURSE_REPORT_READ') or hasAuthority('CERTIFICATE_UPDATE')")
 public class CertificateInsightsController {
 
     private final CertificateInsightsService service;

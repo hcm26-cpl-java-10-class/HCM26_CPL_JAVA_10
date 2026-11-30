@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { classSetupApi, classSetupKey, type AssignmentInput, type MainAssignment } from "@/api/features/class-setup.api";
 import { clsApi } from "@/api/features/cls.api";
+import { useClasses } from "@/hooks/useClasses";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,12 +10,9 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/common/NativeSelect";
 import { ApiErrorState } from "@/components/common/ApiErrorState";
 import { ClassModal } from "./ClassModal";
+import { readinessLabels } from "./class-display";
 import { classReadinessKey } from "@/hooks/useClassInsights";
-
-const errorMessage = (error: unknown) => {
-    const e = error as { response?: { data?: { message?: string } }; message?: string };
-    return e?.response?.data?.message || e?.message || "The request failed. No successful save was confirmed.";
-};
+import { classErrorMessage as errorMessage } from "../class-error";
 export function ClassSetupForm({ classId }: { classId: number }) {
     const { hasPermission } = usePermissions();
     const client = useQueryClient();
@@ -22,7 +20,7 @@ export function ClassSetupForm({ classId }: { classId: number }) {
     const query = useQuery({ queryKey: classSetupKey(classId), queryFn: () => classSetupApi.get(classId), enabled: canRead, retry: false });
     const programs = useQuery({ queryKey: ["class-setup", "active-programs"], queryFn: classSetupApi.activePrograms, enabled: canRead, retry: false });
     const trainers = useQuery({ queryKey: ["class-setup", "verified-trainers", "INTERNAL"], queryFn: classSetupApi.verifiedTrainers, enabled: canRead, retry: false, staleTime: 0 });
-    const profile = useQuery({ queryKey: ["classes", "setup-profile", classId], queryFn: async () => (await clsApi.getClassById(classId)).data, enabled: canRead, retry: false });
+    const profile = useClasses({ classId, enabled: canRead });
     const readiness = useQuery({ queryKey: classReadinessKey(classId), queryFn: () => clsApi.getReadiness(classId), enabled: canRead, retry: false });
     const [programId, setProgramId] = useState("");
     const [editingId, setEditingId] = useState<number | null>(null);
@@ -41,21 +39,21 @@ export function ClassSetupForm({ classId }: { classId: number }) {
         setValidation("");
     }, [data]);
     const refresh = async () => {
-        // Broad class invalidation also updates profile/calendar consumers, but readiness is explicitly refreshed.
-        await client.invalidateQueries({ queryKey: ["classes"] });
-        await client.invalidateQueries({ queryKey: classReadinessKey(classId) });
-        await query.refetch();
+        await Promise.all([
+            client.invalidateQueries({ queryKey: ["classes"] }),
+            client.invalidateQueries({ queryKey: classSetupKey(classId) }),
+        ]);
     };
     const link = useMutation({ mutationFn: () => classSetupApi.link(classId, Number(programId)),
-        onSuccess: async () => { setNotice("Program link saved. Readiness refreshed from the backend."); await refresh(); },
+        onSuccess: async () => { setNotice("Đã lưu liên kết chương trình và cập nhật điều kiện khai giảng."); await refresh(); },
     });
     const assignment = useMutation({ mutationFn: (input: AssignmentInput) => editingId == null
         ? classSetupApi.createAssignment(classId, input) : classSetupApi.updateAssignment(classId, editingId, input),
-        onSuccess: async () => { setNotice("MAIN assignment saved. Readiness refreshed from the backend."); await refresh(); },
+        onSuccess: async () => { setNotice("Đã lưu phân công chính và cập nhật điều kiện khai giảng."); await refresh(); },
     });
-    if (!canRead) return <ApiErrorState error={undefined} kind="forbidden" resource="Class Setup (CLASS_READ, PROGRAM_READ and ASSIGNMENT_READ required)" />;
-    if (query.isPending) return <p role="status">Loading Class Setup…</p>;
-    if (query.isError) return <ApiErrorState error={query.error} resource="Class Setup" onRetry={() => void query.refetch()} />;
+    if (!canRead) return <ApiErrorState locale="vi" error={undefined} kind="forbidden" resource="thiết lập lớp học" />;
+    if (query.isPending) return <p role="status">Đang tải thiết lập lớp học…</p>;
+    if (query.isError) return <ApiErrorState locale="vi" error={query.error} resource="thiết lập lớp học" onRetry={() => void query.refetch()} />;
     if (!data) return null;
     const selected = programs.data?.find(p => p.id === Number(programId));
     const matches = selected && [selected.code, selected.name].some(value => value.trim().toLowerCase() === data.savedProgram?.trim().toLowerCase());
@@ -68,10 +66,10 @@ export function ClassSetupForm({ classId }: { classId: number }) {
     const submitAssignment = (event: FormEvent) => {
         event.preventDefault(); setNotice(""); setValidation("");
         if (!from || from > data.startDate || (to && (to < data.endDate || to < from))) {
-            setValidation("MAIN assignment must cover the entire class date range. Effective To may be blank for an open-ended assignment."); return;
+            setValidation("Phân công chính phải bao phủ thời gian đào tạo. Có thể để trống ngày kết thúc nếu phân công không thời hạn."); return;
         }
         if (!eligible.some(s => s.id === Number(subjectId)) || !trainers.data?.some(t => t.id === Number(trainerId))) {
-            setValidation("Select an eligible Program Subject and a verified active trainer."); return;
+            setValidation("Chọn môn học hợp lệ và giảng viên đã xác minh đang hoạt động."); return;
         }
         assignment.mutate({ classId, programSubjectId: Number(subjectId), trainerId: Number(trainerId), trainerSource: "INTERNAL", role: "MAIN", effectiveFrom: from, effectiveTo: to || null });
     };
@@ -81,64 +79,64 @@ export function ClassSetupForm({ classId }: { classId: number }) {
     };
     return <div className="space-y-6">
         <div className="space-y-1 text-sm">
-            <p><strong>{data.classCode}</strong> · Internal Class ID {data.classId}</p>
-            <p>Class dates: {data.startDate} – {data.endDate}. Saved Program: <strong>{data.savedProgram}</strong>. Master Trainer: <strong>{data.masterTrainer || "Not entered"}</strong>.</p>
-            <p className="text-muted-foreground">This workflow uses the internal class and never substitutes a Shared Class ID. Selecting a program or trainer does not change Class Info.</p>
-            {profile.data && hasPermission("CLASS_UPDATE") && <Button type="button" variant="outline" size="sm" onClick={() => setEditingProfile(true)} disabled={busy}>Review Class Info</Button>}
-            {profile.isError && <p role="alert">Class Info could not be loaded. {errorMessage(profile.error)}</p>}
+            <p><strong>{data.classCode}</strong> · Mã nội bộ của lớp {data.classId}</p>
+            <p>Thời gian đào tạo: {data.startDate} – {data.endDate}. Chương trình đã lưu: <strong>{data.savedProgram}</strong>. Giảng viên chính: <strong>{data.masterTrainer || "Chưa chọn"}</strong>.</p>
+            <p className="text-muted-foreground">Chọn chương trình hoặc giảng viên tại đây chỉ cập nhật liên kết và phân công.</p>
+            {profile.data && hasPermission("CLASS_UPDATE") && <Button type="button" variant="outline" size="sm" onClick={() => setEditingProfile(true)} disabled={busy}>Xem lại thông tin lớp</Button>}
+            {profile.isError && <p role="alert">Không thể tải thông tin lớp. {errorMessage(profile.error)}</p>}
         </div>
         {notice && <p role="status">{notice}</p>}
-        <section aria-label="Saved Class Readiness" className="space-y-2 rounded-md border p-3 text-sm">
-            <h3 className="font-semibold">Readiness from saved data</h3>
-            {readiness.isPending ? <p role="status">Loading readiness…</p> : readiness.isError
-                ? <ApiErrorState error={readiness.error} resource="Class Readiness" onRetry={() => void readiness.refetch()} />
-                : readiness.data && <><p>{readiness.data.ready}/{readiness.data.checks.length} checks READY; {readiness.data.unknown} UNKNOWN; {readiness.data.blocked || 0} BLOCKED.</p>
-                    <ul>{readiness.data.checks.map(c => <li key={c.key}>{c.label}: {c.status} — {c.reason}</li>)}</ul></>}
+        <section aria-label="Điều kiện khai giảng theo dữ liệu đã lưu" className="space-y-2 rounded-md border p-3 text-sm">
+            <h3 className="font-semibold">Điều kiện khai giảng</h3>
+            {readiness.isPending ? <p role="status">Đang kiểm tra điều kiện khai giảng…</p> : readiness.isError
+                ? <ApiErrorState locale="vi" error={readiness.error} resource="điều kiện khai giảng" onRetry={() => void readiness.refetch()} />
+                : readiness.data && <><p>{readiness.data.ready}/{readiness.data.checks.length} điều kiện sẵn sàng, {readiness.data.unknown} chưa xác minh, {readiness.data.blocked || 0} không thể kiểm tra.</p>
+                    <ul>{readiness.data.checks.map(c => <li key={c.key}>{c.label}: {readinessLabels[c.status]} — {c.reason}</li>)}</ul></>}
         </section>
         <form className="space-y-3 rounded-md border p-4" onSubmit={event => { event.preventDefault(); setNotice(""); link.mutate(); }}>
-            <h3 className="font-semibold">Training Program link</h3>
-            <p className="text-sm">Linked program: {data.programLink ? `${data.programLink.code} · version ${data.programLink.version} · ${data.programLink.status}` : "None"}</p>
-            {programs.isError && <ApiErrorState error={programs.error} resource="Training Programs" onRetry={() => void programs.refetch()} />}
-            <Label htmlFor={`setup-program-${classId}`}>ACTIVE Training Program</Label>
+            <h3 className="font-semibold">Liên kết chương trình đào tạo</h3>
+            <p className="text-sm">Chương trình đã liên kết: {data.programLink ? `${data.programLink.code} · phiên bản ${data.programLink.version} · ${data.programLink.status === "ACTIVE" ? "Đang hoạt động" : "Ngừng hoạt động"}` : "Chưa liên kết"}</p>
+            {programs.isError && <ApiErrorState locale="vi" error={programs.error} resource="chương trình đào tạo" onRetry={() => void programs.refetch()} />}
+            <Label htmlFor={`setup-program-${classId}`}>Chương trình đang hoạt động</Label>
             <NativeSelect id={`setup-program-${classId}`} value={programId} onChange={e => { setProgramId(e.target.value); link.reset(); }} disabled={!hasPermission("CLASS_UPDATE") || busy || !programs.data} required>
-                <option value="">Select an active program</option>
+                <option value="">Chọn chương trình đang hoạt động</option>
                 {programs.data?.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name} · v{p.version}</option>)}
             </NativeSelect>
-            {programs.data?.length === 0 && <p role="alert">No ACTIVE programs are available. Configure a real program and its subjects in Training Programs.</p>}
-            {selected && !matches && <p role="alert">Saved Program “{data.savedProgram}” does not match “{selected.code}”. Review the curriculum and explicitly correct Class Info first. No data has been changed.</p>}
-            {data.programLink && !linkValid && <p role="alert">The saved program link is inactive or no longer matches Class Info. Review it before assigning a trainer.</p>}
+            {programs.data?.length === 0 && <p role="alert">Chưa có chương trình đang hoạt động. Hãy thiết lập chương trình và môn học trước.</p>}
+            {selected && !matches && <p role="alert">Chương trình đã lưu “{data.savedProgram}” không khớp “{selected.code}”. Vui lòng kiểm tra và cập nhật thông tin lớp trước.</p>}
+            {data.programLink && !linkValid && <p role="alert">Chương trình liên kết đã ngừng hoạt động hoặc không khớp thông tin lớp. Vui lòng kiểm tra trước khi phân công.</p>}
             {link.isError && <p role="alert">{errorMessage(link.error)}</p>}
-            <Button type="submit" disabled={!hasPermission("CLASS_UPDATE") || !selected || !matches || busy}>Save Program Link</Button>
+            <Button type="submit" disabled={!hasPermission("CLASS_UPDATE") || !selected || !matches || busy}>Lưu liên kết chương trình</Button>
         </form>
-        <section className="space-y-3 rounded-md border p-4" aria-label="Program Subjects and assignments">
-            <h3 className="font-semibold">Program Subjects</h3>
-            {data.subjects.length ? <ul className="list-disc pl-5 text-sm">{data.subjects.map(s => <li key={s.id}>{s.code} — {s.name}{!s.eligible && " (inactive; cannot assign)"}</li>)}</ul>
-                : <p className="text-sm">No linked program subjects. Save a valid program link first.</p>}
-            <h3 className="font-semibold">MAIN Teaching Assignment</h3>
-            {trainers.isPending ? <p role="status">Verifying Master Trainer directory…</p>
-                : trainers.isError ? <div role="alert" className="space-y-2"><p>BLOCKED: Real Master Trainer directory could not be verified. {errorMessage(trainers.error)}</p><Button variant="outline" type="button" onClick={() => void trainers.refetch()}>Retry Trainer Directory</Button></div>
-                : trainers.data?.length === 0 && <p role="alert">BLOCKED: The real directory returned no eligible active trainers.</p>}
-            <p className="text-sm text-muted-foreground">Select the same internal trainer saved in Class Info. Review legacy selections in Class Info first. MAIN dates must cover {data.startDate} through {data.endDate}. The server verifies the trainer and teaching topic again when saving.</p>
-            {selectedTrainer && !matchesMaster && <p role="alert">Selected trainer does not match saved Master Trainer. Review Class Info explicitly; it will not be changed automatically.</p>}
+        <section className="space-y-3 rounded-md border p-4" aria-label="Môn học và phân công">
+            <h3 className="font-semibold">Môn học của chương trình</h3>
+            {data.subjects.length ? <ul className="list-disc pl-5 text-sm">{data.subjects.map(s => <li key={s.id}>{s.code} — {s.name}{!s.eligible && " (ngừng hoạt động)"}</li>)}</ul>
+                : <p className="text-sm">Chưa có môn học liên kết. Hãy lưu liên kết chương trình hợp lệ trước.</p>}
+            <h3 className="font-semibold">Phân công giảng viên chính</h3>
+            {trainers.isPending ? <p role="status">Đang tải danh mục giảng viên…</p>
+                : trainers.isError ? <div role="alert" className="space-y-2"><p>Không thể xác minh danh mục giảng viên. {errorMessage(trainers.error)}</p><Button variant="outline" type="button" onClick={() => void trainers.refetch()}>Tải lại danh mục giảng viên</Button></div>
+                : trainers.data?.length === 0 && <p role="alert">Không có giảng viên đang hoạt động đủ điều kiện.</p>}
+            <p className="text-sm text-muted-foreground">Chọn đúng giảng viên nội bộ đã lưu trong thông tin lớp. Phân công phải kéo dài từ {data.startDate} đến {data.endDate}.</p>
+            {selectedTrainer && !matchesMaster && <p role="alert">Giảng viên đã chọn không khớp giảng viên chính trong thông tin lớp.</p>}
             <form className="grid gap-3 sm:grid-cols-2" onSubmit={submitAssignment}>
-                <div className="space-y-1"><Label htmlFor={`setup-subject-${classId}`}>Program Subject</Label>
+                <div className="space-y-1"><Label htmlFor={`setup-subject-${classId}`}>Môn học của chương trình</Label>
                     <NativeSelect id={`setup-subject-${classId}`} value={subjectId} onChange={e => setSubjectId(e.target.value)} required disabled={!linkValid || !canAssign || busy}>
-                        <option value="">Select a program subject</option>{eligible.map(s => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
+                        <option value="">Chọn môn học</option>{eligible.map(s => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
                     </NativeSelect></div>
-                <div className="space-y-1"><Label htmlFor={`setup-trainer-${classId}`}>Verified Trainer</Label>
+                <div className="space-y-1"><Label htmlFor={`setup-trainer-${classId}`}>Giảng viên đã xác minh</Label>
                     <NativeSelect id={`setup-trainer-${classId}`} value={trainerId} onChange={e => setTrainerId(e.target.value)} required disabled={!canAssign || busy || trainers.isError || !trainers.data?.length}>
-                        <option value="">Select a verified trainer</option>{trainers.data?.map(t => <option key={t.id} value={t.id}>{t.name} ({t.email})</option>)}
+                        <option value="">Chọn giảng viên đã xác minh</option>{trainers.data?.map(t => <option key={t.id} value={t.id}>{t.name} ({t.email})</option>)}
                     </NativeSelect></div>
-                <div className="space-y-1"><Label htmlFor={`setup-from-${classId}`}>Effective From</Label><Input id={`setup-from-${classId}`} type="date" value={from} onChange={e => setFrom(e.target.value)} required disabled={!canAssign || busy} /></div>
-                <div className="space-y-1"><Label htmlFor={`setup-to-${classId}`}>Effective To (blank = open-ended)</Label><Input id={`setup-to-${classId}`} type="date" value={to} onChange={e => setTo(e.target.value)} disabled={!canAssign || busy} /></div>
-                <p className="text-sm">Role: MAIN{editingId != null && ` · Editing assignment ${editingId}`}</p>
-                <div className="flex gap-2"><Button type="submit" disabled={!canAssign || !linkValid || !subjectId || !trainerId || !matchesMaster || trainers.isError || !trainers.data?.length || busy}>{editingId == null ? "Create MAIN Assignment" : "Update MAIN Assignment"}</Button>
-                    {editingId != null && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEditingId(null); setSubjectId(""); setTrainerId(""); setFrom(data.startDate); setTo(data.endDate); assignment.reset(); }}>Cancel Edit</Button>}</div>
+                <div className="space-y-1"><Label htmlFor={`setup-from-${classId}`}>Hiệu lực từ</Label><Input id={`setup-from-${classId}`} type="date" value={from} onChange={e => setFrom(e.target.value)} required disabled={!canAssign || busy} /></div>
+                <div className="space-y-1"><Label htmlFor={`setup-to-${classId}`}>Hiệu lực đến (để trống nếu không thời hạn)</Label><Input id={`setup-to-${classId}`} type="date" value={to} onChange={e => setTo(e.target.value)} disabled={!canAssign || busy} /></div>
+                <p className="text-sm">Vai trò: Giảng viên chính{editingId != null && ` · Đang chỉnh sửa phân công ${editingId}`}</p>
+                <div className="flex gap-2"><Button type="submit" disabled={!canAssign || !linkValid || !subjectId || !trainerId || !matchesMaster || trainers.isError || !trainers.data?.length || busy}>{editingId == null ? "Tạo phân công chính" : "Cập nhật phân công chính"}</Button>
+                    {editingId != null && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEditingId(null); setSubjectId(""); setTrainerId(""); setFrom(data.startDate); setTo(data.endDate); assignment.reset(); }}>Hủy chỉnh sửa</Button>}</div>
             </form>
             {(validation || assignment.isError) && <p role="alert">{validation || errorMessage(assignment.error)}</p>}
-            <ul className="space-y-2 text-sm" aria-label="Saved assignments">{data.assignments.map(a => <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                <span>{a.subjectCode} · {a.role} · Trainer ID {a.trainerId} ({a.trainerSource ?? "EXTERNAL"}) · {a.effectiveFrom} – {a.effectiveTo || "Open-ended"}</span>
-                {a.role === "MAIN" && hasPermission("ASSIGNMENT_UPDATE") && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => edit(a)}>Edit assignment {a.id}</Button>}
+            <ul className="space-y-2 text-sm" aria-label="Phân công đã lưu">{data.assignments.map(a => <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                <span>{a.subjectCode} · {a.role === "MAIN" ? "Giảng viên chính" : "Trợ giảng"} · Mã giảng viên {a.trainerId} ({a.trainerSource === "INTERNAL" ? "Nội bộ" : "Bên ngoài"}) · {a.effectiveFrom} – {a.effectiveTo || "Không thời hạn"}</span>
+                {a.role === "MAIN" && hasPermission("ASSIGNMENT_UPDATE") && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => edit(a)}>Sửa phân công {a.id}</Button>}
             </li>)}</ul>
         </section>
         {editingProfile && profile.data && <ClassModal open onOpenChange={setEditingProfile} classItem={profile.data} onSuccess={() => void refresh()} />}

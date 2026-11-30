@@ -50,7 +50,8 @@ class TrainerManagementIntegrationTest {
         assertEquals(0, classes.count());
         assertEquals(0, trainers.count());
         com.example.starter_project_2025.support.TrainingTestFixtures.create(em,
-            "TRAINER_READ", "TRAINER_CREATE", "TRAINER_UPDATE", "TRAINER_DELETE");
+            "TRAINER_READ", "TRAINER_CREATE", "TRAINER_UPDATE", "TRAINER_DELETE",
+            "CLASS_READ", "CLASS_CREATE", "CLASS_UPDATE");
         admin = token("admin@example.com");
         topicId = subjects.findByIsActiveTrue().stream().findFirst().orElseThrow().getId();
     }
@@ -119,6 +120,35 @@ class TrainerManagementIntegrationTest {
         assertThrows(BusinessValidationException.class, () -> imports.commit(invalid));
         assertEquals(0, service.list("TR_ATOMIC", "all", 0, 20).getTotalElements());
     }
+    @Test void workEmailRuleIsSynchronizedAcrossApiEntityPreviewAndCommit() throws Exception {
+        // review@localhost lacks a dot in domain -> rejected consistently across create API, update API, preview and commit
+        mvc.perform(post("/api/trainers").header("Authorization", "Bearer " + admin)
+                .contentType("application/json").content(mapper.writeValueAsBytes(input("TR_LOCAL", "review@localhost"))))
+            .andExpect(status().isBadRequest());
+
+        var existing = service.create(input("TR_VALID_MAIL", "valid@company.com"));
+        var badUpdate = new UpdateTrainerRequest("TR_VALID_MAIL", "Trainer Test", "review@localhost", "Java", TrainerStatus.ACTIVE, Set.of(topicId));
+        mvc.perform(put("/api/trainers/" + existing.id()).header("Authorization", "Bearer " + admin)
+                .contentType("application/json").content(mapper.writeValueAsBytes(badUpdate)))
+            .andExpect(status().isBadRequest());
+
+        var mixedFile = file(List.of(
+            List.of("TR_IMP_OK", "Good Trainer", "good@company.com", "Java", "", "ACTIVE"),
+            List.of("TR_IMP_BAD", "Local Email", "review@localhost", "Java", "", "ACTIVE")
+        ));
+        var preview = imports.preview(mixedFile);
+        assertFalse(preview.canImport());
+        assertEquals(2, preview.totalRows());
+        assertEquals(1, preview.validRows());
+        assertTrue(preview.rows().get(0).valid());
+        assertFalse(preview.rows().get(1).valid());
+        assertEquals(3, preview.rows().get(1).rowNumber());
+        assertTrue(preview.rows().get(1).errors().stream().anyMatch(e -> e.toLowerCase(Locale.ROOT).contains("email")));
+
+        // Atomic commit rejects the whole file without saving row 2
+        assertThrows(BusinessValidationException.class, () -> imports.commit(mixedFile));
+        assertEquals(0, service.list("TR_IMP_OK", "all", 0, 20).getTotalElements());
+    }
     @Test void excelDuplicatesOnBothRowsAndFormulaRejection() throws Exception {
         var duplicates = file(List.of(List.of("TR_DUP", "One", "dup@test.example", "", "", ""), List.of("tr_dup", "Two", "DUP@test.example", "", "", "")));
         assertTrue(imports.preview(duplicates).rows().stream().allMatch(r -> !r.valid()));
@@ -177,6 +207,121 @@ class TrainerManagementIntegrationTest {
         service.changeStatus(trainer.id(), TrainerStatus.INACTIVE); c.setCode("TR_API_INACTIVE");
         assertThrows(BadRequestException.class, () -> classService.create(c));
     }
+    @Test void changedMasterTrainerPersistsThroughUpdateDetailAndListReload() throws Exception {
+        var first = service.create(input("TR_FIRST", "first@test.example"));
+        var second = service.create(new CreateTrainerRequest("TR_SECOND", "Second Trainer", "second@test.example", "Java", TrainerStatus.ACTIVE, Set.of(topicId)));
+        var input = classInput(first);
+        var saved = classService.create(input);
+        input.setMasterTrainerId(second.id()); input.setMasterTrainer(second.fullName());
+        mvc.perform(put("/api/classes/" + saved.getId()).header("Authorization", "Bearer " + admin)
+                .contentType("application/json").content(mapper.writeValueAsBytes(input)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.masterTrainerId").value(second.id()))
+            .andExpect(jsonPath("$.masterTrainer").value(second.fullName()));
+        em.flush(); em.clear(); // Read from H2 again, not the managed entity or the PUT response.
+        mvc.perform(get("/api/classes/" + saved.getId()).header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.masterTrainerId").value(second.id()))
+            .andExpect(jsonPath("$.masterTrainer").value(second.fullName()))
+            .andExpect(jsonPath("$.classAdmin").value("Existing Admin"))
+            .andExpect(jsonPath("$.program").value("PROGRAM"))
+            .andExpect(jsonPath("$.plannedSize").value(20))
+            .andExpect(jsonPath("$.startDate").value("2030-01-01"))
+            .andExpect(jsonPath("$.endDate").value("2030-03-01"));
+        mvc.perform(get("/api/classes").param("search", saved.getCode()).header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].masterTrainerId").value(second.id()))
+            .andExpect(jsonPath("$.content[0].masterTrainer").value(second.fullName()));
+    }
+
+    @Test void optionsExcludeInactiveAndArchivedAndFailedUpdatesRetainSavedTrainer() throws Exception {
+        var original = service.create(input("TR_ORIGINAL", "original@test.example"));
+        var inactive = service.create(input("TR_INACTIVE", "inactive@test.example"));
+        service.changeStatus(inactive.id(), TrainerStatus.INACTIVE);
+        var archived = service.create(input("TR_ARCHIVED", "archived@test.example"));
+        service.delete(archived.id());
+        mvc.perform(get("/api/trainers/options").header("Authorization", "Bearer " + admin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].id").value(original.id()))
+            .andExpect(jsonPath("$.content[0].status").value("ACTIVE"));
+        var input = classInput(original); var saved = classService.create(input);
+        for (Long rejectedId : List.of(inactive.id(), archived.id(), Long.MAX_VALUE)) {
+            input.setMasterTrainerId(rejectedId);
+            mvc.perform(put("/api/classes/" + saved.getId()).header("Authorization", "Bearer " + admin)
+                    .contentType("application/json").content(mapper.writeValueAsBytes(input)))
+                .andExpect(status().isBadRequest());
+            em.clear();
+            assertEquals(original.id(), classService.get(saved.getId()).getMasterTrainerId());
+        }
+        mvc.perform(put("/api/classes/" + saved.getId()).header("Authorization", "Bearer " + token("student@example.com"))
+                .contentType("application/json").content(mapper.writeValueAsBytes(classInput(original))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test void classReadAuthorityCanReadOptionsButCannotUpdateClassesOrManageTrainers() throws Exception {
+        var readerRole = new com.example.starter_project_2025.system.rbac.role.Role();
+        readerRole.setName("CLASS_READER_ONLY");
+        var classRead = em.createQuery("select p from Permission p where p.name='CLASS_READ'", com.example.starter_project_2025.system.rbac.permission.Permission.class).getSingleResult();
+        readerRole.setPermissions(new HashSet<>(Set.of(classRead))); em.persist(readerRole);
+        var reader = new com.example.starter_project_2025.system.rbac.user.User();
+        reader.setEmail("class-reader@test.example"); reader.setFirstName("Class"); reader.setLastName("Reader");
+        reader.setPasswordHash("unused-test-hash"); reader.setRoles(new HashSet<>(Set.of(readerRole))); em.persist(reader); em.flush();
+        String readerToken = token(reader.getEmail());
+        mvc.perform(get("/api/trainers/options").header("Authorization", "Bearer " + readerToken))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/trainers/data-source").header("Authorization", "Bearer " + readerToken))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.source").value("INTERNAL"));
+        mvc.perform(get("/api/trainers").header("Authorization", "Bearer " + readerToken)).andExpect(status().isForbidden());
+        var trainer = service.create(input("TR_READER", "reader-trainer@test.example"));
+        var input = classInput(trainer); var saved = classService.create(input);
+        mvc.perform(put("/api/classes/" + saved.getId()).header("Authorization", "Bearer " + readerToken)
+                .contentType("application/json").content(mapper.writeValueAsBytes(input))).andExpect(status().isForbidden());
+    }
+
+    @Test void filtersBySubjectExposesWorkloadAndBulkUpdatesStatus() throws Exception {
+        var withTopic = service.create(new CreateTrainerRequest(
+                "TR_SUBJ_1", "Subject Trainer", "subj1@test.example", "Java", TrainerStatus.ACTIVE, Set.of(topicId)
+        ));
+        var withoutTopic = service.create(new CreateTrainerRequest(
+                "TR_SUBJ_2", "Other Trainer", "subj2@test.example", "SQL", TrainerStatus.ACTIVE, Set.of()
+        ));
+
+        mvc.perform(get("/api/trainers").param("topicId", String.valueOf(topicId))
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].trainerCode").value("TR_SUBJ_1"))
+                .andExpect(jsonPath("$.content[0].workload.weeklySessions").value(0))
+                .andExpect(jsonPath("$.content[0].workload.activeClasses").value(0));
+
+        mvc.perform(patch("/api/trainers/status/bulk")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType("application/json")
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "ids", List.of(withTopic.id(), withoutTopic.id()),
+                                "status", "INACTIVE"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updated").value(2));
+
+        assertEquals(TrainerStatus.INACTIVE, service.get(withTopic.id()).status());
+        assertEquals(TrainerStatus.INACTIVE, service.get(withoutTopic.id()).status());
+
+        mvc.perform(patch("/api/trainers/status/bulk")
+                        .header("Authorization", "Bearer " + token("student@example.com"))
+                        .contentType("application/json")
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "ids", List.of(withTopic.id()),
+                                "status", "ACTIVE"
+                        ))))
+                .andExpect(status().isForbidden());
+    }
+
+    TrainingClassDTO classInput(TrainerDTO trainer) {
+        var input = new TrainingClassDTO(); input.setCode("TR_CHANGE_CLASS"); input.setName("Trainer Change Class");
+        input.setStatus("planning"); input.setProgram("PROGRAM"); input.setClassAdmin("Existing Admin"); input.setPlannedSize(20);
+        input.setStartDate(LocalDate.of(2030, 1, 1)); input.setEndDate(LocalDate.of(2030, 3, 1));
+        input.setMasterTrainerId(trainer.id()); input.setMasterTrainer(trainer.fullName());
+        return input;
+    }
+
     MockMultipartFile file(List<List<String>> rows) throws Exception {
         try (var workbook = new XSSFWorkbook(new java.io.ByteArrayInputStream(imports.template())); var out = new ByteArrayOutputStream()) {
             int n = 1; for (var cells : rows) { var row = workbook.getSheetAt(0).createRow(n++); for (int i = 0; i < cells.size(); i++) row.createCell(i).setCellValue(cells.get(i)); }
