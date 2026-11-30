@@ -42,6 +42,12 @@ const STUDENT_MENU_OVERRIDES: Record<string, { title: string; url: string }> = {
 const BACKLOGS_URL = "/backlogs";
 const MY_SUBMISSIONS_URL = "/student/milestone-submissions";
 
+/** Project Management entries that must not appear in the student dropdown. */
+const STUDENT_HIDDEN_DROPDOWN_URLS = new Set([
+  BACKLOGS_URL,
+  "/student/projects/explore",
+]);
+
 const SYLLABUS_PATH = "/student/syllabuses";
 const ADMIN_ONLY_STUDENT_PREVIEW_PATHS = new Set(["/course-report", "/enrollment-logs"]);
 
@@ -126,27 +132,6 @@ export function StudentNavbar() {
       if (courseGroup) courseGroup.items.push(item);
       else groups.push({ id: "student-courses", name: "Course Online", hiddenInMenu: false, items: [item] });
     }
-    // Safety net: when the sprint module is not configured in the database the
-    // student still needs the Backlogs entry point.
-    const hasBacklogs = groups.some((group) =>
-      group.items.some((item) => item.url === BACKLOGS_URL),
-    );
-
-    if (!hasBacklogs && hasPermission("SPRINT_READ")) {
-      const projectGroup =
-        groups.find((group) => /project/i.test(group.name)) ?? groups[0];
-
-      if (projectGroup) {
-        projectGroup.items.push({
-          id: "student-backlogs",
-          title: "Backlogs",
-          url: BACKLOGS_URL,
-          icon: resolveIcon("menu"),
-          isActive:
-            pathname === BACKLOGS_URL || pathname.startsWith(`${BACKLOGS_URL}/`),
-        });
-      }
-    }
 
     // Keep the personal submissions entry with project work, even when the
     // database menu originally places it under the general Student group.
@@ -168,6 +153,12 @@ export function StudentNavbar() {
       projectGroup.items.splice(workspaceIndex >= 0 ? workspaceIndex + 1 : 0, 0, submissionsItem);
     } else {
       groups.push({ id: "student-project", name: "Project Management", hiddenInMenu: false, items: [submissionsItem] });
+    }
+
+    for (const group of groups) {
+      group.items = group.items.filter(
+        (item) => !STUDENT_HIDDEN_DROPDOWN_URLS.has(normalizePath(item.url)),
+      );
     }
 
     return groups.filter((group) => !group.hiddenInMenu && group.items.length > 0);
