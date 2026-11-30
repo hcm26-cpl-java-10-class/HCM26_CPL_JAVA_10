@@ -129,6 +129,10 @@ import VerifyCertificatePage from "@/pages/student/VerifyCertificatePage";
 import EnrollmentLogPage from "@/pages/management/demo/enrollment/EnrollmentLogPage.tsx";
 import DepartmentManagementPage from "@/pages/management/demo/department";
 import CourseGradeDetailPage from "@/pages/student/CourseGradeDetailPage";
+import MockInterviewsPage from "@/pages/management/project/interviews/MockInterviewsPage";
+import StudentInterviewDetailPage from "@/pages/student/StudentInterviewDetailPage";
+import RecordedInterviewManagementPage from "@/pages/management/project/interviews/RecordedInterviewManagementPage";
+import RecordedInterviewResponsePage from "@/pages/student/RecordedInterviewResponsePage";
 
 export interface RouteConfig {
   path: string;
@@ -147,6 +151,11 @@ export const ROLE_HOME_PATHS = [
 ] as const;
 
 export const routes: RouteConfig[] = [
+  { path: "/interviews", component: MockInterviewsPage, requiredPermission: "INTERVIEW_READ", isModuleDriven: true },
+  { path: "/student/interviews/:interviewId", component: StudentInterviewDetailPage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/student/interviews/recorded/:invitationId", component: RecordedInterviewResponsePage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/interviews/recordings", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
+  { path: "/interviews/record/:token", component: RecordedInterviewResponsePage, isPublic: true },
   { path: "/trainers", component: TrainerManagementPage, requiredPermission: "TRAINER_READ" },
   { path: "/admin/audit-log", component: AuditLogPage, requiredPermission: "USER_READ", isModuleDriven: true },
   // TRAINING OPERATIONS & LMS

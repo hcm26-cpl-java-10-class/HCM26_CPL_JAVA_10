@@ -18,7 +18,8 @@ vi.mock("@/hooks/useSidebarMenus", () => ({ useActiveModuleGroups: () => ({
         { id: 1, name: "Training Management", modules: [
             { id: 1, title: "Training Programs", url: "/programs", requiredPermission: "PROGRAM_READ" },
             { id: 2, title: "Kế hoạch môn học lớp", url: "/class-setup", requiredPermission: "CLASS_READ" },
-            { id: 7, title: "Trainers", url: "/trainers", requiredPermission: "TRAINER_READ" }] },
+            { id: 7, title: "Trainers", url: "/trainers", requiredPermission: "TRAINER_READ" },
+            { id: 8, title: "Mock Interviews", url: "/interviews", requiredPermission: "INTERVIEW_READ" }] },
         { id: 2, name: "Subject Management", modules: [{ id: 3, title: "Subjects", url: "/subjects", requiredPermission: "SUBJECT_READ" }] },
         { id: 3, name: "Training Operations", modules: [{ id: 4, title: "Class List", url: "/classes", requiredPermission: "SESSION_READ" }] },
         { id: 4, name: "System Management", modules: [
@@ -52,6 +53,10 @@ beforeEach(() => {
     fakeHttp.on("get", "/topics/active", []);
     fakeHttp.on("get", "/external/audits", []);
     fakeHttp.on("get", "/external/data-source", { sampleData: true });
+    fakeHttp.on("get", "/interviews/types", []);
+    fakeHttp.on("get", "/interviews/sessions", []);
+    fakeHttp.on("get", "/interviews/options/students", []);
+    fakeHttp.on("get", "/interviews/options/interviewers", []);
 });
 function renderApp(path: string, permissions = rights, role = "ADMIN") {
     window.history.replaceState({}, "", path);
@@ -103,6 +108,15 @@ it("navigates via the real Sidebar from Programs to Topics & Syllabus", async ()
     const targetLink = await screen.findByRole("link", { name: "Topics & Syllabus" });
     await user.click(targetLink);
     await waitFor(() => expect(window.location.pathname).toBe("/subjects"));
+});
+
+it("opens Mock Interviews from the Training Management menu and displays its empty state", async () => {
+    const { user } = renderApp("/programs");
+    const interviewsLink = await screen.findByRole("link", { name: "Mock Interviews" });
+    await user.click(interviewsLink);
+    await waitFor(() => expect(window.location.pathname).toBe("/interviews"));
+    expect(await screen.findByRole("heading", { name: "Mock Interviews" })).toBeInTheDocument();
+    expect(await screen.findByText("No interviews yet")).toBeInTheDocument();
 });
 
 it.each(["/programs", "/subjects", "/class-setup", "/menus", "/menu-groups"])("missing permissions at %s produce 403 rather than 404", async path => {
