@@ -10,6 +10,8 @@ import { useQuery } from "@tanstack/react-query";
 import {
     AlertTriangle,
     Camera,
+    Check,
+    ChevronDown,
     Clock3,
     Grid2X2,
     List,
@@ -28,6 +30,13 @@ import {
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -472,6 +481,9 @@ export default function ExamSupervisorPage() {
     const [viewMode, setViewMode] = useState<ViewMode>("grid");
     const [searchText, setSearchText] = useState("");
 
+    /** null = tất cả bài thi */
+    const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
+
     const [selectedAttempt, setSelectedAttempt] =
         useState<SupervisorAttemptDTO | null>(null);
 
@@ -557,6 +569,46 @@ export default function ExamSupervisorPage() {
         [violationsQuery.data],
     );
 
+    /** Danh sách bài thi đang có thí sinh làm bài (kèm số thí sinh). */
+    const examOptions = useMemo(() => {
+        const map = new Map<
+            number,
+            { id: number; title: string; count: number }
+        >();
+
+        for (const attempt of attempts) {
+            const current = map.get(attempt.examId);
+
+            if (current) {
+                current.count += 1;
+            } else {
+                map.set(attempt.examId, {
+                    id: attempt.examId,
+                    title: attempt.examTitle || `Exam #${attempt.examId}`,
+                    count: 1,
+                });
+            }
+        }
+
+        return Array.from(map.values()).sort((a, b) =>
+            a.title.localeCompare(b.title),
+        );
+    }, [attempts]);
+
+    // Bài thi đang chọn đã kết thúc (không còn thí sinh) -> tự quay về "Tất cả".
+    useEffect(() => {
+        if (
+            selectedExamId !== null &&
+            !examOptions.some((exam) => exam.id === selectedExamId)
+        ) {
+            setSelectedExamId(null);
+        }
+    }, [examOptions, selectedExamId]);
+
+    const selectedExam = examOptions.find(
+        (exam) => exam.id === selectedExamId,
+    );
+
     /** Gom vi phạm theo attemptId: tổng số + vi phạm mới nhất. */
     const violationByAttempt = useMemo(() => {
         const map = new Map<number, AttemptViolationInfo>();
@@ -607,22 +659,27 @@ export default function ExamSupervisorPage() {
     const filteredAttempts = useMemo(() => {
         const keyword = searchText.trim().toLocaleLowerCase();
 
-        if (!keyword) return attempts;
+        return attempts.filter((attempt) => {
+            if (
+                selectedExamId !== null &&
+                attempt.examId !== selectedExamId
+            ) {
+                return false;
+            }
 
-        return attempts.filter((attempt) =>
-            [
+            if (!keyword) return true;
+
+            return [
                 attempt.studentName,
                 attempt.studentEmail,
                 attempt.examTitle,
             ]
-                .filter(
-                    (value): value is string => Boolean(value),
-                )
+                .filter((value): value is string => Boolean(value))
                 .some((value) =>
                     value.toLocaleLowerCase().includes(keyword),
-                ),
-        );
-    }, [attempts, searchText]);
+                );
+        });
+    }, [attempts, searchText, selectedExamId]);
 
     /** Thí sinh đã ghim lên đầu, giữ nguyên thứ tự trong mỗi nhóm. */
     const displayedAttempts = useMemo(() => {
@@ -757,6 +814,66 @@ export default function ExamSupervisorPage() {
                                 </button>
                             )}
                         </div>
+
+                        {/* Lọc camera theo bài thi */}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 max-w-[16rem] gap-1.5"
+                                >
+                                    <span className="truncate">
+                                        {selectedExam
+                                            ? selectedExam.title
+                                            : "Tất cả bài thi"}
+                                    </span>
+                                    <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+                                </Button>
+                            </DropdownMenuTrigger>
+
+                            <DropdownMenuContent
+                                align="end"
+                                className="max-h-80 w-72 overflow-y-auto"
+                            >
+                                <DropdownMenuItem
+                                    onSelect={() => setSelectedExamId(null)}
+                                    className="justify-between"
+                                >
+                                    <span>Tất cả bài thi</span>
+                                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                        {attempts.length}
+                                        {selectedExamId === null && (
+                                            <Check className="h-4 w-4" />
+                                        )}
+                                    </span>
+                                </DropdownMenuItem>
+
+                                {examOptions.length > 0 && (
+                                    <DropdownMenuSeparator />
+                                )}
+
+                                {examOptions.map((exam) => (
+                                    <DropdownMenuItem
+                                        key={exam.id}
+                                        onSelect={() =>
+                                            setSelectedExamId(exam.id)
+                                        }
+                                        className="justify-between gap-2"
+                                    >
+                                        <span className="truncate">
+                                            {exam.title}
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                            {exam.count}
+                                            {selectedExamId === exam.id && (
+                                                <Check className="h-4 w-4" />
+                                            )}
+                                        </span>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
 
                         <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-0.5">
                             <Button
