@@ -1,6 +1,7 @@
 package com.example.starter_project_2025.system.interview.dto;
 
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewStatus;
+import com.example.starter_project_2025.system.interview.domain.RecordedInterviewAnalysisStatus;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -15,7 +16,15 @@ public record RecordedInterviewDTO(
         Instant submittedAt,
         Instant videoExpiresAt,
         boolean videoAvailable,
+        boolean transcriptAvailable,
+        int focusViolationCount,
         boolean scorecardSubmitted,
         boolean feedbackPublished,
-        String emailStatus
+        boolean archived,
+        String emailStatus,
+        boolean reviewAllowed,
+        String assignedReviewerName,
+        RecordedInterviewAnalysisStatus aiAnalysisStatus,
+        int aiAnalysisAttempts,
+        String aiAnalysisError
 ) { }

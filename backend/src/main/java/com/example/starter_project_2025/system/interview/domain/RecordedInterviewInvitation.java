@@ -25,7 +25,9 @@ import java.time.Instant;
 @Entity
 @Table(name = "recorded_interview_invitations", indexes = {
         @Index(name = "ix_recorded_interview_tenant_status", columnList = "tenant_id, status"),
-        @Index(name = "ix_recorded_interview_video_expiry", columnList = "video_expires_at")
+        @Index(name = "ix_recorded_interview_video_expiry", columnList = "video_expires_at"),
+        @Index(name = "ix_recorded_interview_ai_queue",
+                columnList = "status, ai_analysis_status, ai_analysis_next_attempt_at")
 })
 @Getter
 @Setter
@@ -53,6 +55,20 @@ public class RecordedInterviewInvitation extends BaseEntity {
     @Column(name = "rubric_snapshot")
     String rubricSnapshot;
 
+    @jakarta.persistence.Lob
+    @Column(name = "transcript_snapshot")
+    String transcriptSnapshot;
+
+    @jakarta.persistence.Lob
+    @Column(name = "ai_suggestions_snapshot")
+    String aiSuggestionsSnapshot;
+
+    @Column(name = "ai_model_snapshot", length = 120)
+    String aiModelSnapshot;
+
+    @Column(name = "ai_analyzed_at")
+    Instant aiAnalyzedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recipient_user_id")
     User recipientUser;
@@ -66,6 +82,10 @@ public class RecordedInterviewInvitation extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "invited_by_user_id", nullable = false)
     User invitedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_reviewer_user_id")
+    User assignedReviewer;
 
     @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     String tokenHash;
@@ -82,6 +102,32 @@ public class RecordedInterviewInvitation extends BaseEntity {
 
     @Column(name = "camera_consent_at")
     Instant cameraConsentAt;
+
+    @Column(name = "ai_processing_consent_at")
+    Instant aiProcessingConsentAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ai_analysis_status", nullable = false, length = 20,
+            columnDefinition = "varchar(20) default 'NOT_REQUESTED'")
+    @lombok.Builder.Default
+    RecordedInterviewAnalysisStatus aiAnalysisStatus = RecordedInterviewAnalysisStatus.NOT_REQUESTED;
+
+    @Column(name = "ai_analysis_attempts", nullable = false, columnDefinition = "integer default 0")
+    @lombok.Builder.Default
+    Integer aiAnalysisAttempts = 0;
+
+    @Column(name = "ai_analysis_next_attempt_at")
+    Instant aiAnalysisNextAttemptAt;
+
+    @Column(name = "ai_analysis_lease_expires_at")
+    Instant aiAnalysisLeaseExpiresAt;
+
+    @Column(name = "ai_analysis_error", length = 500)
+    String aiAnalysisError;
+
+    @Column(name = "focus_violation_count", nullable = false, columnDefinition = "integer default 0")
+    @lombok.Builder.Default
+    Integer focusViolationCount = 0;
 
     @Column(name = "recording_file_name", length = 80)
     String recordingFileName;

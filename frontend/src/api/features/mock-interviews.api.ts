@@ -23,14 +23,80 @@ export interface RecordedInterviewInvitation {
   recipientName: string;
   recipientEmail: string;
   interviewTypeName: string;
-  status: "INVITED" | "RECORDING" | "SUBMITTED" | "EXPIRED";
+  status: "INVITED" | "RECORDING" | "SUBMITTED" | "CANCELLED" | "EXPIRED";
   createdAt: string;
   submittedAt: string | null;
   videoExpiresAt: string | null;
   videoAvailable: boolean;
+  transcriptAvailable: boolean;
+  focusViolationCount: number;
   scorecardSubmitted: boolean;
   feedbackPublished: boolean;
+  archived: boolean;
   emailStatus: string | null;
+  reviewAllowed: boolean;
+  assignedReviewerName: string | null;
+  aiAnalysisStatus: "NOT_REQUESTED" | "NOT_CONSENTED" | "QUEUED" | "PROCESSING" | "RETRY_WAIT" | "COMPLETED" | "FAILED";
+  aiAnalysisAttempts: number;
+  aiAnalysisError: string | null;
+}
+
+export interface RecordedInterviewRecipientPage {
+  content: InterviewUserOption[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface RecordedInterviewReviewerPage {
+  content: InterviewUserOption[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface RecordedInterviewQuestionOption {
+  id: number;
+  content: string;
+  difficulty: "EASY" | "MEDIUM" | "HARD";
+  topic: string | null;
+}
+
+export interface RecordedInterviewAnalysis {
+  transcripts: Array<{
+    questionNumber: number;
+    question: string;
+    answer: string;
+    speechDetected: boolean;
+    reviewNote: string;
+  }>;
+  proposals: Array<{
+    questionNumber: number;
+    competencyName: string;
+    score: number;
+    maxScore: number;
+    feedback: string;
+    confidence: string;
+  }>;
+  overallFeedbackSuggestion: string;
+  recommendationSuggestion: string;
+  model: string;
+  analyzedAt: string;
+  focusViolationCount: number;
+}
+
+export interface RecordedInterviewTranscriptPreview {
+  transcripts: Array<{
+    questionNumber: number;
+    question: string;
+    answer: string;
+    speechDetected: boolean;
+    reviewNote: string;
+  }>;
+  model: string;
+  generatedAt: string;
 }
 
 export interface RecordedInterviewPublic {
@@ -40,6 +106,7 @@ export interface RecordedInterviewPublic {
   status: string;
   feedbackPublishedAt: string | null;
   videoAvailable: boolean;
+  aiProcessingConsentGiven: boolean;
   overallFeedback: string | null;
   recommendation: string | null;
   scores: Array<{
@@ -203,12 +270,28 @@ export const mockInterviewApi = {
     const response = await axiosInstance.post<InterviewScorecard>(`/interviews/sessions/${id}/publish`);
     return response.data;
   },
-  getRecordedInterviewInvitations: async (): Promise<RecordedInterviewInvitation[]> => {
-    const response = await axiosInstance.get<RecordedInterviewInvitation[]>("/interviews/recorded");
+  getRecordedInterviewInvitations: async (archived = false): Promise<RecordedInterviewInvitation[]> => {
+    const response = await axiosInstance.get<RecordedInterviewInvitation[]>("/interviews/recorded", {
+      params: { archived },
+    });
     return response.data;
   },
-  getRecordedInterviewRecipients: async (): Promise<InterviewUserOption[]> => {
-    const response = await axiosInstance.get<InterviewUserOption[]>("/interviews/recorded/recipients");
+  getRecordedInterviewRecipients: async (
+    search: string,
+    page: number,
+  ): Promise<RecordedInterviewRecipientPage> => {
+    const response = await axiosInstance.get<RecordedInterviewRecipientPage>("/interviews/recorded/recipients", {
+      params: { search: search.trim() || undefined, page, size: 50 },
+    });
+    return response.data;
+  },
+  getRecordedInterviewReviewers: async (
+    search: string,
+    page: number,
+  ): Promise<RecordedInterviewReviewerPage> => {
+    const response = await axiosInstance.get<RecordedInterviewReviewerPage>("/interviews/recorded/reviewers", {
+      params: { search: search.trim() || undefined, page, size: 50 },
+    });
     return response.data;
   },
   getMyRecordedInterviews: async (): Promise<RecordedInterviewInvitation[]> => {
@@ -219,8 +302,20 @@ export const mockInterviewApi = {
     const response = await axiosInstance.get<RecordedInterviewPublic>(`/interviews/recorded/mine/${id}`);
     return response.data;
   },
-  consentToMyRecordedInterview: async (id: number): Promise<RecordedInterviewPublic> => {
-    const response = await axiosInstance.post<RecordedInterviewPublic>(`/interviews/recorded/mine/${id}/consent`);
+  consentToMyRecordedInterview: async (
+    id: number,
+    aiProcessingConsent = false,
+  ): Promise<RecordedInterviewPublic> => {
+    const response = await axiosInstance.post<RecordedInterviewPublic>(`/interviews/recorded/mine/${id}/consent`, {
+      recordingConsent: true,
+      aiProcessingConsent,
+    });
+    return response.data;
+  },
+  previewMyRecordedInterviewTranscript: async (id: number): Promise<RecordedInterviewTranscriptPreview> => {
+    const response = await axiosInstance.post<RecordedInterviewTranscriptPreview>(
+      `/interviews/recorded/mine/${id}/transcript-preview`,
+    );
     return response.data;
   },
   uploadMyRecordedInterviewChunk: async (id: number, index: number, blob: Blob): Promise<void> => {
@@ -230,8 +325,10 @@ export const mockInterviewApi = {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
-  submitMyRecordedInterview: async (id: number): Promise<RecordedInterviewPublic> => {
-    const response = await axiosInstance.post<RecordedInterviewPublic>(`/interviews/recorded/mine/${id}/submit`);
+  submitMyRecordedInterview: async (id: number, focusViolationCount: number): Promise<RecordedInterviewPublic> => {
+    const response = await axiosInstance.post<RecordedInterviewPublic>(`/interviews/recorded/mine/${id}/submit`, {
+      focusViolationCount,
+    });
     return response.data;
   },
   createRecordedInterviewInvitations: async (request: {
@@ -240,6 +337,34 @@ export const mockInterviewApi = {
   }): Promise<RecordedInterviewInvitation[]> => {
     const response = await axiosInstance.post<RecordedInterviewInvitation[]>("/interviews/recorded", request);
     return response.data;
+  },
+  searchRecordedInterviewQuestionLibrary: async (search: string): Promise<RecordedInterviewQuestionOption[]> => {
+    const response = await axiosInstance.get<RecordedInterviewQuestionOption[]>(
+      "/interviews/recorded/question-library",
+      { params: search.trim() ? { search: search.trim() } : undefined },
+    );
+    return response.data;
+  },
+  createQuestionBasedRecordedInterviewInvitations: async (request: {
+    title: string;
+    questions: Array<{ questionBankId?: number; prompt?: string }>;
+    recipients: Array<{ userId?: number; email?: string; name?: string }>;
+    reviewerUserId?: number;
+  }): Promise<RecordedInterviewInvitation[]> => {
+    const response = await axiosInstance.post<RecordedInterviewInvitation[]>(
+      "/interviews/recorded/invitations",
+      request,
+    );
+    return response.data;
+  },
+  cancelRecordedInterviewInvitation: async (id: number): Promise<void> => {
+    await axiosInstance.post(`/interviews/recorded/${id}/cancel`);
+  },
+  archiveRecordedInterviewInvitation: async (id: number): Promise<void> => {
+    await axiosInstance.post(`/interviews/recorded/${id}/archive`);
+  },
+  restoreRecordedInterviewInvitation: async (id: number): Promise<void> => {
+    await axiosInstance.post(`/interviews/recorded/${id}/restore`);
   },
   getRecordedInterviewVideo: async (id: number): Promise<Blob> => {
     const response = await axiosInstance.get(`/interviews/recorded/${id}/video`, { responseType: "blob" });
@@ -250,6 +375,14 @@ export const mockInterviewApi = {
   },
   getRecordedInterviewScorecard: async (id: number): Promise<RecordedInterviewScorecard> => {
     const response = await axiosInstance.get<RecordedInterviewScorecard>(`/interviews/recorded/${id}/scorecard`);
+    return response.data;
+  },
+  getRecordedInterviewAnalysis: async (id: number): Promise<RecordedInterviewAnalysis> => {
+    const response = await axiosInstance.get<RecordedInterviewAnalysis>(`/interviews/recorded/${id}/analysis`);
+    return response.data;
+  },
+  analyzeRecordedInterview: async (id: number): Promise<RecordedInterviewInvitation> => {
+    const response = await axiosInstance.post<RecordedInterviewInvitation>(`/interviews/recorded/${id}/analyze`);
     return response.data;
   },
   saveRecordedInterviewScorecard: async (
@@ -269,8 +402,20 @@ export const mockInterviewApi = {
     const response = await axiosInstance.get<RecordedInterviewPublic>(`/public/interviews/recorded/${token}`);
     return response.data;
   },
-  consentToRecordedInterview: async (token: string): Promise<RecordedInterviewPublic> => {
-    const response = await axiosInstance.post<RecordedInterviewPublic>(`/public/interviews/recorded/${token}/consent`);
+  consentToRecordedInterview: async (
+    token: string,
+    aiProcessingConsent = false,
+  ): Promise<RecordedInterviewPublic> => {
+    const response = await axiosInstance.post<RecordedInterviewPublic>(`/public/interviews/recorded/${token}/consent`, {
+      recordingConsent: true,
+      aiProcessingConsent,
+    });
+    return response.data;
+  },
+  previewRecordedInterviewTranscript: async (token: string): Promise<RecordedInterviewTranscriptPreview> => {
+    const response = await axiosInstance.post<RecordedInterviewTranscriptPreview>(
+      `/public/interviews/recorded/${token}/transcript-preview`,
+    );
     return response.data;
   },
   uploadRecordedInterviewChunk: async (token: string, index: number, blob: Blob): Promise<void> => {
@@ -280,8 +425,10 @@ export const mockInterviewApi = {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
-  submitRecordedInterview: async (token: string): Promise<RecordedInterviewPublic> => {
-    const response = await axiosInstance.post<RecordedInterviewPublic>(`/public/interviews/recorded/${token}/submit`);
+  submitRecordedInterview: async (token: string, focusViolationCount: number): Promise<RecordedInterviewPublic> => {
+    const response = await axiosInstance.post<RecordedInterviewPublic>(`/public/interviews/recorded/${token}/submit`, {
+      focusViolationCount,
+    });
     return response.data;
   },
 };

@@ -155,6 +155,7 @@ export const routes: RouteConfig[] = [
   { path: "/interviews", component: MockInterviewsPage, requiredPermission: "INTERVIEW_READ", isModuleDriven: true },
   { path: "/student/interviews/:interviewId", component: StudentInterviewDetailPage, requiredPermission: "INTERVIEW_READ" },
   { path: "/student/interviews/recorded/:invitationId", component: RecordedInterviewResponsePage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/interviews/recordings/:invitationId", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
   { path: "/interviews/recordings", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
   { path: "/interviews/record/:token", component: RecordedInterviewResponsePage, isPublic: true },
   { path: "/trainers", component: TrainerManagementPage, requiredPermission: "TRAINER_READ" },
