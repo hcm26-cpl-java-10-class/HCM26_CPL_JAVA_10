@@ -271,7 +271,7 @@ public class AiQuestionGeneratorService {
         return unused.size();
     }
 
-    private void saveGradingConfig(Long examId, Long questionId, String referenceAnswer, String rubric) {
+    void saveGradingConfig(Long examId, Long questionId, String referenceAnswer, String rubric) {
         try {
             ExamQuestionGradingConfig config = gradingConfigRepository
                     .findByExamIdAndQuestionId(examId, questionId)
@@ -522,7 +522,7 @@ public class AiQuestionGeneratorService {
         return sb.toString();
     }
 
-    private String extractGeminiContent(String responseBody) throws Exception {
+    String extractGeminiContent(String responseBody) throws Exception {
         JsonNode root = objectMapper.readTree(responseBody);
         JsonNode candidates = root.path("candidates");
         if (!candidates.isArray() || candidates.isEmpty()) {
@@ -535,7 +535,7 @@ public class AiQuestionGeneratorService {
         return parts.get(0).path("text").asText("");
     }
 
-    private String cleanJsonContent(String content) {
+    String cleanJsonContent(String content) {
         String cleaned = content.trim();
         if (cleaned.startsWith("```json")) {
             cleaned = cleaned.substring(7);
@@ -818,14 +818,14 @@ public class AiQuestionGeneratorService {
         }
     }
 
-    private String getGeminiGenerateContentUrl() {
+    String getGeminiGenerateContentUrl() {
         String base = properties.getEndpoint() != null
                 ? properties.getEndpoint().trim().replaceAll("/+$", "")
                 : "https://generativelanguage.googleapis.com/v1beta/models";
         return base + "/" + properties.getModel() + ":generateContent";
     }
 
-    private RestTemplate buildRestTemplate() {
+    RestTemplate buildRestTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         int timeoutMs = Math.max(5, properties.getTimeoutSeconds()) * 1000;
         factory.setConnectTimeout(timeoutMs);

@@ -21,13 +21,14 @@ import {
 } from "@/components/ui/select";
 import { EXAM_CATEGORY_LABEL, type ExamCategory, type ExamDTO } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, BookOpen, CalendarClock, ClipboardCheck, Clock, Download, ListChecks, Plus, Search, Trophy, Upload, User } from "lucide-react";
+import { BookmarkPlus, BookOpen, CalendarClock, ClipboardCheck, Clock, Download, ListChecks, Plus, Search, Sparkles, Trophy, Upload, User } from "lucide-react";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ExamConfigFields } from "./ExamConfigFields";
 import { ExportExamModal } from "./components/ExportExamModal";
 import { ImportExamModal } from "./components/ImportExamModal";
+import { VoiceExamDialog } from "./components/VoiceExamDialog";
 import {
   buildExamRequest,
   DEFAULT_CONFIG,
@@ -105,6 +106,7 @@ export default function ExamManagementPage() {
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isExportOpen, setExportOpen] = useState(false);
   const [isImportOpen, setImportOpen] = useState(false);
+  const [isVoiceOpen, setVoiceOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDuration, setNewDuration] = useState("60");
   const [cfg, setCfg] = useState<ExamConfigForm>(DEFAULT_CONFIG);
@@ -191,6 +193,11 @@ export default function ExamManagementPage() {
             <Button onClick={openCreateDialog}>
               <Plus className="mr-2 size-4" />
               Create Exam
+            </Button>
+
+            <Button variant="outline" onClick={() => setVoiceOpen(true)}>
+              <Sparkles className="mr-2 size-4" />
+              Create with AI
             </Button>
 
             <Button
@@ -448,6 +455,7 @@ export default function ExamManagementPage() {
         }}
       />
 
+      <VoiceExamDialog open={isVoiceOpen} onOpenChange={setVoiceOpen} />
       <ImportExamModal
         open={isImportOpen}
         onOpenChange={setImportOpen}

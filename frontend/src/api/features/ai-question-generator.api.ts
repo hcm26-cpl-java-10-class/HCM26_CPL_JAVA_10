@@ -1,4 +1,4 @@
-import axiosInstance from "@/api/axios";
+﻿import axiosInstance from "@/api/axios";
 import type { QuestionDTO } from "@/types/features/exam";
 import type {
   AiGeneratorStatus,
@@ -9,6 +9,10 @@ import type {
   GenerateResponse,
   GeneratedQuestion,
   RegenerateSingleRequest,
+  VoiceSaveDraftRequest,
+  VoiceSaveDraftResponse,
+  VoiceSuggestResponse,
+  VoiceTranscribeResponse,
 } from "@/types/features/ai-question-generator";
 
 export const aiQuestionGeneratorApi = {
@@ -60,6 +64,27 @@ export const aiQuestionGeneratorApi = {
     const res = await axiosInstance.post<{ deletedCount: number; message: string }>(
       `/exams/ai-generator/exams/${examId}/cleanup`
     );
+    return res.data;
+  },
+
+  voiceTranscribe: async (audio: Blob): Promise<VoiceTranscribeResponse> => {
+    const formData = new FormData();
+    formData.append("audio", audio, "voice-request");
+    const res = await axiosInstance.post<VoiceTranscribeResponse>("/exams/ai-generator/voice/transcribe", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res.data;
+  },
+
+  voiceSuggest: async (transcript: string): Promise<VoiceSuggestResponse> => {
+    const res = await axiosInstance.post<VoiceSuggestResponse>("/exams/ai-generator/voice/suggest", { transcript });
+    return res.data;
+  },
+
+  voiceSaveDraft: async (payload: VoiceSaveDraftRequest, idempotencyKey: string): Promise<VoiceSaveDraftResponse> => {
+    const res = await axiosInstance.post<VoiceSaveDraftResponse>("/exams/ai-generator/voice/save-draft", payload, {
+      headers: { "X-Idempotency-Key": idempotencyKey },
+    });
     return res.data;
   },
 };
