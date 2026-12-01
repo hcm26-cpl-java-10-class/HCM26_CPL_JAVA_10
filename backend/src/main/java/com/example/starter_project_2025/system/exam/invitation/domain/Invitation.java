@@ -105,6 +105,6 @@ public class Invitation extends BaseEntity {
 
     /** Loại lời mời: ASSESSMENT (thi làm bài) hoặc INTERVIEW (phỏng vấn trực tiếp). */
     @Builder.Default
-    @Column(name = "invitation_type", nullable = false, length = 20)
+    @Column(name = "invitation_type", length = 20)
     private String invitationType = "ASSESSMENT";
 }
