@@ -53,3 +53,22 @@ it("asks before leaving a dirty edit and retains it when the user cancels",async
  confirm.mockReturnValue(true);await userEvent.click(screen.getByRole("button",{name:"Back to course detail"}));
  expect(screen.getByLabelText("Location")).toHaveTextContent("/courses/7#course-assessments");
 });
+
+it("keeps unsaved assessment preview navigation inside the Course preview", async () => {
+ const path="/syllabuses/11/create-course";
+ const onBack=vi.fn();
+ render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>
+  <MemoryRouter initialEntries={[path]}><Location/><Routes>
+   <Route path={path} element={<ExamDetailPage preview={{exam:{title:"Preview quiz",durationMinutes:15},selected:[],onSave:vi.fn(),onBack}}/>}/>
+   <Route path="*" element={<p>Destination</p>}/>
+  </Routes></MemoryRouter>
+ </QueryClientProvider>);
+ expect(screen.queryByRole("button",{name:"Back to assessments"})).not.toBeInTheDocument();
+ expect(screen.queryByRole("button",{name:"Back to course detail"})).not.toBeInTheDocument();
+ await userEvent.click(screen.getByRole("tab",{name:/Questions/}));
+ expect(screen.getByLabelText("Location")).toHaveTextContent(path);
+ expect(screen.getByText("Question content")).toBeInTheDocument();
+ await userEvent.click(screen.getByRole("button",{name:"Back to Course Preview"}));
+ expect(onBack).toHaveBeenCalledTimes(1);
+ expect(screen.getByLabelText("Location")).toHaveTextContent(path);
+});
