@@ -7,6 +7,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,6 +16,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @ActiveProfiles("test")
 class UserTenantPersistenceTest {
     @Autowired private TestEntityManager entityManager;
+    @Autowired private UserRepository userRepository;
+
+    @Test
+    void batchLoadsUsersWithImportRelations() {
+        User user = entityManager.persistAndFlush(user());
+        entityManager.clear();
+
+        List<User> loaded = userRepository.findAllByIdInWithRelations(List.of(user.getId()));
+
+        assertEquals(1, loaded.size());
+        assertEquals(0, loaded.get(0).getRoles().size());
+        assertEquals(0, loaded.get(0).getDepartments().size());
+    }
 
     @Test
     void workspaceCanAssignTenantAssociation() {

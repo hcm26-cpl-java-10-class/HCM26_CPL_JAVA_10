@@ -13,7 +13,15 @@ export interface LoginResponse {
   roles: string[];
   permissions: string[];
   rolePermissions: Record<string, string[]>;
+  /** True while the person must replace the first password they were given. */
+  mustChangePassword?: boolean;
 }
+
+export interface TwoFactorRequiredResponse {
+  twoFactorRequired: true;
+}
+
+export type LoginResult = LoginResponse | TwoFactorRequiredResponse;
 
 export interface ChangePasswordRequest {
   currentPassword: string;
@@ -25,7 +33,7 @@ export interface UserSessionDTO {
   sessionId: string;
   ipAddress?: string | null;
   userAgent?: string | null;
-  rememberMe: boolean;
+  rememberMe?: boolean | null;
   current: boolean;
   createdAt?: string | null;
   lastUsedAt?: string | null;
@@ -34,7 +42,7 @@ export interface UserSessionDTO {
 
 export interface AuthContextType {
   user: LoginResponse | null;
-  login: (credentials: LoginRequest) => Promise<LoginResponse>;
+  login: (credentials: LoginRequest) => Promise<LoginResult>;
   logout: () => void;
   hasPermission: (permission: string) => boolean;
   hasAnyPermission: (permissions: string[]) => boolean;
@@ -78,4 +86,5 @@ export interface AuthState {
   rolePermissions: Record<string, string[]>;
   isAuthenticated: boolean;
   isAuthInitialized: boolean;
+  mustChangePassword?: boolean;
 }

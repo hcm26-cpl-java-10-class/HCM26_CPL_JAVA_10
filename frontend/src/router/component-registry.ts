@@ -44,6 +44,8 @@ import BacklogPage from "@/pages/management/backlog";
 import { Dashboard } from "@/pages/management/dashboard";
 import CurriculumManagementPage from "@/pages/management/demo/curriculum";
 import RolePermissionMatrixPage from "@/pages/management/rbac/permission/RolePermissionMatrixPage";
+import UserAnomalyDetectionPage from "@/pages/management/rbac/user-anomaly-detection";
+import UserManagementReportPage from "@/pages/management/rbac/user-report";
 import RoleFormPage from "@/pages/management/rbac/role/RoleFormPage";
 import RoleAccessRequestsPage from "@/pages/management/rbac/role-request";
 import RoleDelegationsPage from "@/pages/management/rbac/role-delegation";
@@ -267,6 +269,16 @@ export const routes: RouteConfig[] = [
   },
 
   // RBAC
+  {
+    path: "/ai-abnormal-user-detection",
+    component: UserAnomalyDetectionPage,
+    requiredPermission: "USER_READ",
+  },
+  {
+    path: "/user-management-report",
+    component: UserManagementReportPage,
+    requiredPermission: "USER_READ",
+  },
   {
     path: "/role-requests",
     component: RoleAccessRequestsPage,

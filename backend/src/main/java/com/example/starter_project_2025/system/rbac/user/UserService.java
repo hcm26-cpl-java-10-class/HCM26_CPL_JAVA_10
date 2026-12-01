@@ -11,5 +11,7 @@ public interface UserService
 
     void unlockUser(Long userId);
 
+    void resetPassword(Long userId);
+
     List<StudentSummaryDTO> findStudents();
 }

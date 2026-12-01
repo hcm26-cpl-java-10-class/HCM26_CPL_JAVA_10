@@ -26,5 +26,7 @@ public class ImportResult {
 
     int emailsFailed;
 
+    boolean rolledBack;
+
     List<RowError> errors = new ArrayList<>();
 }

@@ -12,4 +12,16 @@ export const userApi = Object.assign({}, base, {
         const response = await axiosInstance.get<StudentSummaryDTO[]>(`${path}/students`);
         return response.data;
     },
+
+    resetPassword: async (id: string | number): Promise<void> => {
+        await axiosInstance.post(`${path}/${encodeURIComponent(String(id))}/reset-password`);
+    },
+
+    lockUser: async (id: string | number): Promise<void> => {
+        await axiosInstance.patch(`${path}/${encodeURIComponent(String(id))}/lock`);
+    },
+
+    unlockUser: async (id: string | number): Promise<void> => {
+        await axiosInstance.patch(`${path}/${encodeURIComponent(String(id))}/unlock`);
+    },
 });

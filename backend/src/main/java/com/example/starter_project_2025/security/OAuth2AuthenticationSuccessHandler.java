@@ -15,7 +15,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
@@ -49,18 +48,34 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
             String firstName = getStringAttribute(attributes, "given_name");
             String lastName = getStringAttribute(attributes, "family_name");
 
+            String deviceId = cookieUtil.getOrCreateDeviceId(request);
+            cookieUtil.setDeviceIdCookie(response, deviceId);
             AuthenticationResponse authResponse = authService.loginWithGoogle(
                     email,
                     firstName,
                     lastName,
-                    resolveClientIp(request),
-                    request.getHeader("User-Agent")
+                    request.getRemoteAddr(),
+                    request.getHeader("User-Agent"),
+                    deviceId
             );
-            cookieUtil.setRefreshTokenCookie(response, authResponse.getRefreshToken(), true);
+            if (Boolean.TRUE.equals(authResponse.getTwoFactorRequired())) {
+                cookieUtil.setPreAuthTokenCookie(response, authResponse.getPreAuthToken());
+                cookieUtil.clearRefreshTokenCookie(response);
+                String redirectUrl = UriComponentsBuilder.fromHttpUrl(frontendUrl)
+                        .path("/login")
+                        .queryParam("twoFactorRequired", "true")
+                        .build()
+                        .encode()
+                        .toUriString();
+                getRedirectStrategy().sendRedirect(request, response, redirectUrl);
+                return;
+            }
 
-            // Do not expose accessToken in URL query parameters; frontend exchanges HttpOnly refresh cookie via /api/auth/refresh.
+            cookieUtil.setRefreshTokenCookie(response, authResponse.getRefreshToken());
+
             String redirectUrl = UriComponentsBuilder.fromHttpUrl(frontendUrl)
                     .path("/oauth2/redirect")
+                    .queryParam("token", authResponse.getAccessToken())
                     .build()
                     .encode()
                     .toUriString();
@@ -83,13 +98,5 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
     private String getStringAttribute(Map<String, Object> attributes, String key) {
         Object value = attributes.get(key);
         return value instanceof String stringValue ? stringValue : null;
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (StringUtils.hasText(xff)) {
-            return xff.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

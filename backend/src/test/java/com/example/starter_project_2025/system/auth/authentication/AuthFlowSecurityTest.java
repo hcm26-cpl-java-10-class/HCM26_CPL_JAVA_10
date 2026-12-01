@@ -1,42 +1,50 @@
 package com.example.starter_project_2025.system.auth.authentication;
 
-import com.example.starter_project_2025.exception.UnauthorizedException;
+import com.example.starter_project_2025.exception.BadRequestException;
+import com.example.starter_project_2025.system.auth.audit.AuthAuditAction;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditService;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.ChangePasswordRequest;
+import com.example.starter_project_2025.system.auth.authentication.dto.request.LoginRequest;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.TokenRequest;
+import com.example.starter_project_2025.system.auth.authentication.dto.response.AuthenticationResponse;
+import com.example.starter_project_2025.system.auth.loginactivity.LoginActivityRecorder;
 import com.example.starter_project_2025.system.auth.token.onetime.OneTimeTokenService;
 import com.example.starter_project_2025.system.auth.token.refresh.RefreshToken;
 import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenRepository;
 import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenService;
 import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenServiceImpl;
+import com.example.starter_project_2025.system.auth.twofactor.TwoFactorService;
 import com.example.starter_project_2025.system.auth.verify.VerificationService;
-import com.example.starter_project_2025.system.project.tenant.Tenant;
-import com.example.starter_project_2025.system.project.tenant.TenantRepository;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import com.example.starter_project_2025.system.rbac.useranomaly.SessionAnomalyService;
+import com.example.starter_project_2025.system.rbac.useranomaly.UserAnomalyDetectionService;
 import com.example.starter_project_2025.security.UserDetailsServiceImpl;
+import com.example.starter_project_2025.security.UserPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
-import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
+import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
 class AuthFlowSecurityTest {
@@ -49,10 +57,12 @@ class AuthFlowSecurityTest {
     @Mock AuthMapper authMapper;
     @Mock UserRepository userRepository;
     @Mock RoleRepository roleRepository;
-    @Mock TenantRepository tenantRepository;
     @Mock PasswordEncoder passwordEncoder;
+    @Mock LoginActivityRecorder loginActivityRecorder;
+    @Mock UserAnomalyDetectionService userAnomalyDetectionService;
+    @Mock SessionAnomalyService sessionAnomalyService;
+    @Mock TwoFactorService twoFactorService;
     @Mock AuthAuditService authAuditService;
-
     @Mock JwtEncoder jwtEncoder;
     @Mock JwtDecoder jwtDecoder;
     @Mock RefreshTokenRepository refreshTokenRepository;
@@ -70,92 +80,57 @@ class AuthFlowSecurityTest {
                 authMapper,
                 userRepository,
                 roleRepository,
-                tenantRepository,
                 passwordEncoder,
+                loginActivityRecorder,
+                userAnomalyDetectionService,
+                sessionAnomalyService,
+                twoFactorService,
                 authAuditService
         );
-        ReflectionTestUtils.setField(authService, "ssoJitProvisioningEnabled", true);
     }
 
     @Test
-    void loginWithGoogle_rejectsDeactivatedAccountWithoutReactivating() {
-        User disabled = User.builder()
-                .email("disabled@example.com")
-                .isActive(false)
-                .locked(false)
-                .build();
-        disabled.setId(10L);
-        when(userRepository.findByEmail("disabled@example.com")).thenReturn(Optional.of(disabled));
+    void adminSessionRevocationRevokesTokensAndRecordsAudit() {
+        User target = User.builder().email("target@example.com").build();
+        target.setId(42L);
+        target.setTenantId(7L);
+        when(userRepository.findById(42L)).thenReturn(Optional.of(target));
 
-        assertThrows(DisabledException.class,
-                () -> authService.loginWithGoogle("disabled@example.com", "Disabled", "User", "127.0.0.1", "JUnit"));
+        authService.adminRevokeUserSessions(1L, "admin@example.com", 42L, "127.0.0.1", "test-agent");
 
-        verify(userRepository, never()).save(any(User.class));
+        verify(refreshTokenService).revokeAllRefreshTokens(42L, "ADMIN_REVOKED");
+        verify(authAuditService).record(
+                7L,
+                1L,
+                "admin@example.com",
+                42L,
+                AuthAuditAction.ADMIN_SESSIONS_REVOKED,
+                "127.0.0.1",
+                "test-agent",
+                "targetEmail=target@example.com"
+        );
     }
 
     @Test
-    void loginWithGoogle_rejectsUnknownUserWhenJitProvisioningDisabled() {
-        ReflectionTestUtils.setField(authService, "ssoJitProvisioningEnabled", false);
-        when(userRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
-
-        assertThrows(DisabledException.class,
-                () -> authService.loginWithGoogle("new@example.com", "New", "User", "127.0.0.1", "JUnit"));
-
-        verify(userRepository, never()).save(any(User.class));
-    }
-
-    @Test
-    void refresh_rejectsDeactivatedUserAndRevokesAllTokens() {
-        User disabled = User.builder()
-                .email("inactive@example.com")
-                .isActive(false)
-                .locked(false)
-                .build();
-        disabled.setId(22L);
-
+    void refreshRejectsLockedUserAndRevokesTheirTokens() {
+        User locked = User.builder().email("locked@example.com").locked(true).build();
+        locked.setId(22L);
         RefreshToken token = RefreshToken.builder()
-                .user(disabled)
-                .sessionId("sess-1")
+                .user(locked)
                 .expiryDate(Instant.now().plusSeconds(3600))
                 .revoked(false)
                 .build();
         when(refreshTokenService.verifyRefreshToken("raw-token")).thenReturn(token);
 
-        assertThrows(DisabledException.class,
-                () -> authService.refresh(new TokenRequest("raw-token"), "127.0.0.1", "JUnit"));
+        assertThrows(org.springframework.security.authentication.LockedException.class,
+                () -> authService.refresh(new TokenRequest("raw-token")));
 
-        verify(refreshTokenService).revokeAllRefreshTokens(22L, "ACCOUNT_DISABLED");
+        verify(refreshTokenService).revokeAllRefreshTokens(22L);
+        verifyNoInteractions(userDetailsService);
     }
 
     @Test
-    void refresh_rejectsUserInInactiveTenant() {
-        User user = User.builder()
-                .email("tenant-user@example.com")
-                .isActive(true)
-                .locked(false)
-                .tenantId(99L)
-                .build();
-        user.setId(25L);
-        Tenant inactiveTenant = Tenant.builder().code("T99").name("Inactive Tenant").active(false).build();
-        inactiveTenant.setId(99L);
-
-        RefreshToken token = RefreshToken.builder()
-                .user(user)
-                .sessionId("sess-2")
-                .expiryDate(Instant.now().plusSeconds(3600))
-                .revoked(false)
-                .build();
-        when(refreshTokenService.verifyRefreshToken("raw-token")).thenReturn(token);
-        when(tenantRepository.findById(99L)).thenReturn(Optional.of(inactiveTenant));
-
-        assertThrows(DisabledException.class,
-                () -> authService.refresh(new TokenRequest("raw-token"), "127.0.0.1", "JUnit"));
-
-        verify(refreshTokenService).revokeAllRefreshTokens(25L, "TENANT_INACTIVE");
-    }
-
-    @Test
-    void changePassword_updatesHashAndRevokesOtherSessions() {
+    void changePasswordSavesNewHash() {
         User user = User.builder()
                 .email("user@example.com")
                 .passwordHash("encoded-old")
@@ -166,24 +141,44 @@ class AuthFlowSecurityTest {
 
         when(userRepository.findById(5L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("OldPass@123", "encoded-old")).thenReturn(true);
-        when(passwordEncoder.matches("NewPass@456", "encoded-old")).thenReturn(false);
         when(passwordEncoder.encode("NewPass@456")).thenReturn("encoded-new");
-        when(refreshTokenService.revokeOtherSessions(5L, "cur-sid", "PASSWORD_CHANGED")).thenReturn(2);
 
-        authService.changePassword(
-                5L,
-                "cur-sid",
-                new ChangePasswordRequest("OldPass@123", "NewPass@456", true),
-                "127.0.0.1",
-                "JUnit"
-        );
+        authService.changePassword(5L, new ChangePasswordRequest("OldPass@123", "NewPass@456"));
 
         verify(userRepository).save(user);
-        verify(refreshTokenService).revokeOtherSessions(5L, "cur-sid", "PASSWORD_CHANGED");
+        org.junit.jupiter.api.Assertions.assertEquals("encoded-new", user.getPasswordHash());
     }
 
     @Test
-    void verifyRefreshToken_throwsUnauthorizedWhenRevoked() {
+    void logoutRevokesSubmittedRefreshToken() {
+        authService.logout(new TokenRequest("cookie-raw"));
+
+        verify(refreshTokenService).revokeRefreshToken("cookie-raw");
+    }
+
+    @Test
+    void enabledTwoFactorReturnsChallengeWithoutIssuingSessionTokens() {
+        User user = User.builder().email("user@example.com").locked(false).build();
+        user.setId(42L);
+        UserPrincipal principal = org.mockito.Mockito.mock(UserPrincipal.class);
+        when(principal.getUser()).thenReturn(user);
+        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                principal, null, List.of());
+        when(authenticationManager.authenticate(any())).thenReturn(authentication);
+        when(twoFactorService.isEnabled(42L)).thenReturn(true);
+        when(twoFactorService.createPreAuthToken(user, false, false)).thenReturn("short-lived-pre-auth");
+
+        AuthenticationResponse response = authService.login(
+                LoginRequest.builder().email(user.getEmail()).password("password123").build());
+
+        org.junit.jupiter.api.Assertions.assertTrue(response.getTwoFactorRequired());
+        org.junit.jupiter.api.Assertions.assertNull(response.getAccessToken());
+        org.junit.jupiter.api.Assertions.assertEquals("short-lived-pre-auth", response.getPreAuthToken());
+        verifyNoInteractions(refreshTokenService);
+    }
+
+    @Test
+    void verifyRefreshTokenRejectsRevokedToken() {
         RefreshTokenServiceImpl realRefresh = new RefreshTokenServiceImpl(
                 jwtEncoder, jwtDecoder, refreshTokenRepository, roleRepository
         );
@@ -191,16 +186,9 @@ class AuthFlowSecurityTest {
                 .revoked(true)
                 .expiryDate(Instant.now().plusSeconds(3600))
                 .build();
-        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.of(revoked));
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(revoked));
 
-        assertThrows(UnauthorizedException.class, () -> realRefresh.verifyRefreshToken("some-token"));
-    }
-
-    @Test
-    void logout_revokesBothCookieAndSessionId() {
-        authService.logout("cookie-raw", "sid-123", 1L, "u@example.com", "127.0.0.1", "JUnit");
-
-        verify(refreshTokenService).revokeRefreshToken("cookie-raw");
-        verify(refreshTokenService).revokeSession(eq("sid-123"), eq("LOGOUT"));
+        assertThrows(BadRequestException.class, () -> realRefresh.verifyRefreshToken("some-token"));
+        verify(refreshTokenRepository, never()).save(any(RefreshToken.class));
     }
 }

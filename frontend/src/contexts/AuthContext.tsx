@@ -1,18 +1,15 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, type ReactNode } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { useQueryClient } from "@tanstack/react-query";
 import { type RootState } from "../store/store";
-import { setLogin } from "../store/slices/auth/authSlice";
-import { type AuthContextType, type LoginRequest, type LoginResponse } from "../types/features/auth";
+import { setLogin, setLogout } from "../store/slices/auth/authSlice";
+import { type AuthContextType, type LoginRequest, type LoginResponse, type LoginResult } from "../types/features/auth";
 import { authApi } from "../api/features/auth.api";
-import { performAppLogout } from "../utils/auth-logout";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const dispatch = useDispatch();
-    const queryClient = useQueryClient();
 
     const { token, email, firstName, lastName, role, roles, permissions, rolePermissions, isAuthenticated } = useSelector(
         (state: RootState) => state.auth,
@@ -22,17 +19,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         ? ({ email, firstName, lastName, role, roles, permissions, rolePermissions, token } as LoginResponse)
         : null;
 
-    const login = async (credentials: LoginRequest): Promise<LoginResponse> => {
+    const login = async (credentials: LoginRequest): Promise<LoginResult> => {
         const response = await authApi.login(credentials);
-        dispatch(setLogin(response));
+        if (!("twoFactorRequired" in response)) {
+            dispatch(setLogin(response));
+        }
         return response;
     };
 
     const logout = () => {
-        void performAppLogout({
-            dispatch,
-            queryClient,
-        });
+        dispatch(setLogout());
     };
 
     const hasPermission = (p: string) => permissions.includes(p);

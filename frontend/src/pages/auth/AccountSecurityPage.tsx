@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRoleSwitch } from "@/contexts/RoleSwitchContext";
 import { performAppLogout } from "@/utils/auth-logout";
+import { TwoFactorSettingsCard } from "@/pages/auth/TwoFactorSettingsCard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { KeyRound, Laptop, LogOut, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
@@ -214,6 +215,8 @@ export default function AccountSecurityPage() {
                     </CardContent>
                 </Card>
 
+                <TwoFactorSettingsCard />
+
                 {/* Active Sessions */}
                 <Card>
                     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
@@ -281,7 +284,11 @@ export default function AccountSecurityPage() {
                                                     </Badge>
                                                 )}
                                                 <Badge variant="outline" className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300">
-                                                    {session.rememberMe ? "Remembered" : "Standard"}
+                                                    {session.rememberMe == null
+                                                        ? "Session"
+                                                        : session.rememberMe
+                                                            ? "Remembered"
+                                                            : "Standard"}
                                                 </Badge>
                                             </div>
                                             <p className="truncate text-sm font-medium" title={session.userAgent ?? ""}>

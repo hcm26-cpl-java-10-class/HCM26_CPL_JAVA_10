@@ -16,7 +16,7 @@ public class UserSessionDTO {
     String sessionId;
     String ipAddress;
     String userAgent;
-    boolean rememberMe;
+    Boolean rememberMe;
     boolean current;
     LocalDateTime createdAt;
     Instant lastUsedAt;

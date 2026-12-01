@@ -129,4 +129,21 @@ describe("tab-scoped authentication", () => {
         expect(opener.postMessage).not.toHaveBeenCalled();
         expect(markAuthInitialized).toHaveBeenCalledOnce();
     });
+
+    it("finishes auth initialization when there is no refreshable session", async () => {
+        const { installAuthTabSessionBridge } = await import("./authTabSession");
+        const markAuthInitialized = vi.fn();
+        const refreshSession = vi.fn().mockRejectedValue(new Error("No refresh cookie"));
+
+        installAuthTabSessionBridge(
+            () => ({ ...authSession, isAuthenticated: false, isAuthInitialized: false }),
+            vi.fn(),
+            markAuthInitialized,
+            window,
+            refreshSession,
+        );
+
+        await vi.waitFor(() => expect(markAuthInitialized).toHaveBeenCalledOnce());
+        expect(refreshSession).toHaveBeenCalledOnce();
+    });
 });
