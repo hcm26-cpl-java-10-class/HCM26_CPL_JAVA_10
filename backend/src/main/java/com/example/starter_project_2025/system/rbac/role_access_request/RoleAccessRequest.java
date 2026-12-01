@@ -36,7 +36,8 @@ import java.time.LocalDateTime;
         name = "role_access_requests",
         indexes = {
                 @Index(name = "idx_role_access_request_requester_status", columnList = "requester_id,status"),
-                @Index(name = "idx_role_access_request_role_status", columnList = "requested_role_id,status")
+                @Index(name = "idx_role_access_request_role_status", columnList = "requested_role_id,status"),
+                @Index(name = "idx_role_access_request_status_expires", columnList = "status,expires_at")
         }
 )
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -76,15 +77,9 @@ public class RoleAccessRequest extends BaseEntity {
     @Column(name = "reviewed_at")
     LocalDateTime reviewedAt;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "revoked_by_id")
-    @OnDelete(action = OnDeleteAction.SET_NULL)
-    User revokedBy;
+    @Column(name = "duration_days")
+    Integer durationDays;
 
-    @Column(name = "revoked_at")
-    LocalDateTime revokedAt;
-
-    @Size(max = 500)
-    @Column(name = "revoke_reason", length = 500)
-    String revokeReason;
+    @Column(name = "expires_at")
+    LocalDateTime expiresAt;
 }

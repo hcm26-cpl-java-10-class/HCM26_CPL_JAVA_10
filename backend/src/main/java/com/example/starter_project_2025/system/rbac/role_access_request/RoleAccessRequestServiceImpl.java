@@ -5,7 +5,7 @@ import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.CreateRoleAccessRequestRequest;
-import com.example.starter_project_2025.system.rbac.role_access_request.dto.RevokeRoleAccessRequestRequest;
+import com.example.starter_project_2025.system.rbac.role_access_request.dto.ApproveRoleAccessRequestRequest;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.ReviewRoleAccessRequestRequest;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.RoleAccessOptionResponse;
 import com.example.starter_project_2025.system.rbac.role_access_request.dto.RoleAccessRequestResponse;
@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,13 +45,13 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
     UserRepository userRepository;
 
     @Override
-    @Transactional(readOnly = true)
     public Page<RoleAccessRequestResponse> getPage(
             Pageable pageable,
             String search,
             RoleAccessRequestStatus status,
             Long roleId
     ) {
+        expireOverdueRequests();
         User currentUser = getCurrentUser();
         Long requesterId = isAdministrator() ? null : currentUser.getId();
         Specification<RoleAccessRequest> specification = buildSpecification(
@@ -63,8 +64,8 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public RoleAccessRequestResponse getById(Long id) {
+        expireOverdueRequests();
         RoleAccessRequest request = findRequest(id);
         if (!isAdministrator() && !request.getRequester().getId().equals(getCurrentUser().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot view this request");
@@ -82,8 +83,8 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<RoleAccessOptionResponse> getAvailableRoles() {
+        expireOverdueRequests();
         User requester = getCurrentUser();
         Set<Long> ownedRoleIds = requester.getRoles().stream()
                 .map(Role::getId)
@@ -108,6 +109,7 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
 
     @Override
     public RoleAccessRequestResponse create(CreateRoleAccessRequestRequest request) {
+        expireOverdueRequests();
         User authenticatedUser = getCurrentUser();
         User requester = requestRepository.findUserByIdForUpdate(authenticatedUser.getId())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -146,7 +148,7 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
     }
 
     @Override
-    public RoleAccessRequestResponse approve(Long id, ReviewRoleAccessRequestRequest review) {
+    public RoleAccessRequestResponse approve(Long id, ApproveRoleAccessRequestRequest review) {
         requireAdministrator();
         User reviewer = getCurrentUser();
         RoleAccessRequest request = findRequestForUpdate(id);
@@ -160,14 +162,18 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
             );
         }
 
-        User requester = request.getRequester();
+        User requester = requestRepository.findUserByIdForUpdate(request.getRequester().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The requester no longer exists"));
         requester.getRoles().add(requestedRole);
         userRepository.save(requester);
 
+        LocalDateTime now = LocalDateTime.now();
         request.setStatus(RoleAccessRequestStatus.APPROVED);
         request.setReviewer(reviewer);
         request.setReviewNote(normalizeOptionalNote(review.reviewNote()));
-        request.setReviewedAt(LocalDateTime.now());
+        request.setReviewedAt(now);
+        request.setDurationDays(review.durationDays());
+        request.setExpiresAt(now.plusDays(review.durationDays()));
         return toResponse(requestRepository.save(request));
     }
 
@@ -190,30 +196,6 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
     }
 
     @Override
-    public RoleAccessRequestResponse revoke(Long id, RevokeRoleAccessRequestRequest revoke) {
-        requireAdministrator();
-        User revoker = getCurrentUser();
-        RoleAccessRequest request = findRequestForUpdate(id);
-        if (request.getStatus() != RoleAccessRequestStatus.APPROVED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only approved requests can be revoked");
-        }
-
-        User requester = requestRepository.findUserByIdForUpdate(request.getRequester().getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The requester no longer exists"));
-        Role requestedRole = request.getRequestedRole();
-        if (requestedRole != null) {
-            requester.getRoles().removeIf(role -> role.getId().equals(requestedRole.getId()));
-            userRepository.save(requester);
-        }
-
-        request.setStatus(RoleAccessRequestStatus.REVOKED);
-        request.setRevokedBy(revoker);
-        request.setRevokedAt(LocalDateTime.now());
-        request.setRevokeReason(normalizeOptionalNote(revoke.revokeReason()));
-        return toResponse(requestRepository.save(request));
-    }
-
-    @Override
     public RoleAccessRequestResponse cancel(Long id) {
         User currentUser = getCurrentUser();
         RoleAccessRequest request = findRequestForUpdate(id);
@@ -223,6 +205,51 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
         requirePending(request);
         request.setStatus(RoleAccessRequestStatus.CANCELLED);
         return toResponse(requestRepository.save(request));
+    }
+
+    @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
+    public void expireOverdueRequests() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Long> overdueIds = requestRepository.findAllByStatusAndExpiresAtLessThanEqual(
+                        RoleAccessRequestStatus.APPROVED,
+                        now
+                ).stream()
+                .map(RoleAccessRequest::getId)
+                .toList();
+
+        for (Long requestId : overdueIds) {
+            requestRepository.findByIdForUpdate(requestId).ifPresent(request -> {
+                if (request.getStatus() != RoleAccessRequestStatus.APPROVED
+                        || request.getExpiresAt() == null
+                        || request.getExpiresAt().isAfter(now)) {
+                    return;
+                }
+
+                request.setStatus(RoleAccessRequestStatus.EXPIRED);
+                Role role = request.getRequestedRole();
+                if (role == null) {
+                    return;
+                }
+
+                User requester = requestRepository.findUserByIdForUpdate(request.getRequester().getId())
+                        .orElse(null);
+                if (requester == null) {
+                    return;
+                }
+
+                boolean hasOtherActiveApproval = requestRepository.existsOtherActiveApproval(
+                        requester.getId(),
+                        role.getId(),
+                        RoleAccessRequestStatus.APPROVED,
+                        request.getId(),
+                        now
+                );
+                if (!hasOtherActiveApproval) {
+                    requester.getRoles().removeIf(assignedRole -> assignedRole.getId().equals(role.getId()));
+                    userRepository.save(requester);
+                }
+            });
+        }
     }
 
     private Specification<RoleAccessRequest> buildSpecification(
@@ -329,7 +356,6 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
         User requester = request.getRequester();
         User reviewer = request.getReviewer();
         Role requestedRole = request.getRequestedRole();
-        User revokedBy = request.getRevokedBy();
         return new RoleAccessRequestResponse(
                 request.getId(),
                 requester.getId(),
@@ -344,11 +370,8 @@ public class RoleAccessRequestServiceImpl implements RoleAccessRequestService {
                 reviewer == null ? null : reviewer.getEmail(),
                 request.getReviewNote(),
                 request.getReviewedAt(),
-                revokedBy == null ? null : revokedBy.getId(),
-                revokedBy == null ? null : revokedBy.getFullName(),
-                revokedBy == null ? null : revokedBy.getEmail(),
-                request.getRevokedAt(),
-                request.getRevokeReason(),
+                request.getDurationDays(),
+                request.getExpiresAt(),
                 request.getCreatedAt(),
                 request.getUpdatedAt()
         );

@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -29,13 +30,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
+import { RbacTextarea } from "@/pages/management/rbac/components/RbacTextarea";
 import { usePermissions } from "@/hooks/usePermissions";
 import type { EntitySchema } from "@/types";
 import { ADMIN_ROLE, normalizeRole } from "@/utils/rbac.utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import axios from "axios";
-import { Ban, Check, Eye, Plus, RotateCcw, X } from "lucide-react";
+import { Ban, Check, Eye, Plus, X } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -48,6 +49,7 @@ import {
 const STATUS_OPTIONS: { label: string; value: RoleAccessRequestStatus }[] = [
   { label: "Pending", value: "PENDING" },
   { label: "Approved", value: "APPROVED" },
+  { label: "Expired", value: "EXPIRED" },
   { label: "Rejected", value: "REJECTED" },
   { label: "Cancelled", value: "CANCELLED" },
   { label: "Revoked", value: "REVOKED" },
@@ -58,6 +60,8 @@ const statusStyles: Record<RoleAccessRequestStatus, string> = {
     "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
   APPROVED:
     "border-green-300 bg-green-100 text-green-900 dark:border-green-800 dark:bg-green-950 dark:text-green-200",
+  EXPIRED:
+    "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
   REJECTED:
     "border-red-300 bg-red-100 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
   CANCELLED:
@@ -189,6 +193,26 @@ function buildRequestSchema(roles: RoleAccessOption[]): EntitySchema {
           </span>
         ),
       },
+      {
+        name: "durationDays",
+        label: "Duration (Days)",
+        type: "number",
+        sortable: true,
+        width: 140,
+        minWidth: 120,
+        renderCell: (value) => value == null ? "—" : `${String(value)} days`,
+      },
+      {
+        name: "expiresAt",
+        label: "Expires At",
+        type: "datetime",
+        sortable: true,
+        width: 210,
+        minWidth: 190,
+        renderCell: (value) => (
+          <span className="whitespace-nowrap tabular-nums">{formatDateTime(value)}</span>
+        ),
+      },
     ],
   };
 }
@@ -204,6 +228,7 @@ export default function RoleAccessRequestsPage() {
   const [requestedRoleId, setRequestedRoleId] = useState("");
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
+  const [reasonLimitAttempted, setReasonLimitAttempted] = useState(false);
   const [viewingRequest, setViewingRequest] =
     useState<RoleAccessRequestDTO | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{
@@ -212,9 +237,9 @@ export default function RoleAccessRequestsPage() {
   } | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [reviewNoteError, setReviewNoteError] = useState("");
-  const [revokeTarget, setRevokeTarget] =
-    useState<RoleAccessRequestDTO | null>(null);
-  const [revokeReason, setRevokeReason] = useState("");
+  const [reviewNoteLimitAttempted, setReviewNoteLimitAttempted] = useState(false);
+  const [durationDays, setDurationDays] = useState("30");
+  const [durationError, setDurationError] = useState("");
 
   const rolesQuery = useQuery({
     queryKey: ["role-access-request", "roles"],
@@ -264,6 +289,7 @@ export default function RoleAccessRequestsPage() {
       setRequestedRoleId("");
       setReason("");
       setReasonError("");
+      setReasonLimitAttempted(false);
       void table.refetch();
     },
     onError: (error) =>
@@ -281,7 +307,7 @@ export default function RoleAccessRequestsPage() {
       note: string;
     }) =>
       action === "approve"
-        ? roleAccessRequestApi.approve(requestId, note)
+        ? roleAccessRequestApi.approve(requestId, Number(durationDays), note)
         : roleAccessRequestApi.reject(requestId, note),
     onSuccess: (_response, variables) => {
       toast.success(
@@ -292,6 +318,7 @@ export default function RoleAccessRequestsPage() {
       setReviewTarget(null);
       setReviewNote("");
       setReviewNoteError("");
+      setReviewNoteLimitAttempted(false);
       void table.refetch();
     },
     onError: (error) =>
@@ -308,22 +335,6 @@ export default function RoleAccessRequestsPage() {
       toast.error(getErrorMessage(error, "Unable to cancel the request.")),
   });
 
-  const revokeMutation = useMutation({
-    mutationFn: ({ requestId, revokeReason }: { requestId: number; revokeReason: string }) =>
-      roleAccessRequestApi.revoke(requestId, revokeReason.trim()),
-    onSuccess: (response) => {
-      toast.success("Role access revoked.");
-      setRevokeTarget(null);
-      setRevokeReason("");
-      setViewingRequest((current) =>
-        current?.id === response.id ? response : current,
-      );
-      void table.refetch();
-    },
-    onError: (error) =>
-      toast.error(getErrorMessage(error, "Unable to revoke the role access.")),
-  });
-
   const openReview = (
     request: RoleAccessRequestDTO,
     action: ReviewAction,
@@ -331,10 +342,16 @@ export default function RoleAccessRequestsPage() {
     setReviewTarget({ request, action });
     setReviewNote("");
     setReviewNoteError("");
+    setReviewNoteLimitAttempted(false);
+    setDurationDays("30");
+    setDurationError("");
   };
 
   const submitCreateRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (reasonLimitAttempted) {
+      return;
+    }
     if (!requestedRoleId) {
       setReasonError("Select a role to request.");
       return;
@@ -350,6 +367,13 @@ export default function RoleAccessRequestsPage() {
   const submitReview = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!reviewTarget) return;
+    if (reviewNoteLimitAttempted) return;
+    const parsedDuration = Number(durationDays);
+    if (reviewTarget.action === "approve" &&
+      (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 365)) {
+      setDurationError("Duration must be a whole number from 1 to 365 days.");
+      return;
+    }
     const trimmedNote = reviewNote.trim();
     if (reviewTarget.action === "reject" && !trimmedNote) {
       setReviewNoteError("A review note is required to reject a request.");
@@ -362,16 +386,11 @@ export default function RoleAccessRequestsPage() {
     });
   };
 
-  const submitRevoke = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!revokeTarget) return;
-    revokeMutation.mutate({
-      requestId: revokeTarget.id,
-      revokeReason,
-    });
-  };
-
   const currentEmail = user.email.trim().toLowerCase();
+  const numericDuration = Number(durationDays);
+  const expirationPreview = Number.isInteger(numericDuration) && numericDuration >= 1 && numericDuration <= 365
+    ? formatDateTime(new Date(Date.now() + numericDuration * 24 * 60 * 60 * 1000).toISOString())
+    : null;
 
   return (
     <MainLayout pathName={{ "role-requests": "Access Requests" }}>
@@ -396,7 +415,7 @@ export default function RoleAccessRequestsPage() {
           selectable={false}
           showIndex={false}
           headerActions={null}
-          actionsColumnWidth={isAdmin ? 310 : 150}
+          actionsColumnWidth={isAdmin ? 270 : 150}
           renderRowActions={(request) => (
             <div className="flex flex-wrap items-center gap-1">
               <ActionButton
@@ -404,22 +423,6 @@ export default function RoleAccessRequestsPage() {
                 tooltip="View"
                 icon={<Eye size={14} />}
               />
-              {request.status === "APPROVED" && isAdmin && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-8 border-violet-300 px-2 text-violet-700 hover:bg-violet-50 hover:text-violet-800"
-                  disabled={revokeMutation.isPending}
-                  onClick={() => {
-                    setRevokeTarget(request);
-                    setRevokeReason("");
-                  }}
-                >
-                  <RotateCcw />
-                  Revoke
-                </Button>
-              )}
               {request.status === "PENDING" && isAdmin && (
                 <>
                   <Button
@@ -471,6 +474,7 @@ export default function RoleAccessRequestsPage() {
             setReasonError("");
             setRequestedRoleId("");
             setReason("");
+            setReasonLimitAttempted(false);
           }
         }}
       >
@@ -537,24 +541,26 @@ export default function RoleAccessRequestsPage() {
                   <Label htmlFor="role-request-reason">
                     Reason <span className="text-destructive">*</span>
                   </Label>
-                  <span className="text-xs tabular-nums text-muted-foreground">
+                  <span className={`text-xs tabular-nums ${reasonLimitAttempted ? "text-destructive" : "text-muted-foreground"}`}>
                     {reason.length} / 1000
                   </span>
                 </div>
-                <Textarea
+                <RbacTextarea
                   id="role-request-reason"
                   value={reason}
-                  maxLength={1000}
-                  rows={6}
+                  characterLimit={1000}
+                  onLimitAttempt={setReasonLimitAttempted}
+                  onValueClamp={setReason}
                   placeholder="Explain why you need this role."
-                  aria-invalid={Boolean(reasonError)}
+                  aria-invalid={Boolean(reasonError) || reasonLimitAttempted}
+                  className={`w-full h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words ${reasonError || reasonLimitAttempted ? "border-destructive focus-visible:ring-destructive" : ""}`}
                   onChange={(event) => {
                     setReason(event.target.value);
                     setReasonError("");
                   }}
                 />
-                {reasonError && (
-                  <p className="text-sm text-destructive">{reasonError}</p>
+                {(reasonError || reasonLimitAttempted) && (
+                  <p className="text-sm text-destructive" role="alert">{reasonLimitAttempted ? "Reason must not exceed 1,000 characters." : reasonError}</p>
                 )}
               </div>
             </div>
@@ -644,36 +650,12 @@ export default function RoleAccessRequestsPage() {
                   ? formatDateTime(viewingRequest.reviewedAt)
                   : "—"}
               </Detail>
-              {viewingRequest.status === "REVOKED" && (
-                <>
-                  <Detail label="Revoked By">
-                    {viewingRequest.revokedByName ? (
-                      <>
-                        <span className="font-medium">
-                          {viewingRequest.revokedByName}
-                        </span>
-                        {viewingRequest.revokedByEmail && (
-                          <span className="block text-sm text-muted-foreground">
-                            {viewingRequest.revokedByEmail}
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </Detail>
-                  <Detail label="Revoked At">
-                    {viewingRequest.revokedAt
-                      ? formatDateTime(viewingRequest.revokedAt)
-                      : "—"}
-                  </Detail>
-                  <Detail label="Revoke Reason">
-                    <p className="whitespace-pre-wrap break-words">
-                      {viewingRequest.revokeReason || "—"}
-                    </p>
-                  </Detail>
-                </>
-              )}
+              <Detail label="Duration">
+                {viewingRequest.durationDays == null ? "—" : `${viewingRequest.durationDays} days`}
+              </Detail>
+              <Detail label="Expires At">
+                {viewingRequest.expiresAt ? formatDateTime(viewingRequest.expiresAt) : "No expiration recorded"}
+              </Detail>
             </div>
           )}
         </SheetContent>
@@ -693,7 +675,7 @@ export default function RoleAccessRequestsPage() {
             <DialogHeader>
               <DialogTitle>
                 {reviewTarget?.action === "approve"
-                  ? "Approve Role Request"
+                  ? "Approve Access"
                   : "Reject Role Request"}
               </DialogTitle>
               <DialogDescription>
@@ -704,6 +686,39 @@ export default function RoleAccessRequestsPage() {
                   : " Add an optional review note."}
               </DialogDescription>
             </DialogHeader>
+            {reviewTarget?.action === "approve" && (
+              <div className="grid gap-3 py-4">
+                <div className="rounded-md border bg-muted/30 p-3 text-sm">
+                  <p><span className="font-medium">Requester:</span> {reviewTarget.request.requesterName} ({reviewTarget.request.requesterEmail})</p>
+                  <p className="mt-1"><span className="font-medium">Requested role:</span> {reviewTarget.request.roleName}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words"><span className="font-medium">Reason:</span> {reviewTarget.request.reason}</p>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="request-duration-days">Duration (Days) <span className="text-destructive">*</span></Label>
+                  <Input
+                    id="request-duration-days"
+                    type="number"
+                    min={1}
+                    max={365}
+                    step={1}
+                    required
+                    value={durationDays}
+                    aria-invalid={Boolean(durationError)}
+                    onChange={(event) => { setDurationDays(event.target.value); setDurationError(""); }}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {[1, 7, 30, 90].map((days) => (
+                      <Button key={days} type="button" size="sm" variant={numericDuration === days ? "secondary" : "outline"}
+                        onClick={() => { setDurationDays(String(days)); setDurationError(""); }}>
+                        {days} {days === 1 ? "day" : "days"}
+                      </Button>
+                    ))}
+                  </div>
+                  {durationError && <p className="text-sm text-destructive" role="alert">{durationError}</p>}
+                  {expirationPreview && <p className="text-sm font-medium" aria-live="polite">Expires on {expirationPreview}</p>}
+                </div>
+              </div>
+            )}
             <div className="grid gap-2 py-4">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="request-review-note">
@@ -712,23 +727,25 @@ export default function RoleAccessRequestsPage() {
                     <span className="text-destructive"> *</span>
                   )}
                 </Label>
-                <span className="text-xs tabular-nums text-muted-foreground">
+                  <span className={`text-xs tabular-nums ${reviewNoteLimitAttempted ? "text-destructive" : "text-muted-foreground"}`}>
                   {reviewNote.length} / 500
                 </span>
               </div>
-              <Textarea
+              <RbacTextarea
                 id="request-review-note"
                 value={reviewNote}
-                maxLength={500}
-                rows={4}
-                aria-invalid={Boolean(reviewNoteError)}
+                characterLimit={500}
+                onLimitAttempt={setReviewNoteLimitAttempted}
+                onValueClamp={setReviewNote}
+                aria-invalid={Boolean(reviewNoteError) || reviewNoteLimitAttempted}
+                className={`w-full h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words ${reviewNoteError || reviewNoteLimitAttempted ? "border-destructive focus-visible:ring-destructive" : ""}`}
                 onChange={(event) => {
                   setReviewNote(event.target.value);
                   setReviewNoteError("");
                 }}
               />
-              {reviewNoteError && (
-                <p className="text-sm text-destructive">{reviewNoteError}</p>
+              {(reviewNoteError || reviewNoteLimitAttempted) && (
+                <p className="text-sm text-destructive" role="alert">{reviewNoteLimitAttempted ? "Review note must not exceed 500 characters." : reviewNoteError}</p>
               )}
             </div>
             <DialogFooter>
@@ -747,6 +764,8 @@ export default function RoleAccessRequestsPage() {
                 }
                 disabled={
                   reviewMutation.isPending ||
+                  reviewNoteLimitAttempted ||
+                  (reviewTarget?.action === "approve" && expirationPreview === null) ||
                   (reviewTarget?.action === "reject" && !reviewNote.trim())
                 }
                 className={
@@ -760,62 +779,6 @@ export default function RoleAccessRequestsPage() {
                   : reviewTarget?.action === "approve"
                     ? "Approve"
                     : "Reject"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={revokeTarget !== null}
-        onOpenChange={(open) => {
-          if (!open && !revokeMutation.isPending) {
-            setRevokeTarget(null);
-            setRevokeReason("");
-          }
-        }}
-      >
-        <DialogContent>
-          <form onSubmit={submitRevoke}>
-            <DialogHeader>
-              <DialogTitle>Revoke Role Access</DialogTitle>
-              <DialogDescription>
-                Revoke {revokeTarget?.roleName} from{" "}
-                {revokeTarget?.requesterName}? This removes the role from the
-                requester.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-2 py-4">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="request-revoke-reason">Revoke Reason</Label>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {revokeReason.length} / 500
-                </span>
-              </div>
-              <Textarea
-                id="request-revoke-reason"
-                value={revokeReason}
-                maxLength={500}
-                rows={4}
-                placeholder="Optionally explain why this role is being revoked."
-                onChange={(event) => setRevokeReason(event.target.value)}
-              />
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setRevokeTarget(null)}
-                disabled={revokeMutation.isPending}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="destructive"
-                disabled={revokeMutation.isPending}
-              >
-                {revokeMutation.isPending ? "Revoking..." : "Revoke Role"}
               </Button>
             </DialogFooter>
           </form>
