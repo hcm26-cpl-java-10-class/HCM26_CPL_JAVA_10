@@ -1,5 +1,6 @@
 package com.example.starter_project_2025.system.exam.interview.dto;
 
+import com.example.starter_project_2025.system.exam.interview.domain.InterviewRoomMode;
 import com.example.starter_project_2025.system.exam.interview.domain.InterviewSessionStatus;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -25,6 +26,20 @@ public record UpdateInterviewSessionRequest(
 
         Boolean allowQuestionNavigation,
 
-        InterviewSessionStatus status
+        InterviewSessionStatus status,
+
+        InterviewRoomMode roomMode
 ) {
+    public UpdateInterviewSessionRequest(
+            String title,
+            String description,
+            LocalDateTime scheduledStart,
+            LocalDateTime scheduledEnd,
+            Integer durationMinutes,
+            Boolean allowQuestionNavigation,
+            InterviewSessionStatus status
+    ) {
+        this(title, description, scheduledStart, scheduledEnd, durationMinutes,
+                allowQuestionNavigation, status, null);
+    }
 }

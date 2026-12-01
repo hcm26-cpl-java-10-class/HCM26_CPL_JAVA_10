@@ -191,10 +191,24 @@ describe("Phase C — Live Interview Landing & Create Flow", () => {
         await user.type(screen.getByLabelText(/Interview Title/i), "Spring Boot Live");
         await user.click(screen.getByRole("button", { name: /Next: Questions/i }));
 
-        // Select Question Bank MCQ item -> converted to ORAL
+        // Preview inline answers & Preview All
         expect(await screen.findByText("What is Dependency Injection in Spring?")).toBeInTheDocument();
+        expect(screen.queryByText("Option A")).not.toBeInTheDocument();
+
+        await user.click(screen.getByLabelText("Preview question 101"));
+        expect(await screen.findByText("Option A")).toBeInTheDocument();
+        expect(screen.getByText("Option B")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: /Collapse all/i }));
+        expect(screen.queryByText("Option A")).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: /Preview all/i }));
+        expect(await screen.findByText("Option A")).toBeInTheDocument();
+
+        // Instant add Question Bank MCQ item -> converted to ORAL without needing "Add Selected"
         await user.click(screen.getByLabelText("Select question 101"));
-        await user.click(screen.getByRole("button", { name: /Add Selected \(1\)/i }));
+        expect(screen.getByText("Selected Questions (1)")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Add Selected/i })).not.toBeInTheDocument();
 
         // Add custom ESSAY question
         await user.click(screen.getByRole("tab", { name: /Custom Question/i }));

@@ -201,7 +201,7 @@ export default function LiveInterviewLandingPage() {
                         {resolvedPreview && (
                             <div className="mt-3 rounded-md border bg-background p-3 text-xs">
                                 {resolvedPreview.canJoin ? (
-                                    <div className="space-y-1">
+                                    <div className="space-y-2">
                                         <div className="flex items-center justify-between gap-2 font-medium text-foreground">
                                             <span>{resolvedPreview.title}</span>
                                             {resolvedPreview.sessionStatus && (
@@ -210,9 +210,30 @@ export default function LiveInterviewLandingPage() {
                                                 </Badge>
                                             )}
                                         </div>
-                                        <p className="text-muted-foreground">
-                                            Code: <span className="font-mono font-semibold text-foreground">{resolvedPreview.roomCode}</span> · Host: {resolvedPreview.ownerName}
-                                        </p>
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <p className="text-muted-foreground">
+                                                Code:{" "}
+                                                <span className="font-mono font-semibold text-foreground">
+                                                    {resolvedPreview.roomCode}
+                                                </span>{" "}
+                                                · Host: {resolvedPreview.ownerName}
+                                            </p>
+                                            {resolvedPreview.isOwner && resolvedPreview.sessionId && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    className="h-7 text-xs"
+                                                    onClick={() =>
+                                                        navigate(
+                                                            `/interviews/${resolvedPreview.sessionId}/room`,
+                                                        )
+                                                    }
+                                                >
+                                                    <Video className="mr-1 size-3.5" />
+                                                    Open Live Room
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                 ) : (
                                     <div className="flex items-start gap-2 text-muted-foreground">
@@ -339,7 +360,8 @@ export default function LiveInterviewLandingPage() {
                                                         {session.title}
                                                     </CardTitle>
                                                     <p className="mt-0.5 text-xs text-muted-foreground">
-                                                        Session #{session.id}
+                                                        Session #{session.id} ·{" "}
+                                                        {session.roomMode === "GROUP" ? "Group / Class Call" : "1-on-1"}
                                                     </p>
                                                 </div>
                                                 <span

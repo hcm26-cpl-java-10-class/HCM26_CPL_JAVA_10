@@ -4,6 +4,7 @@ import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.exam.core.service.ExamAccessGuard;
 import com.example.starter_project_2025.system.exam.interview.domain.*;
+import com.example.starter_project_2025.system.exam.interview.signaling.LiveInterviewGroupSignalingHandler;
 import com.example.starter_project_2025.system.exam.interview.signaling.LiveInterviewSignalingHandler;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.rbac.user.User;
@@ -31,6 +32,8 @@ class LiveInterviewRoomServiceTest {
     private InterviewParticipantRepository participantRepository;
     @Mock
     private LiveInterviewSignalingHandler signalingHandler;
+    @Mock
+    private LiveInterviewGroupSignalingHandler groupSignalingHandler;
 
     private LiveInterviewRoomService service;
 
@@ -40,7 +43,8 @@ class LiveInterviewRoomServiceTest {
                 sessionRepository,
                 participantRepository,
                 new ExamAccessGuard(),
-                signalingHandler
+                signalingHandler,
+                groupSignalingHandler
         );
     }
 
@@ -184,5 +188,31 @@ class LiveInterviewRoomServiceTest {
         assertEquals(InterviewSessionStatus.COMPLETED, ended.sessionStatus());
         assertEquals(InterviewParticipantStatus.COMPLETED, p2.getStatus());
         verify(signalingHandler).notifyCallEnded(1L, 102L, "SESSION_ENDED");
+        verify(groupSignalingHandler).notifySessionEnded(1L, "SESSION_ENDED");
+    }
+
+    @Test
+    void groupModeAllowsCallingMultipleWaitingStudentsAndCallAll() {
+        UserPrincipal owner = userPrincipal(10L, "TEACHER");
+        UserPrincipal s1 = userPrincipal(20L, "STUDENT");
+        UserPrincipal s2 = userPrincipal(21L, "STUDENT");
+
+        InterviewSession session = activeSession(9L, owner.getUser(), InterviewSessionStatus.WAITING);
+        session.setRoomMode(InterviewRoomMode.GROUP);
+
+        InterviewParticipant p1 = participant(201L, session, s1.getUser(), InterviewParticipantStatus.WAITING, 1);
+        InterviewParticipant p2 = participant(202L, session, s2.getUser(), InterviewParticipantStatus.WAITING, 2);
+
+        when(sessionRepository.findByIdAndIsActiveTrue(9L)).thenReturn(Optional.of(session));
+        when(participantRepository.findAllBySession_IdAndIsActiveTrueOrderByQueueOrderAscIdAsc(9L))
+                .thenReturn(List.of(p1, p2));
+        when(participantRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(sessionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var admitted = service.callAllWaitingParticipants(9L, owner);
+        assertEquals(2, admitted.size());
+        assertEquals(InterviewParticipantStatus.CALLED, p1.getStatus());
+        assertEquals(InterviewParticipantStatus.CALLED, p2.getStatus());
+        assertEquals(InterviewSessionStatus.IN_PROGRESS, session.getStatus());
     }
 }

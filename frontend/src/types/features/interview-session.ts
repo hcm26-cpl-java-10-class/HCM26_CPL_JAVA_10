@@ -6,6 +6,12 @@ export type InterviewSessionStatus =
     | "COMPLETED"
     | "CANCELLED";
 
+export type InterviewRoomMode = "ONE_TO_ONE" | "GROUP";
+
+export type InterviewAnswerStatus = "DRAFT" | "SUBMITTED";
+
+export type InterviewEvaluationStatus = "PENDING" | "GRADED" | "SKIPPED";
+
 export type InterviewParticipantStatus =
     | "WAITING"
     | "CALLED"
@@ -43,6 +49,7 @@ export interface CreateInterviewSessionRequest {
     allowQuestionNavigation?: boolean;
     initialStatus?: InterviewSessionStatus;
     initialQuestions?: InterviewSessionQuestionInput[];
+    roomMode?: InterviewRoomMode;
 }
 
 export interface UpdateInterviewSessionRequest {
@@ -53,6 +60,7 @@ export interface UpdateInterviewSessionRequest {
     durationMinutes?: number;
     allowQuestionNavigation?: boolean;
     status?: InterviewSessionStatus;
+    roomMode?: InterviewRoomMode;
 }
 
 export interface InterviewSessionQuestionDTO {
@@ -81,6 +89,7 @@ export interface InterviewSessionDTO {
     scheduledEnd: string | null;
     durationMinutes: number | null;
     status: InterviewSessionStatus;
+    roomMode?: InterviewRoomMode;
     allowQuestionNavigation: boolean;
     questionCount: number;
     participantCount: number;
@@ -102,6 +111,7 @@ export interface InterviewSessionSummaryDTO {
     scheduledEnd: string | null;
     durationMinutes: number | null;
     status: InterviewSessionStatus;
+    roomMode?: InterviewRoomMode;
     questionCount: number;
     participantCount: number;
     invitationCount: number;
@@ -134,10 +144,12 @@ export interface InterviewJoinResponseDTO {
     ownerName: string;
     roomCode: string;
     sessionStatus: InterviewSessionStatus;
+    roomMode?: InterviewRoomMode;
     participantId: number;
     participantStatus: InterviewParticipantStatus;
     queueOrder: number;
     allowQuestionNavigation: boolean;
+    activeQuestionId?: number | null;
     questions: InterviewSessionQuestionDTO[];
 }
 
@@ -241,10 +253,68 @@ export interface InterviewRoomStateDTO {
     roomCode: string | null;
     joinPath: string | null;
     sessionStatus: InterviewSessionStatus;
+    roomMode?: InterviewRoomMode;
     isOwner: boolean;
     allowQuestionNavigation: boolean;
+    activeQuestionId?: number | null;
+    pushedQuestionIds?: number[];
     activeParticipant: InterviewParticipantDTO | null;
+    activeParticipants?: InterviewParticipantDTO[];
     myParticipant: InterviewParticipantDTO | null;
     participants: InterviewParticipantDTO[];
+}
+
+export interface InterviewQuestionEvaluationItemDTO {
+    questionId: number;
+    sourceQuestionId: number | null;
+    questionText: string;
+    questionType: string;
+    topic: string | null;
+    evaluationCriteria: string | null;
+    timeLimitSeconds: number | null;
+    maxScore: number;
+    displayOrder: number;
+    evaluationId: number | null;
+    answerText: string | null;
+    answerStatus: InterviewAnswerStatus | null;
+    answeredAt: string | null;
+    score: number | null;
+    feedback: string | null;
+    evaluationStatus: InterviewEvaluationStatus;
+    gradedAt: string | null;
+}
+
+export interface ParticipantEvaluationSummaryDTO {
+    sessionId: number;
+    sessionTitle: string;
+    participantId: number;
+    studentId: number | null;
+    studentName: string;
+    studentEmail: string | null;
+    participantStatus: InterviewParticipantStatus;
+    allowQuestionNavigation: boolean;
+    activeQuestionId: number | null;
+    pushedQuestionIds?: number[];
+    totalScore: number | null;
+    rawEarnedScore: number | null;
+    rawMaxScore: number | null;
+    overallFeedback: string | null;
+    evaluatedAt: string | null;
+    items: InterviewQuestionEvaluationItemDTO[];
+}
+
+export interface SaveInterviewAnswerRequest {
+    answerText: string;
+    answerStatus: InterviewAnswerStatus;
+}
+
+export interface EvaluateInterviewQuestionRequest {
+    score?: number | null;
+    feedback?: string;
+    evaluationStatus?: InterviewEvaluationStatus;
+}
+
+export interface SaveOverallEvaluationRequest {
+    overallFeedback: string;
 }
 

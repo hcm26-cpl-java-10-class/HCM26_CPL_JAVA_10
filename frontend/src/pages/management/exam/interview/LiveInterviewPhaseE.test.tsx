@@ -153,8 +153,8 @@ describe("Phase E — Live Interview 1-1 Room & WebRTC Lifecycle", () => {
         expect(screen.getByText("#1 Nguyen Van An")).toBeInTheDocument();
         expect(screen.getByText("#2 Tran Thi Binh")).toBeInTheDocument();
 
-        // Waiting student's Call button must be disabled while another student is IN_INTERVIEW.
-        const callBtn = screen.getByRole("button", { name: /^Call$/i });
+        // Waiting student's Accept button must be disabled while another student is IN_INTERVIEW.
+        const callBtn = screen.getByRole("button", { name: /^Accept$/i });
         expect(callBtn).toBeDisabled();
 
         // WebRTC hook is enabled for TEACHER with sessionId=12 and activeParticipantId=501.

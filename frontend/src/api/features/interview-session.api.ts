@@ -1,6 +1,7 @@
 import axiosInstance from "@/api/axios";
 import type {
     CreateInterviewSessionRequest,
+    EvaluateInterviewQuestionRequest,
     InterviewBatchInviteResponseDTO,
     InterviewInvitationDTO,
     InterviewInviteEmailsRequest,
@@ -11,8 +12,13 @@ import type {
     InterviewParticipantDTO,
     InterviewRoomStateDTO,
     InterviewSessionDTO,
+    InterviewSessionQuestionDTO,
+    InterviewSessionQuestionInput,
     InterviewSessionSummaryDTO,
     JoinInterviewByCodeRequest,
+    ParticipantEvaluationSummaryDTO,
+    SaveInterviewAnswerRequest,
+    SaveOverallEvaluationRequest,
     UpdateInterviewSessionRequest,
 } from "@/types/features/interview-session";
 
@@ -236,6 +242,109 @@ export const interviewSessionApi = {
     async leaveLiveCall(sessionId: number): Promise<InterviewParticipantDTO> {
         const res = await axiosInstance.post<InterviewParticipantDTO>(
             `/interviews/${sessionId}/my-participation/leave-call`,
+        );
+        return res.data;
+    },
+
+    // --- Group Call & Phase F/G (Q&A, Grading, Teacher Feedback) ---
+
+    async callAllWaiting(sessionId: number): Promise<InterviewParticipantDTO[]> {
+        const res = await axiosInstance.post<InterviewParticipantDTO[]>(
+            `/interviews/${sessionId}/participants/call-all`,
+        );
+        return res.data;
+    },
+
+    async listSessionQuestions(sessionId: number): Promise<InterviewSessionQuestionDTO[]> {
+        const res = await axiosInstance.get<InterviewSessionQuestionDTO[]>(
+            `/interviews/${sessionId}/questions`,
+        );
+        return res.data;
+    },
+
+    async addSessionQuestion(
+        sessionId: number,
+        payload: InterviewSessionQuestionInput,
+    ): Promise<InterviewSessionQuestionDTO> {
+        const res = await axiosInstance.post<InterviewSessionQuestionDTO>(
+            `/interviews/${sessionId}/questions`,
+            payload,
+        );
+        return res.data;
+    },
+
+    async setActiveQuestion(
+        sessionId: number,
+        questionId: number | null,
+    ): Promise<{ activeQuestionId?: number }> {
+        const res = await axiosInstance.post<{ activeQuestionId?: number }>(
+            `/interviews/${sessionId}/active-question`,
+            { questionId },
+        );
+        return res.data;
+    },
+
+    async setPushedQuestions(
+        sessionId: number,
+        questionIds: number[],
+    ): Promise<{ pushedQuestionIds: number[]; activeQuestionId?: number | null }> {
+        const res = await axiosInstance.post<{
+            pushedQuestionIds: number[];
+            activeQuestionId?: number | null;
+        }>(`/interviews/${sessionId}/pushed-questions`, { questionIds });
+        return res.data;
+    },
+
+    async getParticipantEvaluations(
+        sessionId: number,
+        participantId: number,
+    ): Promise<ParticipantEvaluationSummaryDTO> {
+        const res = await axiosInstance.get<ParticipantEvaluationSummaryDTO>(
+            `/interviews/${sessionId}/participants/${participantId}/evaluations`,
+        );
+        return res.data;
+    },
+
+    async evaluateQuestion(
+        sessionId: number,
+        participantId: number,
+        questionId: number,
+        payload: EvaluateInterviewQuestionRequest,
+    ): Promise<ParticipantEvaluationSummaryDTO> {
+        const res = await axiosInstance.put<ParticipantEvaluationSummaryDTO>(
+            `/interviews/${sessionId}/participants/${participantId}/questions/${questionId}/evaluate`,
+            payload,
+        );
+        return res.data;
+    },
+
+    async saveOverallEvaluation(
+        sessionId: number,
+        participantId: number,
+        payload: SaveOverallEvaluationRequest,
+    ): Promise<ParticipantEvaluationSummaryDTO> {
+        const res = await axiosInstance.put<ParticipantEvaluationSummaryDTO>(
+            `/interviews/${sessionId}/participants/${participantId}/summary-evaluation`,
+            payload,
+        );
+        return res.data;
+    },
+
+    async getMyQa(sessionId: number): Promise<ParticipantEvaluationSummaryDTO> {
+        const res = await axiosInstance.get<ParticipantEvaluationSummaryDTO>(
+            `/interviews/${sessionId}/my-qa`,
+        );
+        return res.data;
+    },
+
+    async saveMyAnswer(
+        sessionId: number,
+        questionId: number,
+        payload: SaveInterviewAnswerRequest,
+    ): Promise<ParticipantEvaluationSummaryDTO> {
+        const res = await axiosInstance.put<ParticipantEvaluationSummaryDTO>(
+            `/interviews/${sessionId}/my-answers/${questionId}`,
+            payload,
         );
         return res.data;
     },

@@ -1,5 +1,6 @@
 package com.example.starter_project_2025.system.exam.interview.dto;
 
+import com.example.starter_project_2025.system.exam.interview.domain.InterviewRoomMode;
 import com.example.starter_project_2025.system.exam.interview.domain.InterviewSessionStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -32,6 +33,21 @@ public record CreateInterviewSessionRequest(
         InterviewSessionStatus initialStatus,
 
         @Valid
-        List<InterviewSessionQuestionInput> initialQuestions
+        List<InterviewSessionQuestionInput> initialQuestions,
+
+        InterviewRoomMode roomMode
 ) {
+    public CreateInterviewSessionRequest(
+            String title,
+            String description,
+            LocalDateTime scheduledStart,
+            LocalDateTime scheduledEnd,
+            Integer durationMinutes,
+            Boolean allowQuestionNavigation,
+            InterviewSessionStatus initialStatus,
+            List<InterviewSessionQuestionInput> initialQuestions
+    ) {
+        this(title, description, scheduledStart, scheduledEnd, durationMinutes,
+                allowQuestionNavigation, initialStatus, initialQuestions, InterviewRoomMode.ONE_TO_ONE);
+    }
 }

@@ -209,30 +209,45 @@ export function StudentLiveInterviewContent() {
                                         <span className="text-muted-foreground">
                                             Room access verified ({resolvedRoom.roomCode || extractRoomCodeInput(codeInput)}).
                                         </span>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            disabled={joinMutation.isPending}
-                                            onClick={() =>
-                                                joinMutation.mutate(
-                                                    resolvedRoom.roomCode ||
-                                                        extractRoomCodeInput(codeInput) ||
-                                                        "",
-                                                )
-                                            }
-                                        >
-                                            {joinMutation.isPending ? (
-                                                <>
-                                                    <LoaderCircle className="mr-1.5 size-3.5 animate-spin" />
-                                                    Joining...
-                                                </>
-                                            ) : (
-                                                <>
-                                                    Join Waiting Room
-                                                    <ArrowRight className="ml-1.5 size-3.5" />
-                                                </>
-                                            )}
-                                        </Button>
+                                        {resolvedRoom.isOwner && resolvedRoom.sessionId ? (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={() =>
+                                                    navigate(
+                                                        `/interviews/${resolvedRoom.sessionId}/room`,
+                                                    )
+                                                }
+                                            >
+                                                Open Teacher Room
+                                                <ArrowRight className="ml-1.5 size-3.5" />
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                disabled={joinMutation.isPending}
+                                                onClick={() =>
+                                                    joinMutation.mutate(
+                                                        resolvedRoom.roomCode ||
+                                                            extractRoomCodeInput(codeInput) ||
+                                                            "",
+                                                    )
+                                                }
+                                            >
+                                                {joinMutation.isPending ? (
+                                                    <>
+                                                        <LoaderCircle className="mr-1.5 size-3.5 animate-spin" />
+                                                        Joining...
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        Join Waiting Room
+                                                        <ArrowRight className="ml-1.5 size-3.5" />
+                                                    </>
+                                                )}
+                                            </Button>
+                                        )}
                                     </div>
                                 </div>
                             ) : (
@@ -250,15 +265,48 @@ export function StudentLiveInterviewContent() {
                                         </div>
                                     </div>
                                     {resolvedRoom.denyReason === "INVITATION_NOT_ACCEPTED" && (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => navigate("/invitations")}
-                                        >
-                                            <Mail className="mr-1.5 size-3.5" />
-                                            Go to My Invitations
-                                        </Button>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {resolvedRoom.sessionId &&
+                                                invitationBySessionId.has(resolvedRoom.sessionId) && (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        disabled={
+                                                            acceptMutation.isPending ||
+                                                            joinMutation.isPending
+                                                        }
+                                                        onClick={() => {
+                                                            const invId =
+                                                                invitationBySessionId.get(
+                                                                    resolvedRoom.sessionId!,
+                                                                );
+                                                            if (!invId) return;
+                                                            acceptMutation.mutate(invId, {
+                                                                onSuccess: () => {
+                                                                    joinMutation.mutate(
+                                                                        resolvedRoom.roomCode ||
+                                                                            extractRoomCodeInput(
+                                                                                codeInput,
+                                                                            ),
+                                                                    );
+                                                                },
+                                                            });
+                                                        }}
+                                                    >
+                                                        Accept &amp; Join Waiting Room
+                                                        <ArrowRight className="ml-1.5 size-3.5" />
+                                                    </Button>
+                                                )}
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => navigate("/invitations")}
+                                            >
+                                                <Mail className="mr-1.5 size-3.5" />
+                                                Go to My Invitations
+                                            </Button>
+                                        </div>
                                     )}
                                 </div>
                             )}

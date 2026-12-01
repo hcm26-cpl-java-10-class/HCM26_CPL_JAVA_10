@@ -58,6 +58,7 @@ public class InterviewSessionService {
         session.setScheduledEnd(request.scheduledEnd());
         session.setDurationMinutes(request.durationMinutes());
         session.setStatus(status);
+        session.setRoomMode(request.roomMode() != null ? request.roomMode() : InterviewRoomMode.ONE_TO_ONE);
         session.setAllowQuestionNavigation(Boolean.TRUE.equals(request.allowQuestionNavigation()));
 
         session = sessionRepository.save(session);
@@ -185,6 +186,9 @@ public class InterviewSessionService {
         if (request.allowQuestionNavigation() != null) {
             session.setAllowQuestionNavigation(request.allowQuestionNavigation());
         }
+        if (request.roomMode() != null) {
+            session.setRoomMode(request.roomMode());
+        }
         if (request.status() != null) {
             if (request.status() == InterviewSessionStatus.CANCELLED) {
                 throw new BadRequestException("Use cancel endpoint to cancel an interview session");
@@ -251,10 +255,16 @@ public class InterviewSessionService {
         InterviewInvitation invitation = invitationRepository
                 .findBySession_IdAndStudent_IdAndIsActiveTrue(session.getId(), user.getId())
                 .orElse(null);
+        if (invitation != null && invitation.getStatus() == InterviewInvitationStatus.PENDING) {
+            invitation.setStatus(InterviewInvitationStatus.ACCEPTED);
+            invitation.setAcceptedAt(LocalDateTime.now());
+            invitation = invitationRepository.save(invitation);
+        }
+        final InterviewInvitation linkedInvitation = invitation;
 
         InterviewParticipant participant = participantRepository
                 .findBySession_IdAndStudent_IdAndIsActiveTrue(session.getId(), user.getId())
-                .orElseGet(() -> createWaitingParticipant(session, user, invitation));
+                .orElseGet(() -> createWaitingParticipant(session, user, linkedInvitation));
 
         List<InterviewSessionQuestion> questions = Boolean.TRUE.equals(session.getAllowQuestionNavigation())
                 ? questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(session.getId())
@@ -266,10 +276,12 @@ public class InterviewSessionService {
                 session.getOwner() != null ? session.getOwner().getFullName() : "",
                 session.getRoomCode(),
                 session.getStatus(),
+                session.getEffectiveRoomMode(),
                 participant.getId(),
                 participant.getStatus(),
                 participant.getQueueOrder(),
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
+                session.getActiveQuestionId(),
                 questions.stream().map(q -> toQuestionDto(q, false)).toList()
         );
     }
@@ -319,10 +331,12 @@ public class InterviewSessionService {
                 session.getOwner() != null ? session.getOwner().getFullName() : "",
                 session.getRoomCode(),
                 session.getStatus(),
+                session.getEffectiveRoomMode(),
                 participant.getId(),
                 participant.getStatus(),
                 participant.getQueueOrder(),
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
+                session.getActiveQuestionId(),
                 questions.stream().map(q -> toQuestionDto(q, false)).toList()
         );
     }
@@ -401,9 +415,10 @@ public class InterviewSessionService {
             }
         }
 
+        // Any authenticated student who holds a valid join link / room code can enter the WAITING room
+        // for the teacher to accept, unless their invitation was explicitly revoked/declined/expired.
         if (invitation == null) {
-            return buildResolve(session, false, false, "INVITATION_REQUIRED",
-                    "You do not have an invitation to join this interview.", null, partStatus, partId);
+            return buildResolve(session, false, true, null, null, null, partStatus, partId);
         }
 
         return switch (invitation.getStatus()) {
@@ -413,11 +428,9 @@ public class InterviewSessionService {
                     "You previously declined this interview invitation.", invStatus, partStatus, partId);
             case EXPIRED -> buildResolve(session, false, false, "INVITATION_EXPIRED",
                     "Your invitation to this interview has expired.", invStatus, partStatus, partId);
-            case PENDING -> buildResolve(session, false, false, "INVITATION_NOT_ACCEPTED",
-                    "Please accept your interview invitation before joining.", invStatus, partStatus, partId);
             case COMPLETED -> buildResolve(session, false, false, "PARTICIPANT_COMPLETED",
                     "You have already completed this interview.", invStatus, partStatus, partId);
-            case ACCEPTED -> {
+            case PENDING, ACCEPTED -> {
                 if (invitation.getExpiresAt() != null && invitation.getExpiresAt().isBefore(now)) {
                     yield buildResolve(session, false, false, "INVITATION_EXPIRED",
                             "Your invitation to this interview has expired.", invStatus, partStatus, partId);
@@ -682,6 +695,7 @@ public class InterviewSessionService {
                 session.getScheduledEnd(),
                 session.getDurationMinutes(),
                 session.getStatus(),
+                session.getEffectiveRoomMode(),
                 qCount,
                 partCount,
                 invCount,
@@ -709,6 +723,7 @@ public class InterviewSessionService {
                 session.getScheduledEnd(),
                 session.getDurationMinutes(),
                 session.getStatus(),
+                session.getEffectiveRoomMode(),
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
                 questions.size(),
                 participantRepository.countBySession_IdAndIsActiveTrue(session.getId()),
@@ -738,6 +753,7 @@ public class InterviewSessionService {
                 session.getScheduledEnd(),
                 session.getDurationMinutes(),
                 session.getStatus(),
+                session.getEffectiveRoomMode(),
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
                 qCount,
                 0L,
