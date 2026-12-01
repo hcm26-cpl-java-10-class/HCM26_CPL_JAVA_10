@@ -27,7 +27,8 @@ function Figure({ value, label }: { value: ReactNode; label: string }) {
 }
 
 /**
- * WS-GH-02: activity of the chosen period — commit chart, contributors, branches. The range
+ * WS-GH-02: activity of the chosen period — commit chart, contributors, branches (all of them, each list
+ * scrolling inside its panel). The range
  * picker sits on this section's heading, so it is clear which numbers follow it (the tiles
  * and lists above are the current state and do not change with it).
  */
@@ -109,13 +110,13 @@ export function ActivitySection({ query, period, onPeriod, defaultBranch, onNavi
           <PanelHeader title={<>Contributors <span className="font-normal text-muted-foreground">· {summary.contributors}</span></>}
             aside={onOpenContributors && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={onOpenContributors}>
               All members<ChevronRight /></Button>} />
-          <ContributorList contributors={data.contributors} others={data.otherContributors}
+          <ContributorList fill contributors={data.contributors} others={data.otherContributors}
             onSelect={author => onNavigate({ view: "commits", author, ...period })}
             onOpenContributor={canManageAccounts ? contributor => onNavigate({ view: "members", contributor, ...period }) : undefined} />
         </section>
         <section aria-label="Active branches" className={PANEL}>
-          <PanelHeader title="Active branches" />
-          <BranchList branches={data.branches} defaultBranch={defaultBranch}
+          <PanelHeader title={<>Active branches <span className="font-normal text-muted-foreground">· {data.branches.length}</span></>} />
+          <BranchList fill branches={data.branches} defaultBranch={defaultBranch}
             onSelect={branch => onNavigate({ view: "commits", branch, ...period })} />
         </section>
       </div>

@@ -60,7 +60,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class RepositoryInsightsQueryService {
 
     static final int MAX_OPEN_PULL_REQUESTS = 500;
-    static final int TOP_BRANCHES = 8;
+    /** Every branch of the period is listed (the panel scrolls); the cap only guards against runaway data. */
+    static final int MAX_PERIOD_BRANCHES = 500;
     static final int ATTENTION_ROWS = 5;
     static final int STALE_DAYS = 3;
     static final int DEFAULT_BRANCH_LIMIT = 50;
@@ -164,7 +165,7 @@ public class RepositoryInsightsQueryService {
         long activeDays = days.values().stream().filter(counts -> counts[0] + counts[3] > 0).count();
         Summary summary = new Summary(commitCount, mergeCount, activeDays, people.size(), opened.size(), merged.size(),
                 averageHoursToMerge(merged));
-        List<BranchStat> branches = commits.branchesBetween(repositoryIds, start, end, PageRequest.of(0, TOP_BRANCHES)).stream()
+        List<BranchStat> branches = commits.branchesBetween(repositoryIds, start, end, PageRequest.of(0, MAX_PERIOD_BRANCHES)).stream()
                 .map(row -> new BranchStat(row.getRef().substring(HEADS.length()), row.getCommits() == null ? 0 : row.getCommits(),
                         row.getLastCommitAt()))
                 .filter(branch -> !branch.name().isEmpty())
