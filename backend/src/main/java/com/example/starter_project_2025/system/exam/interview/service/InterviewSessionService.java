@@ -282,8 +282,15 @@ public class InterviewSessionService {
         if (canManageSession(session, principal)) {
             return;
         }
-        participantRepository.findBySession_IdAndStudent_IdAndIsActiveTrue(sessionId, user.getId())
+        InterviewParticipant participant = participantRepository
+                .findBySession_IdAndStudent_IdAndIsActiveTrue(sessionId, user.getId())
                 .orElseThrow(() -> new AccessDeniedException("You are not a participant in this interview session"));
+
+        if (participant.getStatus() == InterviewParticipantStatus.CALLED
+                || participant.getStatus() == InterviewParticipantStatus.IN_INTERVIEW) {
+            participant.setStatus(InterviewParticipantStatus.WAITING);
+            participantRepository.save(participant);
+        }
     }
 
     @Transactional(readOnly = true)
