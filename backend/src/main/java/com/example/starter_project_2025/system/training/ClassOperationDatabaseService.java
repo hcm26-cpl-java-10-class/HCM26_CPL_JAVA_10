@@ -7,6 +7,8 @@ import com.example.starter_project_2025.system.demo.session.SessionRepository;
 import com.example.starter_project_2025.system.subject.Subject;
 import com.example.starter_project_2025.system.subject.SubjectRepository;
 import com.example.starter_project_2025.system.subject.SubjectStatus;
+import com.example.starter_project_2025.system.subject.SubjectSyllabusMetrics;
+import com.example.starter_project_2025.system.subject.SubjectSyllabusRepository;
 import com.example.starter_project_2025.system.training.entity.ClassActivityEntity;
 import com.example.starter_project_2025.system.training.entity.ClassAttendanceEntity;
 import com.example.starter_project_2025.system.training.entity.ClassOperationEntity;
@@ -54,6 +56,7 @@ public class ClassOperationDatabaseService {
     private final SessionRepository sessionRepository;
     private final ClassTrainingProgramRepository classTrainingProgramRepository;
     private final SubjectRepository subjectRepository;
+    private final SubjectSyllabusRepository subjectSyllabusRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock trainingClassClock;
     private final ObjectMapper objectMapper;
@@ -1556,20 +1559,27 @@ public class ClassOperationDatabaseService {
 
         // 1. Check linked ClassTrainingProgram -> ProgramSubject -> Subject in H2
         Optional<ClassTrainingProgram> programLink = classTrainingProgramRepository.findByClassId(classId);
-        if (programLink.isPresent() && programLink.get().getProgram() != null) {
-            List<ProgramSubject> programSubjects = programLink.get().getProgram().getSubjects();
-            if (programSubjects != null) {
-                programSubjects.stream()
-                        .sorted(Comparator.comparing(ps -> ps.getOrderIndex() != null ? ps.getOrderIndex() : 0))
-                        .forEach(ps -> {
-                            String code = ps.resolveCode() != null ? ps.resolveCode() : "TOPIC_" + ps.getId();
-                            String ver = ps.resolveVersion() != null ? ps.resolveVersion() : "1.0";
-                            String name = String.format("[%s] %s (%s)", code, ps.resolveName(), ver);
-                            int hours = ps.resolveDurationHours() != null ? ps.resolveDurationHours() : 24;
-                            byCode.put(code, new TopicDescriptor(code, name, hours, Math.max(1, hours / 4)));
-                        });
+        List<ProgramSubject> programSubjects = programLink.isPresent() && programLink.get().getProgram() != null
+                ? programLink.get().getProgram().getSubjects()
+                : null;
+        List<Subject> activeSubjects = (programSubjects == null || programSubjects.isEmpty())
+                ? subjectRepository.findByIsActiveTrueAndStatus(SubjectStatus.ACTIVE)
+                : List.of();
+
+        Set<Long> candidateSubjectIds = new LinkedHashSet<>();
+        if (programSubjects != null) {
+            programSubjects.stream()
+                    .map(ps -> ps.getSubject() != null ? ps.getSubject().getId() : null)
+                    .filter(Objects::nonNull)
+                    .forEach(candidateSubjectIds::add);
+        }
+        for (Subject subj : activeSubjects) {
+            if (subj.getId() != null) {
+                candidateSubjectIds.add(subj.getId());
             }
         }
+        Map<Long, Integer> syllabusSessionCounts =
+                SubjectSyllabusMetrics.countSessionsBySubjectId(subjectSyllabusRepository, candidateSubjectIds);
 
         // 2. Inspect actual scheduled Session rows for this class in H2 `sessions` table
         List<Session> classSessions = sessionRepository.findInternalByClassId(classId).stream()
@@ -1596,6 +1606,23 @@ public class ClassOperationDatabaseService {
             labelByCode.putIfAbsent(code, formatTopicDisplayNameFromSession(code, s.getTitle()));
         }
 
+        if (programSubjects != null) {
+            programSubjects.stream()
+                    .sorted(Comparator.comparing(ps -> ps.getOrderIndex() != null ? ps.getOrderIndex() : 0))
+                    .forEach(ps -> {
+                        String code = ps.resolveCode() != null ? ps.resolveCode() : "TOPIC_" + ps.getId();
+                        String ver = ps.resolveVersion() != null ? ps.resolveVersion() : "1.0";
+                        String name = String.format("[%s] %s (%s)", code, ps.resolveName(), ver);
+                        int hours = ps.resolveDurationHours() != null ? ps.resolveDurationHours() : 24;
+                        Long subjectId = ps.getSubject() != null ? ps.getSubject().getId() : null;
+                        int syllabusCount = subjectId != null ? syllabusSessionCounts.getOrDefault(subjectId, 0) : 0;
+                        int sessionCount = syllabusCount > 0
+                                ? syllabusCount
+                                : countByCode.getOrDefault(code, Math.max(1, hours / 4));
+                        byCode.put(code, new TopicDescriptor(code, name, hours, sessionCount));
+                    });
+        }
+
         for (Map.Entry<String, Integer> entry : hoursByCode.entrySet()) {
             String code = entry.getKey();
             if (!byCode.containsKey(code)) {
@@ -1610,11 +1637,13 @@ public class ClassOperationDatabaseService {
 
         // 3. Fall back to active Subject entities only when neither program subjects nor sessions exist
         if (byCode.isEmpty()) {
-            for (Subject subj : subjectRepository.findByIsActiveTrueAndStatus(SubjectStatus.ACTIVE)) {
+            for (Subject subj : activeSubjects) {
                 if (subj.getCode() != null && !byCode.containsKey(subj.getCode())) {
                     int hours = subj.getDurationHours() != null ? subj.getDurationHours() : 24;
                     String display = String.format("[%s] %s (%s)", subj.getCode(), subj.getName(), subj.getVersion() != null ? subj.getVersion() : "1.0");
-                    byCode.put(subj.getCode(), new TopicDescriptor(subj.getCode(), display, hours, Math.max(1, hours / 4)));
+                    int syllabusCount = subj.getId() != null ? syllabusSessionCounts.getOrDefault(subj.getId(), 0) : 0;
+                    int sessionCount = syllabusCount > 0 ? syllabusCount : Math.max(1, hours / 4);
+                    byCode.put(subj.getCode(), new TopicDescriptor(subj.getCode(), display, hours, sessionCount));
                 }
             }
         }

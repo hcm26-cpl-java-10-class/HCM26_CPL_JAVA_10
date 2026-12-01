@@ -76,61 +76,26 @@ const STORAGE_PREFIX = "fams_custom_syllabus_";
 const STORAGE_ASSESSMENT_PREFIX = "fams_custom_assessment_";
 const STORAGE_PASS_SCORE_PREFIX = "fams_custom_pass_score_";
 
-// Helper to identify and purge obsolete/stale hardcoded mock templates from previous prototypes
-function isLegacyMockSyllabus(chapters: TopicChapter[]): boolean {
-  if (!Array.isArray(chapters)) return false;
-  return chapters.some((ch) => {
-    const title = ch.title || "";
-    if (
-      title.includes("Core Syntax, Memory & Object-Oriented Fundamentals") ||
-      title.includes("Collections Framework, Generics & Exception Handling") ||
-      title.includes("Modern Java Features & Functional Programming") ||
-      title.includes("Core Foundations & Environment Setup") ||
-      title.includes("Deep Dive & Core Implementation")
-    ) {
-      return true;
-    }
-    return (ch.sessions || []).some((s) => {
-      const c = s.content || "";
-      const m = s.materials || "";
-      return (
-        c.includes("Java Virtual Machine (JVM)") ||
-        c.includes("Stack & Heap") ||
-        c.includes("Encapsulation, Inheritance, Polymorphism") ||
-        m.includes("BankingSystem") ||
-        m.includes("baeldung.com") ||
-        m.includes("Lab-Collections-FileIO")
-      );
-    });
-  });
-}
-
-// Automatically scan and purge legacy mock outlines from localStorage
+// Backend subject_syllabuses is the single source of truth; clear legacy browser localStorage caches
 export function purgeLegacyMockStorage(): void {
   try {
     if (typeof window === "undefined" || !window.localStorage) return;
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith(STORAGE_PREFIX)) {
-        const val = localStorage.getItem(key);
-        if (
-          val &&
-          (val.includes("Core Syntax, Memory & Object-Oriented Fundamentals") ||
-            val.includes("Collections Framework, Generics & Exception Handling") ||
-            val.includes("BankingSystem") ||
-            val.includes("baeldung.com") ||
-            val.includes("Java Virtual Machine (JVM)") ||
-            val.includes("Core Foundations & Environment Setup"))
-        ) {
-          keysToRemove.push(key);
-        }
+      if (
+        key &&
+        (key.startsWith(STORAGE_PREFIX) ||
+          key.startsWith(STORAGE_ASSESSMENT_PREFIX) ||
+          key.startsWith(STORAGE_PASS_SCORE_PREFIX))
+      ) {
+        keysToRemove.push(key);
       }
     }
     keysToRemove.forEach((k) => {
       localStorage.removeItem(k);
     });
-  } catch (e) {
+  } catch {
     // Ignore if localStorage is unavailable
   }
 }
@@ -138,87 +103,48 @@ export function purgeLegacyMockStorage(): void {
 // Execute purge immediately on bundle load
 purgeLegacyMockStorage();
 
-export function getCustomTopicSyllabus(topicId: number | string): TopicChapter[] | null {
-  try {
-    const key = `${STORAGE_PREFIX}${topicId}`;
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        if (isLegacyMockSyllabus(parsed)) {
-          localStorage.removeItem(key);
-          return null;
-        }
-        return parsed;
-      }
-    }
-  } catch (e) {
-    console.error("Failed to read custom syllabus from storage", e);
-  }
+export function getCustomTopicSyllabus(_topicId: number | string): TopicChapter[] | null {
+  void _topicId;
   return null;
 }
 
-export function hasCustomTopicSyllabus(topicId: number | string): boolean {
-  return getCustomTopicSyllabus(topicId) !== null;
+export function hasCustomTopicSyllabus(_topicId: number | string): boolean {
+  void _topicId;
+  return false;
 }
 
-export function getCustomAssessmentScheme(topicId: number | string): AssessmentItem[] | null {
-  try {
-    const raw = localStorage.getItem(`${STORAGE_ASSESSMENT_PREFIX}${topicId}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch (e) {
-    console.error("Failed to read custom assessment scheme from storage", e);
-  }
+export function getCustomAssessmentScheme(_topicId: number | string): AssessmentItem[] | null {
+  void _topicId;
   return null;
 }
 
 export function saveCustomAssessmentScheme(
   topicId: number | string,
-  items: AssessmentItem[],
-  passScore?: string,
+  _items: AssessmentItem[],
+  _passScore?: string,
   topicCode?: string
 ): void {
-  try {
-    localStorage.setItem(`${STORAGE_ASSESSMENT_PREFIX}${topicId}`, JSON.stringify(items));
-    if (topicCode) {
-      localStorage.setItem(`${STORAGE_ASSESSMENT_PREFIX}${topicCode}`, JSON.stringify(items));
-    }
-    if (passScore) {
-      localStorage.setItem(`${STORAGE_PASS_SCORE_PREFIX}${topicId}`, passScore);
-      if (topicCode) {
-        localStorage.setItem(`${STORAGE_PASS_SCORE_PREFIX}${topicCode}`, passScore);
-      }
-    }
-  } catch (e) {
-    console.error("Failed to save custom assessment scheme to storage", e);
-  }
+  void _items;
+  void _passScore;
+  resetCustomAssessmentScheme(topicId, topicCode);
 }
 
-export function getCustomPassScore(topicId: number | string): string {
-  try {
-    const raw = localStorage.getItem(`${STORAGE_PASS_SCORE_PREFIX}${topicId}`);
-    if (raw) return raw;
-  } catch (e) {
-    console.error("Failed to read custom pass score from storage", e);
-  }
+export function getCustomPassScore(_topicId: number | string): string {
+  void _topicId;
   return ">= 6.0 / 10";
 }
 
 export function resetCustomAssessmentScheme(topicId: number | string, topicCode?: string): void {
   try {
+    if (typeof window === "undefined" || !window.localStorage) return;
     localStorage.removeItem(`${STORAGE_ASSESSMENT_PREFIX}${topicId}`);
     localStorage.removeItem(`${STORAGE_PASS_SCORE_PREFIX}${topicId}`);
     if (topicCode) {
       localStorage.removeItem(`${STORAGE_ASSESSMENT_PREFIX}${topicCode}`);
       localStorage.removeItem(`${STORAGE_PASS_SCORE_PREFIX}${topicCode}`);
     }
-  } catch (e) {
-    console.error("Failed to reset custom assessment scheme from storage", e);
+  } catch {
+    // Ignore if localStorage is unavailable
   }
 }
 
@@ -227,25 +153,19 @@ export function saveTopicSyllabusPackage(
   chapters: TopicChapter[],
   topic: TopicItem
 ): TopicSyllabusPackage {
-  try {
-    localStorage.setItem(`${STORAGE_PREFIX}${topicId}`, JSON.stringify(chapters));
-    if (topic.code) {
-      localStorage.setItem(`${STORAGE_PREFIX}${topic.code}`, JSON.stringify(chapters));
-    }
-  } catch (e) {
-    console.error("Failed to save custom syllabus to storage", e);
-  }
+  resetTopicSyllabusPackage(topicId, topic.code);
   return calculateSyllabusPackage(chapters, topic);
 }
 
 export function resetTopicSyllabusPackage(topicId: number | string, topicCode?: string): void {
   try {
+    if (typeof window === "undefined" || !window.localStorage) return;
     localStorage.removeItem(`${STORAGE_PREFIX}${topicId}`);
     if (topicCode) {
       localStorage.removeItem(`${STORAGE_PREFIX}${topicCode}`);
     }
-  } catch (e) {
-    console.error("Failed to reset custom syllabus from storage", e);
+  } catch {
+    // Ignore if localStorage is unavailable
   }
 }
 
@@ -295,7 +215,11 @@ export function calculateSyllabusPackage(
     }
   }
 
-  const totalCalculated = labHours + lectureHours + examHours;
+  const roundHours = (h: number) => Math.round(h * 10) / 10;
+  labHours = roundHours(labHours);
+  lectureHours = roundHours(lectureHours);
+  examHours = roundHours(examHours);
+  const totalCalculated = roundHours(labHours + lectureHours + examHours);
   const targetDuration = topic.durationHours || totalCalculated;
 
   let assessmentScheme: AssessmentItem[];
@@ -391,53 +315,30 @@ export function resolveTopicSyllabusPackage(
   topic: TopicItem,
   serverSyllabus?: TopicSyllabusDto | null
 ): TopicSyllabusPackage & { passScore: string; hasCustomScheme: boolean } {
-  if (hasPersistedSyllabusData(serverSyllabus) && serverSyllabus) {
-    const schemeOverride =
-      serverSyllabus.assessmentScheme && serverSyllabus.assessmentScheme.length > 0
-        ? serverSyllabus.assessmentScheme
-        : undefined;
-    const pkg = calculateSyllabusPackage(
-      serverSyllabus.chapters || [],
-      topic,
-      schemeOverride,
-      serverSyllabus.meta
-    );
-    return {
-      ...pkg,
-      passScore: serverSyllabus.passScore || DEFAULT_PASS_SCORE,
-      hasCustomScheme: Boolean(schemeOverride),
-    };
-  }
-
-  const localPkg = getTopicSyllabusPackage(topic);
-  const localScheme = Boolean(
-    (topic.id && getCustomAssessmentScheme(topic.id)) ||
-      (topic.code && getCustomAssessmentScheme(topic.code))
+  const hasServerScheme = Boolean(
+    serverSyllabus?.assessmentScheme && serverSyllabus.assessmentScheme.length > 0
   );
+  const schemeOverride = hasServerScheme
+    ? serverSyllabus?.assessmentScheme ?? undefined
+    : undefined;
+  const chapters = serverSyllabus?.chapters || [];
+  const pkg = calculateSyllabusPackage(chapters, topic, schemeOverride, serverSyllabus?.meta);
   return {
-    ...localPkg,
-    passScore: (topic.id ? getCustomPassScore(topic.id) : null) || DEFAULT_PASS_SCORE,
-    hasCustomScheme: localScheme,
+    ...pkg,
+    passScore: serverSyllabus?.passScore || DEFAULT_PASS_SCORE,
+    hasCustomScheme: hasServerScheme,
   };
 }
 
 // 2. Blueprint generator: deprecated, returns empty list so no synthetic mock data is created automatically
 export function generateTemplateChapters(_topic: TopicItem): TopicChapter[] {
+  void _topic;
   return [];
 }
 
-// 3. Main Resolver: returns custom syllabus if configured by user; otherwise returns completely empty state.
-export function getTopicSyllabusPackage(topic: TopicItem): TopicSyllabusPackage {
-  // Check custom saved syllabus first (by id or code)
-  const custom = (topic.id ? getCustomTopicSyllabus(topic.id) : null) || getCustomTopicSyllabus(topic.code);
-  const customAssessment = (topic.id ? getCustomAssessmentScheme(topic.id) : null) ||
-    (topic.code ? getCustomAssessmentScheme(topic.code) : null);
-
-  if (custom && custom.length > 0) {
-    return calculateSyllabusPackage(custom, topic);
-  }
-
-  // If user has not added any chapters yet, return empty chapters but allow assessment scheme to be configured!
+// 3. Fallback resolver when server syllabus is unavailable: returns empty state (never stale localStorage)
+export function getTopicSyllabusPackage(_topic: TopicItem): TopicSyllabusPackage {
+  void _topic;
   return {
     chapters: [],
     totalSessions: 0,
@@ -447,8 +348,6 @@ export function getTopicSyllabusPackage(topic: TopicItem): TopicSyllabusPackage 
       exam: 0,
       total: 0,
     },
-    assessmentScheme: customAssessment && customAssessment.length > 0
-      ? customAssessment
-      : DEFAULT_ASSESSMENT_SCHEME,
+    assessmentScheme: DEFAULT_ASSESSMENT_SCHEME,
   };
 }
