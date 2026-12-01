@@ -53,6 +53,7 @@ public class GitDevelopmentRuleController {
     public GitComplianceService.ComplianceReport compliance(
             @PathVariable Long workspaceId,
             @org.springframework.web.bind.annotation.RequestParam(required = false) Long developerId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long contributorId,
             @org.springframework.web.bind.annotation.RequestParam(required = false) GitDevelopmentRuleType ruleType,
             @org.springframework.web.bind.annotation.RequestParam(required = false) GitCommitValidationStatus status,
             @org.springframework.web.bind.annotation.RequestParam(required = false)
@@ -63,6 +64,6 @@ public class GitDevelopmentRuleController {
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean failedOnly,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") @jakarta.validation.constraints.Min(0) int page,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "20") @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) int size) {
-        return compliance.report(workspaceId, developerId, ruleType, status, from, to, search, failedOnly, page, size);
+        return compliance.report(workspaceId, developerId, contributorId, ruleType, status, from, to, search, failedOnly, page, size);
     }
 }

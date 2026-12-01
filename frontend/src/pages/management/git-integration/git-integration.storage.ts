@@ -114,3 +114,22 @@ export function snoozeConnectBanner(masterId: number) {
     // Ignore: the banner simply shows again.
   }
 }
+
+/** WS-GH-03: the commit activity chart style the user last picked (columns when never picked). */
+const CHART_STYLE_KEY = "git-integration:chart-style";
+
+export function readChartStyle(): "bar" | "line" {
+  try {
+    return localStorage.getItem(CHART_STYLE_KEY) === "line" ? "line" : "bar";
+  } catch {
+    return "bar";
+  }
+}
+
+export function writeChartStyle(style: "bar" | "line") {
+  try {
+    localStorage.setItem(CHART_STYLE_KEY, style);
+  } catch {
+    // Storage disabled: the choice still holds through the URL.
+  }
+}

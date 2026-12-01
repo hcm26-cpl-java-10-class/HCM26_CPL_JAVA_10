@@ -109,6 +109,42 @@ class GitComplianceServiceTest {
     }
 
     @Test
+    void commitResultsReturnTheLatestEnabledRuleResultWithScopedDetails() {
+        when(scopes.require(3L)).thenReturn(scope(true));
+        when(commits.findById(50L)).thenReturn(java.util.Optional.of(commit));
+        var details = new com.example.starter_project_2025.system.project.developmentinsights.dto.GitActivityDtos.CommitDetails(
+                50L, "0123456789abcdef", "fix(task): update references", "Dev", "dev", Instant.parse("2026-11-19T10:00:00Z"),
+                "main", null, "owner/repo", null, List.of());
+
+        var view = service.commitResults(3L, details);
+
+        assertThat(view.rulesEnabled()).isTrue();
+        assertThat(view.commit()).isSameAs(details);
+        assertThat(view.validations()).singleElement().satisfies(row -> {
+            assertThat(row.type()).isEqualTo(GitDevelopmentRuleType.TASK_ID);
+            assertThat(row.status()).isEqualTo(GitCommitValidationStatus.MISSING);
+            assertThat(row.details()).contains("project_id=11").doesNotContain("project_id=12");
+        });
+
+        when(commit.isMergeCommit()).thenReturn(true);
+        var merge = service.commitResults(3L, details);
+        assertThat(merge.mergeCommit()).isTrue();
+        assertThat(merge.validations()).isEmpty();
+    }
+
+    @Test
+    void mergeCommitsAreExcludedEvenWhenAnOlderValidationResultExists() {
+        when(scopes.require(3L)).thenReturn(scope(true));
+        when(commit.isMergeCommit()).thenReturn(true);
+
+        var report = service.report(3L, null, null, null, null, null, null, false, 0, 20);
+
+        assertThat(report.evaluatedCommits()).isZero();
+        assertThat(report.violationCount()).isZero();
+        assertThat(report.results().getTotalElements()).isZero();
+    }
+
+    @Test
     void noValidationResultsAreEmptyAndNeverCountedAsPassed() {
         when(scopes.require(3L)).thenReturn(scope(true));
         when(results.findAllByCommit_IdOrderByEvaluatedAtDescIdDesc(50L)).thenReturn(List.of());

@@ -29,12 +29,13 @@ public class GitDevelopmentReportExportController {
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) Long sprintId,
             @RequestParam(required = false) Long developerId,
+            @RequestParam(required = false) Long contributorId,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam GitDevelopmentReportExportService.Format format) throws IOException {
-        var file = exports.project(workspaceId, projectId, sprintId, developerId, from, to, format);
+        var file = exports.project(workspaceId, projectId, sprintId, developerId, contributorId, from, to, format);
         return response(file);
     }
 

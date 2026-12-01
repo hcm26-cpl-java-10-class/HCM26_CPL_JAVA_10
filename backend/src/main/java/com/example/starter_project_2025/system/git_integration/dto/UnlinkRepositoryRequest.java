@@ -8,5 +8,5 @@ import jakarta.validation.constraints.Positive;
  * connection the user saw: when the project's repository changed meanwhile, nothing is unlinked.
  */
 public record UnlinkRepositoryRequest(
-        @NotNull(message = "Vui lòng chọn repository") @Positive Long repositoryId) {
+        @NotNull(message = "Choose a repository") @Positive Long repositoryId) {
 }

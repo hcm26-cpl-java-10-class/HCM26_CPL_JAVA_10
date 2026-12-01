@@ -2,6 +2,7 @@ package com.example.starter_project_2025.system.project.developmentinsights.cont
 
 import com.example.starter_project_2025.system.project.developmentinsights.dto.GitActivityDtos;
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitActivityService;
+import com.example.starter_project_2025.system.project.developmentinsights.service.GitComplianceService;
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitReviewAnalyticsService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class GitActivityController {
     private final GitActivityService service;
     private final GitReviewAnalyticsService reviewAnalytics;
+    private final GitComplianceService compliance;
 
     @GetMapping("/status")
     public GitActivityDtos.RepositoryStatus status(@PathVariable Long workspaceId) {
@@ -61,33 +63,18 @@ public class GitActivityController {
                 contributorId, branch, unmappedOnly, includeBots, includeMergeCommits, from, to);
     }
 
-    @GetMapping("/analytics/commits")
-    public GitActivityDtos.CommitAnalytics commitAnalytics(
-            @PathVariable Long workspaceId,
-            @RequestParam(defaultValue = "day") String granularity,
-            @RequestParam(required = false) Long projectId,
-            @RequestParam(required = false) Long taskId,
-            @RequestParam(required = false) Long developerId,
-            @RequestParam(required = false) Long contributorId,
-            @RequestParam(required = false) Boolean unmappedOnly,
-            @RequestParam(required = false) String branch,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(defaultValue = "true") boolean includeBots,
-            @RequestParam(defaultValue = "false") boolean includeMergeCommits) {
-        return service.commitAnalytics(workspaceId, granularity, projectId, taskId, developerId,
-                contributorId, unmappedOnly, branch, from, to, includeBots, includeMergeCommits);
-    }
-
     @GetMapping("/analytics/pull-requests")
     public GitActivityDtos.PullRequestAnalytics pullRequestAnalytics(
             @PathVariable Long workspaceId,
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) Long taskId,
             @RequestParam(required = false) Long developerId,
+            @RequestParam(required = false) Long contributorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return service.pullRequestAnalytics(workspaceId, projectId, taskId, developerId, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long sourceRepositoryId) {
+        return service.pullRequestAnalytics(workspaceId, projectId, taskId, developerId, contributorId, from, to,
+                sourceRepositoryId);
     }
 
     @GetMapping("/analytics/reviews")
@@ -95,9 +82,11 @@ public class GitActivityController {
             @PathVariable Long workspaceId,
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) Long developerId,
+            @RequestParam(required = false) Long contributorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return reviewAnalytics.report(workspaceId, projectId, developerId, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long sourceRepositoryId) {
+        return reviewAnalytics.report(workspaceId, projectId, developerId, contributorId, from, to, sourceRepositoryId);
     }
 
     @GetMapping("/analytics/developers")
@@ -105,9 +94,11 @@ public class GitActivityController {
             @PathVariable Long workspaceId,
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) Long developerId,
+            @RequestParam(required = false) Long contributorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return service.developerActivity(workspaceId, projectId, from, to, developerId);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long sourceRepositoryId) {
+        return service.developerActivity(workspaceId, projectId, from, to, developerId, contributorId, sourceRepositoryId);
     }
 
     @GetMapping("/reports/options")
@@ -128,9 +119,10 @@ public class GitActivityController {
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) Long sprintId,
             @RequestParam(required = false) Long developerId,
+            @RequestParam(required = false) Long contributorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return service.projectDevelopmentReport(workspaceId, projectId, sprintId, from, to, developerId);
+        return service.projectDevelopmentReport(workspaceId, projectId, sprintId, from, to, developerId, contributorId);
     }
 
     @GetMapping("/pull-requests")
@@ -143,9 +135,19 @@ public class GitActivityController {
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) Long taskId,
             @RequestParam(required = false) Long developerId,
+            @RequestParam(required = false) Long contributorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return service.pullRequests(workspaceId, search, sort, page, size, projectId, taskId, developerId, from, to);
+        return service.pullRequests(workspaceId, search, sort, page, size, projectId, taskId, developerId, contributorId, from, to);
+    }
+
+    /** WS-GH-03: a commit of the GitHub tab ({@code git_integration} repository id and SHA) with its rule results. */
+    @GetMapping("/commits/by-source")
+    public GitActivityDtos.SourceCommitDetails commitBySource(@PathVariable Long workspaceId,
+                                                              @RequestParam(required = false) Long repositoryId,
+                                                              @RequestParam String sha) {
+        Long commitId = service.commitIdBySource(workspaceId, repositoryId, sha);
+        return compliance.commitResults(workspaceId, service.commit(workspaceId, commitId));
     }
 
     @GetMapping("/commits/{commitId}")

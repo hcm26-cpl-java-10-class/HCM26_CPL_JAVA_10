@@ -557,7 +557,10 @@ export interface GitRepositoryActivity {
    */
   repositoryId: number | null;
   repositoryStatus: GitRepositoryConnectionStatus | null;
+  /** Every commit, merge commits included (what the commit list holds). */
   commitCount: number;
+  /** WS-GH-03: how many of `commitCount` are merge commits; absent from older servers. */
+  mergeCommitCount?: number;
   /** US-SY-05: commits with at least one linked task. */
   linkedCommitCount: number;
   lastCommit: GitCommitItem | null;
@@ -585,6 +588,10 @@ export interface GitCommitQuery {
   size?: number;
   /** US-GI-05: one repository of the project (all when absent). */
   repositoryId?: number;
+  /** WS-GH-03: hide (`EXCLUDE`) or keep only (`ONLY`) merge commits; every commit when absent. */
+  merge?: "EXCLUDE" | "ONLY";
+  /** WS-GH-03: newest first when absent. */
+  sort?: "NEWEST" | "OLDEST";
 }
 
 export interface GitPullRequestQuery {
@@ -595,6 +602,13 @@ export interface GitPullRequestQuery {
   size?: number;
   /** US-GI-05: one repository of the project (all when absent). */
   repositoryId?: number;
+  /** WS-GH-03: GitHub login of the author. */
+  author?: string;
+  /** WS-GH-03: local date-times bounding the creation date (both included). */
+  from?: string;
+  to?: string;
+  /** WS-GH-03: recently updated first when absent; NEWEST/OLDEST order by creation. */
+  sort?: "UPDATED" | "NEWEST" | "OLDEST";
 }
 
 export type GitWebhookEventStatus = "RECEIVED" | "PROCESSING" | "PROCESSED" | "IGNORED" | "FAILED_RETRYABLE" | "FAILED";
@@ -646,7 +660,9 @@ export type GitInsightsGranularity = "DAY" | "WEEK" | "MONTH";
 export interface GitActivityBucket {
   start: string;
   end: string;
+  /** WS-GH-03: regular commits; merge commits are in `mergeCommits`. */
   commits: number;
+  mergeCommits?: number;
   pullRequestsOpened: number;
   pullRequestsMerged: number;
 }
@@ -654,7 +670,9 @@ export interface GitActivityBucket {
 export interface GitDailyActivity {
   /** Local date `2026-11-19`. */
   date: string;
+  /** WS-GH-03: regular commits; merge commits are in `mergeCommits`. */
   commits: number;
+  mergeCommits?: number;
   pullRequestsOpened: number;
   pullRequestsMerged: number;
 }
@@ -664,7 +682,9 @@ export interface GitContributorStat {
   login: string | null;
   name: string | null;
   matched: boolean;
+  /** WS-GH-03: regular commits; merge commits are in `mergeCommits`. */
   commits: number;
+  mergeCommits?: number;
   pullRequestsOpened: number;
   reviews: number;
   lastActiveAt: string | null;
@@ -701,12 +721,15 @@ export interface GitRepositoryInsights {
   to: string;
   generatedAt: string;
   summary: {
+    /** WS-GH-03: regular commits; merge commits are in `mergeCommits`. */
     commits: number;
+    mergeCommits?: number;
     activeDays: number;
     contributors: number;
     pullRequestsOpened: number;
     pullRequestsMerged: number;
-    medianHoursToMerge: number | null;
+    /** WS-GH-03: average hours from opening to merging; null when nothing was merged. */
+    averageHoursToMerge: number | null;
   };
   /** Every day for periods up to about 90 days; empty for longer ones (use `buckets`). */
   daily: GitDailyActivity[];

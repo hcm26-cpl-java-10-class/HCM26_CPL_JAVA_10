@@ -2,6 +2,7 @@ package com.example.starter_project_2025.system.project.developmentinsights;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
@@ -170,6 +171,50 @@ class GitActivityDeveloperReportPersistenceTest {
                 });
         assertThat(activity.developers()).filteredOn(row -> row.unmapped())
                 .extracting(row -> row.name()).containsExactly("Unmapped Dev");
+    }
+
+    @Test
+    void projectReportCountsMergeCommitsSeparatelyAndBuildsDailyTrend() {
+        GitCommit mergeCommit = saveCommit("e".repeat(40), mapped, "2026-11-15T03:00:00Z");
+        mergeCommit.setMergeCommit(true);
+        commits.saveAndFlush(mergeCommit);
+
+        var report = service.projectDevelopmentReport(94L, root.getId(), null,
+                LocalDate.of(2026, 11, 14), LocalDate.of(2026, 11, 15), null);
+
+        assertThat(report.gitActivity().totalCommits()).isEqualTo(3);
+        assertThat(report.gitActivity().mergeCommits()).isEqualTo(1);
+        assertThat(report.developerActivity()).filteredOn(row -> mappedUser.getId().equals(row.developerId()))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.commits()).isEqualTo(3);
+                    assertThat(row.mergeCommits()).isEqualTo(1);
+                });
+        assertThat(report.activityTrend())
+                .extracting(GitActivityDtos.ActivityTrendPoint::label,
+                        GitActivityDtos.ActivityTrendPoint::commits,
+                        GitActivityDtos.ActivityTrendPoint::mergeCommits)
+                .containsExactly(tuple("14/11", 1L, 0L), tuple("15/11", 2L, 1L));
+    }
+
+    @Test
+    void developerRowsAreOrderedByTotalCommitsAndCanBeNarrowedToASourceRepository() {
+        GitCommit mergeCommit = saveCommit("f".repeat(40), unmapped, "2026-11-16T03:00:00Z");
+        mergeCommit.setMergeCommit(true);
+        commits.saveAndFlush(mergeCommit);
+
+        var activity = service.developerActivity(94L, root.getId(), null, null, null);
+
+        assertThat(activity.totalCommits()).isEqualTo(4);
+        assertThat(activity.mergeCommits()).isEqualTo(1);
+        // mapped: 3 commits; unmapped: 1 commit + 1 merge = 2; the member without activity comes last.
+        assertThat(activity.developers()).extracting(row -> row.commits() + row.mergeCommits())
+                .containsExactly(3L, 2L, 0L);
+        assertThat(activity.developers().get(1).unmapped()).isTrue();
+
+        // The fixture repository is not the projection of a synchronized one, so no activity matches.
+        var otherSource = service.developerActivity(94L, root.getId(), null, null, null, null, 999_999L);
+        assertThat(otherSource.totalCommits()).isZero();
+        assertThat(otherSource.totalPullRequests()).isZero();
     }
 
     @Test

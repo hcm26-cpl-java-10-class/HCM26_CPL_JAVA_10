@@ -18,6 +18,8 @@ import com.example.starter_project_2025.system.git_integration.dto.GitPullReques
 import com.example.starter_project_2025.system.git_integration.dto.GitRepositoryLabel;
 import com.example.starter_project_2025.system.git_integration.dto.GitTaskRef;
 import com.example.starter_project_2025.system.git_integration.dto.RepositoryActivityView;
+import com.example.starter_project_2025.system.git_integration.dto.ActivitySort;
+import com.example.starter_project_2025.system.git_integration.dto.CommitMergeFilter;
 import com.example.starter_project_2025.system.git_integration.dto.TaskLinkFilter;
 import com.example.starter_project_2025.system.git_integration.dto.TaskLinkStats;
 import com.example.starter_project_2025.system.git_integration.exception.GitIntegrationException;
@@ -89,19 +91,35 @@ public class RepositoryActivityQueryService {
     private final GitTaskRefReader taskRefs;
 
     /** {@code link}: SY-05 filter by task link verdict (null = all). GI-05 {@code repositoryId}: one connection (null = all). */
+    /** WS-GH-03: {@code merge} hides ({@code EXCLUDE}) or keeps only ({@code ONLY}) merge commits; null lists every commit. */
     public record CommitQuery(String q, String author, String branch, LocalDateTime from, LocalDateTime to,
-                              TaskLinkFilter link, int page, int size, Long repositoryId) {
+                              TaskLinkFilter link, int page, int size, Long repositoryId, CommitMergeFilter merge,
+                              ActivitySort sort) {
+
+        public CommitQuery(String q, String author, String branch, LocalDateTime from, LocalDateTime to,
+                           TaskLinkFilter link, int page, int size, Long repositoryId) {
+            this(q, author, branch, from, to, link, page, size, repositoryId, null, null);
+        }
 
         public CommitQuery(String q, String author, String branch, LocalDateTime from, LocalDateTime to,
                            TaskLinkFilter link, int page, int size) {
-            this(q, author, branch, from, to, link, page, size, null);
+            this(q, author, branch, from, to, link, page, size, null, null, null);
         }
     }
 
-    public record PullRequestQuery(GitPullRequestState state, String q, TaskLinkFilter link, int page, int size, Long repositoryId) {
+    /**
+     * WS-GH-03: {@code author} (GitHub login, any case), {@code from}/{@code to} (creation date, both included)
+     * and {@code sort} carry over the pull request filters of the former Git Activity tab.
+     */
+    public record PullRequestQuery(GitPullRequestState state, String q, TaskLinkFilter link, int page, int size, Long repositoryId,
+                                   String author, LocalDateTime from, LocalDateTime to, ActivitySort sort) {
+
+        public PullRequestQuery(GitPullRequestState state, String q, TaskLinkFilter link, int page, int size, Long repositoryId) {
+            this(state, q, link, page, size, repositoryId, null, null, null, null);
+        }
 
         public PullRequestQuery(GitPullRequestState state, String q, TaskLinkFilter link, int page, int size) {
-            this(state, q, link, page, size, null);
+            this(state, q, link, page, size, null, null, null, null, null);
         }
     }
 
@@ -151,6 +169,7 @@ public class RepositoryActivityQueryService {
                 current == null ? null : current.getId(),
                 current == null ? null : current.getStatus(),
                 commits.countByRepository_IdIn(ids),
+                commits.countByRepository_IdInAndParentCountGreaterThan(ids, 1),
                 references.countSources(ids, GitArtifactType.COMMIT, BacklogReferenceStatus.LINKED),
                 commits.findFirstByRepository_IdInOrderByCommittedAtDescIdDesc(ids)
                         .map(commit -> commitItem(commit, taskRefs.refsOf(GitArtifactType.COMMIT, List.of(commit.getId()))
@@ -193,10 +212,17 @@ public class RepositoryActivityQueryService {
             if (query.from() != null) where.add(cb.greaterThanOrEqualTo(root.get("committedAt"), query.from()));
             if (query.to() != null) where.add(cb.lessThanOrEqualTo(root.get("committedAt"), query.to()));
             if (query.link() != null) where.add(hasReference(root, cq, cb, GitArtifactType.COMMIT, query.link()));
+            // Same rule as the `merge` flag of a commit item: more than one parent.
+            if (query.merge() == CommitMergeFilter.ONLY) where.add(cb.greaterThan(root.get("parentCount"), 1));
+            if (query.merge() == CommitMergeFilter.EXCLUDE) {
+                where.add(cb.or(cb.isNull(root.get("parentCount")), cb.lessThanOrEqualTo(root.get("parentCount"), 1)));
+            }
             return cb.and(where.toArray(Predicate[]::new));
         };
-        var result = commits.findAll(spec, PageRequest.of(page, size,
-                Sort.by(Sort.Order.desc("committedAt"), Sort.Order.desc("id"))));
+        Sort order = query.sort() == ActivitySort.OLDEST
+                ? Sort.by(Sort.Order.asc("committedAt"), Sort.Order.asc("id"))
+                : Sort.by(Sort.Order.desc("committedAt"), Sort.Order.desc("id"));
+        var result = commits.findAll(spec, PageRequest.of(page, size, order));
         Map<Long, List<GitTaskRef>> refs = taskRefs.refsOf(GitArtifactType.COMMIT,
                 result.getContent().stream().map(GitCommit::getId).toList());
         return GitPage.of(result, commit -> commitItem(commit, refs.getOrDefault(commit.getId(), List.of()),
@@ -225,10 +251,19 @@ public class RepositoryActivityQueryService {
                 where.add(text);
             }
             if (query.link() != null) where.add(hasReference(root, cq, cb, GitArtifactType.PULL_REQUEST, query.link()));
+            if (hasText(query.author())) {
+                where.add(cb.equal(cb.lower(root.get("authorLogin")), query.author().trim().toLowerCase(Locale.ROOT)));
+            }
+            if (query.from() != null) where.add(cb.greaterThanOrEqualTo(root.get("githubCreatedAt"), query.from()));
+            if (query.to() != null) where.add(cb.lessThanOrEqualTo(root.get("githubCreatedAt"), query.to()));
             return cb.and(where.toArray(Predicate[]::new));
         };
-        var result = pullRequests.findAll(spec, PageRequest.of(page, size,
-                Sort.by(Sort.Order.desc("githubUpdatedAt"), Sort.Order.desc("id"))));
+        Sort order = query.sort() == ActivitySort.NEWEST
+                ? Sort.by(Sort.Order.desc("githubCreatedAt"), Sort.Order.desc("id"))
+                : query.sort() == ActivitySort.OLDEST
+                ? Sort.by(Sort.Order.asc("githubCreatedAt"), Sort.Order.asc("id"))
+                : Sort.by(Sort.Order.desc("githubUpdatedAt"), Sort.Order.desc("id"));
+        var result = pullRequests.findAll(spec, PageRequest.of(page, size, order));
         Map<Long, List<GitPullRequestReview>> reviewsByPr = result.isEmpty() ? Map.of()
                 : reviews.findByPullRequest_IdIn(result.getContent().stream().map(GitPullRequest::getId).toList())
                 .stream().collect(Collectors.groupingBy(GitPullRequestReview::getPullRequestId));

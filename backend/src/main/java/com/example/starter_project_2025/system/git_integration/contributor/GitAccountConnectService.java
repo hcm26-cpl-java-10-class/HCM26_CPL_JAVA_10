@@ -47,7 +47,7 @@ import org.springframework.util.StringUtils;
 public class GitAccountConnectService {
 
     private static final String ERROR_ACCESS_DENIED = "access_denied";
-    private static final String CONNECTED_MESSAGE = "Đã kết nối tài khoản GitHub";
+    private static final String CONNECTED_MESSAGE = "GitHub account connected";
 
     private static final Map<String, GitOAuthOutcome> OUTCOME_BY_CODE = Map.of(
             "GIT_IDENTITY_LINKED_ELSEWHERE", GitOAuthOutcome.IDENTITY_LINKED_ELSEWHERE,

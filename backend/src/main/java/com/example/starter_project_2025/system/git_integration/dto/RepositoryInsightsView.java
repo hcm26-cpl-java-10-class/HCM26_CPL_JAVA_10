@@ -28,17 +28,25 @@ public record RepositoryInsightsView(
         PullRequestHealth pullRequests,
         boolean truncated) {
 
-    /** Totals of the period. {@code medianHoursToMerge} is null when no pull request was merged in it. */
-    public record Summary(long commits, long activeDays, long contributors, long pullRequestsOpened,
-                          long pullRequestsMerged, Double medianHoursToMerge) {
-        public static final Summary NONE = new Summary(0, 0, 0, 0, 0, null);
+    /**
+     * Totals of the period. WS-GH-03: {@code commits} excludes merge commits, counted in {@code mergeCommits};
+     * {@code averageHoursToMerge} is null when no pull request was merged in it.
+     */
+    public record Summary(long commits, long mergeCommits, long activeDays, long contributors, long pullRequestsOpened,
+                          long pullRequestsMerged, Double averageHoursToMerge) {
+        public static final Summary NONE = new Summary(0, 0, 0, 0, 0, 0, null);
     }
 
-    public record DailyActivity(LocalDate date, long commits, long pullRequestsOpened, long pullRequestsMerged) {
+    /** WS-GH-03: {@code commits} excludes merge commits, counted in {@code mergeCommits}. */
+    public record DailyActivity(LocalDate date, long commits, long mergeCommits, long pullRequestsOpened, long pullRequestsMerged) {
     }
 
-    /** Activity of one day, week or month of the period ({@code start}..{@code end}, both included). */
-    public record ActivityBucket(LocalDate start, LocalDate end, long commits, long pullRequestsOpened, long pullRequestsMerged) {
+    /**
+     * Activity of one day, week or month of the period ({@code start}..{@code end}, both included).
+     * WS-GH-03: {@code commits} excludes merge commits, counted in {@code mergeCommits}.
+     */
+    public record ActivityBucket(LocalDate start, LocalDate end, long commits, long mergeCommits,
+                                 long pullRequestsOpened, long pullRequestsMerged) {
     }
 
     /**
@@ -47,8 +55,10 @@ public record RepositoryInsightsView(
      * GI-06: {@code mapped} (with {@code userId}, {@code memberName}) when the person is a project
      * member through a mapped GitHub account or assigned e-mail; {@code contributorId} of an
      * unmapped person lets the PM open them in the Members view.
+     * WS-GH-03: {@code commits} excludes merge commits, counted in {@code mergeCommits}.
      */
-    public record ContributorStat(String login, String name, boolean matched, long commits, long pullRequestsOpened,
+    public record ContributorStat(String login, String name, boolean matched, long commits, long mergeCommits,
+                                  long pullRequestsOpened,
                                   long reviews, LocalDateTime lastActiveAt, Long userId, String memberName,
                                   boolean mapped, Long contributorId) {
     }

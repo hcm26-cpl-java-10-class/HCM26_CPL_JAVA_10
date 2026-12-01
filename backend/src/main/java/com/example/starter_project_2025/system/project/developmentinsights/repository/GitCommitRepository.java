@@ -18,6 +18,13 @@ public interface GitCommitRepository extends JpaRepository<GitCommit, Long> {
     @Query("select c from ActivityGitCommit c where c.id = :id")
     Optional<GitCommit> lockById(@Param("id") Long id);
     Optional<GitCommit> findFirstByRepository_IdAndSha(Long repositoryId, String sha);
+
+    /** WS-GH-03: the projected commit of a synchronized one ({@code git_integration} repository id and SHA). */
+    Optional<GitCommit> findFirstByRepository_SourceRepository_IdAndSha(Long sourceRepositoryId, String sha);
+
+    /** WS-GH-03: a synchronized commit of the root project by SHA when its repository is not known. */
+    Optional<GitCommit> findFirstByRepository_RootProject_IdAndRepository_SourceRepositoryIsNotNullAndShaOrderByIdDesc(
+            Long rootProjectId, String sha);
     long countByRepository_Id(Long repositoryId);
 
     List<GitCommit> findAllByRepository_IdOrderByCommittedAtAscIdAsc(Long repositoryId);
@@ -31,7 +38,6 @@ public interface GitCommitRepository extends JpaRepository<GitCommit, Long> {
             left join link.task linkedTask
             where r.rootProject.id = :rootId
               and (r.mockData = false or not exists (select sourceRepo.id from ActivityGitRepository sourceRepo where sourceRepo.rootProject.id = r.rootProject.id and sourceRepo.mockData = false))
-              and author.user is not null
               and (:rootScope = true or linkedTask.projectId in :projectIds
                    or (link.id is null and author.id in :contributorIds))
               and (:filterProjectId is null or (:filterProjectId = :rootId and :rootScope = true)
@@ -165,23 +171,6 @@ public interface GitCommitRepository extends JpaRepository<GitCommit, Long> {
                                             @Param("filterProjectId") Long filterProjectId,
                                             @Param("projectContributorIds") Collection<Long> projectContributorIds,
                                             @Param("taskId") Long taskId);
-
-    /** Source metadata wins while the read projection catches up; unknown is not a normal commit. */
-    @Query("""
-            select c.id from ActivityGitCommit c join c.repository r left join c.authorContributor author
-             where c.id in :ids
-               and (:includeBots = true
-                    or (r.sourceRepository is null and c.bot = false and (author.id is null or author.bot = false))
-                    or exists (select source.id from GitCommit source where source.repository = r.sourceRepository
-                        and source.sha = c.sha and source.parentCount is not null and source.bot = false))
-               and (:includeMergeCommits = true
-                    or (r.sourceRepository is null and c.mergeCommit = false)
-                    or exists (select source.id from GitCommit source where source.repository = r.sourceRepository
-                        and source.sha = c.sha and source.parentCount <= 1))
-            """)
-    List<Long> findConfirmedAnalyticsIds(@Param("ids") Collection<Long> ids,
-                                         @Param("includeBots") boolean includeBots,
-                                         @Param("includeMergeCommits") boolean includeMergeCommits);
 
     @Query("""
             select case when count(source) > 0 then true else false end from GitCommit source

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BarChart3, GitBranch, Hash, RefreshCw, Users } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { workspaceApi } from "@/api/features/workspace.api";
@@ -28,8 +28,7 @@ import { WorkspaceProjectHierarchy, flattenWorkspaceProjects } from "./Workspace
 import { WorkspaceResourcesPanel } from "./WorkspaceResourcesPanel";
 import { WorkspaceAlertsPanel } from "@/pages/management/alerts/WorkspaceAlertsPanel";
 import ProjectAnalyticsPage from "@/pages/management/analytics/project/ProjectAnalyticsPage";
-import { GitActivityWorkspacePanel } from "./GitActivityWorkspacePanel";
-import { clearGitHubTabParams, GITHUB_TAB, openGitHubTabParams, type GitHubTabTarget } from "@/pages/management/git-integration/github-tab.params";
+import { clearGitHubTabParams, GITHUB_TAB, legacyGitActivityUrl, openGitHubTabParams, type GitHubTabTarget } from "@/pages/management/git-integration/github-tab.params";
 import { WorkspaceGitHubPanel } from "./WorkspaceGitHubPanel";
 import { ProjectFinalizeAction } from "./ProjectFinalizeAction";
 
@@ -38,6 +37,11 @@ const TAB_TRIGGER = "h-10 flex-none gap-2 rounded-none rounded-t-md border-0 bor
 export default function WorkspaceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user, activeRole } = usePermissions();
+  const [params] = useSearchParams();
+  // WS-GH-03: the Git Activity tab moved into the GitHub tab; old links land on the matching view.
+  if ((params.get("tab") ?? "").replace(/\/+$/, "") === "git-activity") {
+    return <Navigate to={legacyGitActivityUrl(params, Number(id))} replace />;
+  }
   return <WorkspaceContext key={id + ":" + user.email + ":" + activeRole} workspaceId={Number(id)} />;
 }
 function WorkspaceContext({ workspaceId }: { workspaceId: number }) {
@@ -47,11 +51,10 @@ function WorkspaceContext({ workspaceId }: { workspaceId: number }) {
   // Tolerate a trailing slash (`?tab=analytic/`) and both spellings of the tab.
   const selected = (params.get("tab") ?? "overview").replace(/\/+$/, "");
   const isAnalyticsTab = selected === "analytics" || selected === "analytic";
-  const isGitActivityTab = selected === "git-activity";
   // WS-GH-01: like Analytics, the GitHub tab is a frontend-only view of the workspace project.
   const isGitHubTab = selected === GITHUB_TAB;
   const tab: WorkspaceSectionKey = WORKSPACE_SECTIONS.find(section => section.id === selected)?.id ?? "overview";
-  const activeTab = isAnalyticsTab ? "analytics" : isGitHubTab ? GITHUB_TAB : isGitActivityTab ? "git-activity" : tab;
+  const activeTab = isAnalyticsTab ? "analytics" : isGitHubTab ? GITHUB_TAB : tab;
   const [blocked, setBlocked] = useState<WorkspaceSectionKey>();
   const [showAccess, setShowAccess] = useState(false);
   const validId = Number.isSafeInteger(workspaceId) && workspaceId > 0;
@@ -121,6 +124,7 @@ function WorkspaceContext({ workspaceId }: { workspaceId: number }) {
   const current = sections.find(item => item.key === tab);
   const members = sections.find(item => item.key === "members");
   const canViewAnalytics = hasPermission("PROJECT_ANALYTICS_READ");
+  // WS-GH-03: the development-insight views of the GitHub tab (formerly the Git Activity tab).
   const canViewGitActivity = hasPermission("WORKSPACE_READ") || hasPermission("VIEW_PROJECT_WORKSPACE");
   const hasProject = Number.isSafeInteger(projectId) && Number(projectId) > 0;
   const denied = blocked === tab || !current?.canRead;
@@ -169,9 +173,7 @@ function WorkspaceContext({ workspaceId }: { workspaceId: number }) {
               {hasProject && <TabsTrigger value="analytics" disabled={!canViewAnalytics}
                 title={canViewAnalytics ? "Open read-only project analytics" : "Analytics access is not granted for your role"}
                 className="h-10 flex-none gap-2 rounded-none rounded-t-md border-0 border-b-2 border-transparent px-3 text-xs text-muted-foreground shadow-none after:hidden data-[state=active]:border-foreground data-[state=active]:bg-muted/40 data-[state=active]:text-foreground dark:data-[state=active]:bg-muted/30 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none"><BarChart3 className="size-4" />Analytics</TabsTrigger>}
-              {hasProject && <TabsTrigger value="git-activity" disabled={!canViewGitActivity}
-                title={canViewGitActivity ? "Open read-only Git Activity" : "Workspace access is not granted for your role"}
-                className="h-10 flex-none gap-2 rounded-none rounded-t-md border-0 border-b-2 border-transparent px-3 text-xs text-muted-foreground shadow-none after:hidden data-[state=active]:border-foreground data-[state=active]:bg-muted/40 data-[state=active]:text-foreground dark:data-[state=active]:bg-muted/30 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none"><GitBranch className="size-4" />Git Activity</TabsTrigger>}</TabsList></div>
+</TabsList></div>
             <TabsContent key={activeTab} value={activeTab} className="space-y-5">
               {isAnalyticsTab ? (
                 hasProject && canViewAnalytics ? (
@@ -180,12 +182,10 @@ function WorkspaceContext({ workspaceId }: { workspaceId: number }) {
                   </EmbeddedLayoutContext.Provider>
                 ) : <WorkspaceSectionState denied retry={reloadAccess} />
               ) : isGitHubTab ? (
-                hasProject ? <WorkspaceGitHubPanel key={projectId} projectId={projectId!} assignedProjectIds={projects.map(item => item.id)} />
+                hasProject ? <WorkspaceGitHubPanel key={projectId} workspaceId={workspaceId} projectId={projectId!}
+                  assignedProjectIds={projects.map(item => item.id)} projectScope={hierarchy.data} />
                   : <WorkspaceSectionState denied retry={reloadAccess} />
-              ) : isGitActivityTab ? (hasProject && canViewGitActivity
-                  ? <GitActivityWorkspacePanel key={projectId} workspaceId={workspaceId} projectId={projectId!} projectScope={hierarchy.data} />
-                  : <WorkspaceSectionState denied retry={reloadAccess} />)
-                : denied || !current ? <WorkspaceSectionState denied retry={reloadAccess} />
+              ) : denied || !current ? <WorkspaceSectionState denied retry={reloadAccess} />
                 : tab === "overview" ? <WorkspaceOverviewSection workspaceId={workspaceId} projectId={context.projectId} selectedProject={projectScoped ? project : undefined}
                     teamId={context.teamId} canViewMembers={!!members?.canRead} onViewMembers={() => changeTab("members")}
                     onOpenGitHub={hasProject ? openGitHub : undefined}
@@ -228,7 +228,7 @@ function WorkspaceContext({ workspaceId }: { workspaceId: number }) {
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader><DialogTitle>Quyền truy cập Workspace</DialogTitle><DialogDescription>Các mục có thể truy cập theo vai trò đang sử dụng.</DialogDescription></DialogHeader>
           <ul className="divide-y rounded-lg border">{WORKSPACE_SECTIONS.map(({ id, label, icon: Icon }) => <li key={id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"><span className="flex items-center gap-2 text-xs"><Icon className="size-4 text-muted-foreground" />{label}</span><Badge variant={sections.find(item => item.key === id)?.canRead ? "secondary" : "outline"} className="text-[10px]">{sections.find(item => item.key === id)?.canRead ? "Có thể xem" : "Không có quyền"}</Badge></li>)}
-            {hasProject && <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"><span className="flex items-center gap-2 text-xs"><GitBranch className="size-4 text-muted-foreground" />Git Activity</span><Badge variant={canViewGitActivity ? "secondary" : "outline"} className="text-[10px]">{canViewGitActivity ? "Có thể xem" : "Không có quyền"}</Badge></li>}
+            {hasProject && <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"><span className="flex items-center gap-2 text-xs"><GitBranch className="size-4 text-muted-foreground" />GitHub · Code review, Unmapped, Rules, Compliance, Reports</span><Badge variant={canViewGitActivity ? "secondary" : "outline"} className="text-[10px]">{canViewGitActivity ? "Có thể xem" : "Không có quyền"}</Badge></li>}
           </ul>
         </DialogContent>
       </Dialog>

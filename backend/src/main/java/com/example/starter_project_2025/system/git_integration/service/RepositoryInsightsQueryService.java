@@ -60,7 +60,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class RepositoryInsightsQueryService {
 
     static final int MAX_OPEN_PULL_REQUESTS = 500;
-    static final int TOP_CONTRIBUTORS = 10;
     static final int TOP_BRANCHES = 8;
     static final int ATTENTION_ROWS = 5;
     static final int STALE_DAYS = 3;
@@ -132,11 +131,17 @@ public class RepositoryInsightsQueryService {
         LocalDateTime end = period.to().plusDays(1).atStartOfDay();
 
         long commitCount = 0;
+        long mergeCount = 0;
         for (GitCommitRepository.DayCountRow row : commits.commitsPerDay(repositoryIds, start, end)) {
             long[] counts = days.get(row.getDay());
-            long count = row.getCount() == null ? 0 : row.getCount();
-            if (counts != null) counts[0] += count;
-            commitCount += count;
+            long merges = row.getMerges() == null ? 0 : row.getMerges();
+            long regular = (row.getCount() == null ? 0 : row.getCount()) - merges;
+            if (counts != null) {
+                counts[0] += regular;
+                counts[3] += merges;
+            }
+            commitCount += regular;
+            mergeCount += merges;
         }
         List<PullRequestStatRow> opened = pullRequests.openedBetween(repositoryIds, start, end);
         List<PullRequestStatRow> merged = pullRequests.mergedBetween(repositoryIds, start, end);
@@ -147,26 +152,26 @@ public class RepositoryInsightsQueryService {
         ContributorDirectory directory = new ContributorDirectory(contributorRows.findByMasterProject_IdOrderByIdAsc(scope.master().getId()));
         Map<String, Tally> people = contributors(commits.authorsBetween(repositoryIds, start, end), opened, reviewRows, directory);
         nameMembers(people.values());
-        List<ContributorStat> top = people.values().stream()
-                .sorted(Comparator.comparingLong((Tally t) -> t.commits).reversed()
+        // Every contributor of the period is listed (most commits, merges included, first); none is folded into "others".
+        List<ContributorStat> contributorStats = people.values().stream()
+                .sorted(Comparator.comparingLong((Tally t) -> t.commits + t.mergeCommits).reversed()
                         .thenComparing(Comparator.comparingLong((Tally t) -> t.pullRequests).reversed())
                         .thenComparing(Comparator.comparingLong((Tally t) -> t.reviews).reversed())
                         .thenComparing(t -> t.display().toLowerCase(Locale.ROOT)))
-                .limit(TOP_CONTRIBUTORS)
                 .map(Tally::toStat)
                 .toList();
 
-        long activeDays = days.values().stream().filter(counts -> counts[0] > 0).count();
-        Summary summary = new Summary(commitCount, activeDays, people.size(), opened.size(), merged.size(),
-                medianHoursToMerge(merged));
+        long activeDays = days.values().stream().filter(counts -> counts[0] + counts[3] > 0).count();
+        Summary summary = new Summary(commitCount, mergeCount, activeDays, people.size(), opened.size(), merged.size(),
+                averageHoursToMerge(merged));
         List<BranchStat> branches = commits.branchesBetween(repositoryIds, start, end, PageRequest.of(0, TOP_BRANCHES)).stream()
                 .map(row -> new BranchStat(row.getRef().substring(HEADS.length()), row.getCommits() == null ? 0 : row.getCommits(),
                         row.getLastCommitAt()))
                 .filter(branch -> !branch.name().isEmpty())
                 .toList();
         return new RepositoryInsightsView(viewRepositoryId, range.key(), period.from(), period.to(), now, summary,
-                daily(period, days), period.granularity().name(), buckets(period, days), top,
-                Math.max(0, people.size() - TOP_CONTRIBUTORS), branches, pullRequestHealth(scope, repositoryIds, now), false);
+                daily(period, days), period.granularity().name(), buckets(period, days), contributorStats,
+                0, branches, pullRequestHealth(scope, repositoryIds, now), false);
     }
 
     /** First day with a synchronized commit or pull request of the repositories; null when there is none. */
@@ -231,7 +236,8 @@ public class RepositoryInsightsQueryService {
 
     private static Map<LocalDate, long[]> emptyDays(LocalDate from, LocalDate to) {
         Map<LocalDate, long[]> days = new LinkedHashMap<>();
-        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) days.put(day, new long[3]);
+        // [regular commits, pull requests opened, pull requests merged, merge commits]
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) days.put(day, new long[4]);
         return days;
     }
 
@@ -245,34 +251,34 @@ public class RepositoryInsightsQueryService {
     private static List<DailyActivity> daily(InsightsPeriod period, Map<LocalDate, long[]> days) {
         if (!period.listsDays()) return List.of();
         return days.entrySet().stream()
-                .map(entry -> new DailyActivity(entry.getKey(), entry.getValue()[0], entry.getValue()[1], entry.getValue()[2]))
+                .map(entry -> new DailyActivity(entry.getKey(), entry.getValue()[0], entry.getValue()[3],
+                        entry.getValue()[1], entry.getValue()[2]))
                 .toList();
     }
 
     private static List<ActivityBucket> buckets(InsightsPeriod period, Map<LocalDate, long[]> days) {
         List<ActivityBucket> result = new ArrayList<>();
         for (LocalDate[] bucket : period.buckets()) {
-            long[] sum = new long[3];
+            long[] sum = new long[4];
             for (LocalDate day = bucket[0]; !day.isAfter(bucket[1]); day = day.plusDays(1)) {
                 long[] counts = days.get(day);
-                for (int i = 0; i < 3; i++) sum[i] += counts[i];
+                for (int i = 0; i < 4; i++) sum[i] += counts[i];
             }
-            result.add(new ActivityBucket(bucket[0], bucket[1], sum[0], sum[1], sum[2]));
+            result.add(new ActivityBucket(bucket[0], bucket[1], sum[0], sum[3], sum[1], sum[2]));
         }
         return result;
     }
 
-    /** Median of merged_at − created_at in hours (one decimal); null when nothing was merged. */
-    static Double medianHoursToMerge(List<PullRequestStatRow> merged) {
-        List<Double> hours = merged.stream()
+    /**
+     * WS-GH-03: average of merged_at − created_at in hours (one decimal); null when nothing was merged.
+     * Same measure as the Pull requests summary of the development insights.
+     */
+    static Double averageHoursToMerge(List<PullRequestStatRow> merged) {
+        var hours = merged.stream()
                 .filter(row -> row.getGithubCreatedAt() != null && row.getMergedAt() != null)
-                .map(row -> Math.max(0, Duration.between(row.getGithubCreatedAt(), row.getMergedAt()).toMinutes()) / 60.0)
-                .sorted()
-                .toList();
-        if (hours.isEmpty()) return null;
-        int middle = hours.size() / 2;
-        double median = hours.size() % 2 == 1 ? hours.get(middle) : (hours.get(middle - 1) + hours.get(middle)) / 2;
-        return Math.round(median * 10) / 10.0;
+                .mapToDouble(row -> Math.max(0, Duration.between(row.getGithubCreatedAt(), row.getMergedAt()).toMinutes()) / 60.0)
+                .average();
+        return hours.isPresent() ? Math.round(hours.getAsDouble() * 10) / 10.0 : null;
     }
 
     // ---- contributors ---------------------------------------------------------------------------
@@ -289,6 +295,7 @@ public class RepositoryInsightsQueryService {
         String memberName;
         Long contributorId;
         long commits;
+        long mergeCommits;
         long pullRequests;
         long reviews;
         LocalDateTime lastActiveAt;
@@ -303,7 +310,7 @@ public class RepositoryInsightsQueryService {
         }
 
         ContributorStat toStat() {
-            return new ContributorStat(login, name, login != null, commits, pullRequests, reviews, lastActiveAt,
+            return new ContributorStat(login, name, login != null, commits, mergeCommits, pullRequests, reviews, lastActiveAt,
                     userId, memberName, userId != null, contributorId);
         }
     }
@@ -318,17 +325,19 @@ public class RepositoryInsightsQueryService {
         return null;
     }
 
-    private static Map<String, Tally> contributors(List<GitCommitRepository.AuthorActivityRow> authorRows,
+    private static Map<String, Tally> contributors(List<GitCommitRepository.PeriodAuthorRow> authorRows,
                                                    List<PullRequestStatRow> opened, List<ReviewStatRow> reviewRows,
                                                    ContributorDirectory directory) {
         Map<String, Tally> people = new HashMap<>();
         // Author identities are most recently active first: the first one seen gives the display name and login spelling.
-        for (GitCommitRepository.AuthorActivityRow row : authorRows) {
+        for (GitCommitRepository.PeriodAuthorRow row : authorRows) {
             Tally tally = tally(people, row.getLogin(), row.getName(), row.getGithubId(), row.getEmail(),
                     directory.resolve(row.getGithubId(), row.getLogin(), row.getEmail()));
             if (tally == null) continue;
             if (tally.name == null && row.getName() != null && !row.getName().isBlank()) tally.name = row.getName().trim();
-            tally.commits += row.getCount() == null ? 0 : row.getCount();
+            long merges = row.getMerges() == null ? 0 : row.getMerges();
+            tally.commits += (row.getCount() == null ? 0 : row.getCount()) - merges;
+            tally.mergeCommits += merges;
             tally.touch(row.getLastAt());
         }
         for (PullRequestStatRow row : opened) {

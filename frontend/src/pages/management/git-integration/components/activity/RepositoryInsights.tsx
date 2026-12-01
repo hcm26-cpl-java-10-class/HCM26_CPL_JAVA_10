@@ -1,10 +1,10 @@
-import { ChevronRight, CircleCheck, Eye, GitCommitHorizontal, GitMerge, GitPullRequest, Link2, RefreshCw } from "lucide-react";
+import { ChevronRight, CircleCheck, Eye, GitCommitHorizontal, GitCommitVertical, GitMerge, GitPullRequest, Link2, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { GitInsightsPeriod, GitPullRequestAttention, GitRepositoryActivity, GitTaskRef } from "@/types/features/git-integration";
-import type { GitHubTabTarget } from "../../github-tab.params";
+import type { GitHubChartStyle, GitHubTabTarget } from "../../github-tab.params";
 import { formatDateTime, formatRelative } from "../../git-integration.format";
 import { useGitHubAccounts, useRepositoryCommits, useRepositoryInsights, useRepositoryPullRequests } from "../../useGitIntegration";
 import { pullRequestAccent, STAT_TONES } from "../git-integration.styles";
@@ -77,7 +77,12 @@ function PanelError({ retrying, onRetry }: { retrying: boolean; onRetry: () => v
  * a shortcut into the Commits or Pull requests view with the matching filter.
  */
 export function RepositoryInsights({ projectId, activity, repositoryName, defaultBranch, period, onPeriod, onNavigate, onOpenTask,
-  repositoryId }: {
+  repositoryId, chart, onChart, onOpenContributors }: {
+  /** WS-GH-03: style of the commit activity chart and how to change it. */
+  chart: GitHubChartStyle;
+  onChart: (chart: GitHubChartStyle) => void;
+  /** WS-GH-03: opens the Members view (contributions); absent when the viewer cannot open it. */
+  onOpenContributors?: () => void;
   projectId: number;
   /** US-GI-05: one repository of the project; all of them (unlinked ones included) when absent. */
   repositoryId?: number;
@@ -98,13 +103,20 @@ export function RepositoryInsights({ projectId, activity, repositoryName, defaul
   const showRecent = !!health && health.attention.length < RECENT_WHEN_FEWER_THAN;
   const merged = useRepositoryPullRequests(projectId, { state: "MERGED", page: 0, size: RECENT_MERGED, repositoryId }, showRecent);
   const { commitCount, linkedCommitCount, pullRequests } = activity;
+  // WS-GH-03: the tile counts regular commits, like every other "Commits" number; the list still holds merges.
+  const mergeCommitCount = activity.mergeCommitCount ?? 0;
+  const regularCommits = commitCount - mergeCommitCount;
   const empty = commitCount === 0 && pullRequests.open + pullRequests.merged + pullRequests.closed === 0;
   const go = (target: GitHubTabTarget) => onNavigate({ repo: repositoryId, ...target, ...period });
 
   return <div className="min-w-0 space-y-4">
-    <div className={cn("grid grid-cols-2 gap-2.5 sm:grid-cols-3", SHOW_AWAITING_REVIEW_TILE ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
-      <StatTile icon={<GitCommitHorizontal className="size-3.5" />} tone={STAT_TONES.commit} label="Commits" value={commitCount}
-        onClick={() => go({ view: "commits" })} />
+    <div className={cn("grid grid-cols-2 gap-2.5 sm:grid-cols-3", SHOW_AWAITING_REVIEW_TILE ? "lg:grid-cols-6" : "lg:grid-cols-5")}>
+      <StatTile icon={<GitCommitHorizontal className="size-3.5" />} tone={STAT_TONES.commit} label="Commits · excl. merges" value={regularCommits}
+        hint={`${regularCommits} commits and ${mergeCommitCount} merge commits`}
+        onClick={() => go({ view: "commits", merge: "hide" })} />
+      <StatTile icon={<GitCommitVertical className="size-3.5" />} tone={STAT_TONES.mergeCommit} label="Merge commits" value={mergeCommitCount}
+        hint={`${mergeCommitCount} of ${commitCount} commits are merge commits`}
+        onClick={() => go({ view: "commits", merge: "only" })} />
       <StatTile icon={<Link2 className="size-3.5" />} tone={STAT_TONES.linked} label="Linked to tasks"
         value={commitCount > 0 ? `${Math.round((linkedCommitCount / commitCount) * 100)}%` : <span className="text-base text-muted-foreground">—</span>}
         hint={`${linkedCommitCount} of ${commitCount} commits mention a Task ID of this project`}
@@ -196,7 +208,8 @@ export function RepositoryInsights({ projectId, activity, repositoryName, defaul
       </div>
 
       <ActivitySection query={insights} period={period} onPeriod={onPeriod} defaultBranch={defaultBranch} onNavigate={onNavigate}
-        canManageAccounts={accounts.data?.viewer.canManage ?? false} />
+        canManageAccounts={accounts.data?.viewer.canManage ?? false} chart={chart} onChart={onChart}
+        onOpenContributors={onOpenContributors} />
     </>}
   </div>;
 }

@@ -22,8 +22,11 @@ export function ContributorList({ contributors, others, onSelect, onOpenContribu
   onOpenContributor?: (contributorId: number) => void;
 }) {
   if (contributors.length === 0) return <p className="px-4 py-6 text-sm text-muted-foreground">No contributors in this period.</p>;
-  const max = Math.max(...contributors.map(person => person.commits));
-  return <ul className="divide-y">
+  // WS-GH-03: a person's commits, merge commits included, like the Total commits of the Contributors view.
+  const total = (person: GitContributorStat) => person.commits + (person.mergeCommits ?? 0);
+  const max = Math.max(...contributors.map(total));
+  // Every contributor of the period is listed; a long team scrolls inside the panel instead of stretching the page.
+  return <ul className="max-h-[28rem] divide-y overflow-y-auto" aria-label={`${contributors.length} contributors`}>
     {contributors.map(person => {
       const author = person.login ?? person.name ?? "";
       const tone = contributorBar(author);
@@ -46,9 +49,9 @@ export function ContributorList({ contributors, others, onSelect, onOpenContribu
                 {person.memberName && person.login && <span className="truncate text-[11px] text-muted-foreground">@{person.login}</span>}
                 {!person.mapped && <span className="size-1.5 shrink-0 self-center rounded-full bg-amber-500" title={unmappedHint} aria-label="Not linked to a member" />}
               </span>
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground"><span className="font-semibold text-foreground">{person.commits}</span> {person.commits === 1 ? "commit" : "commits"}</span>
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground"><span className="font-semibold text-foreground" title={`${person.commits} commits + ${person.mergeCommits ?? 0} merge commits`}>{total(person)}</span> {total(person) === 1 ? "commit" : "commits"}</span>
             </span>
-            <RatioBar value={person.commits} max={max} track={tone.track} bar={tone.bar} />
+            <RatioBar value={total(person)} max={max} track={tone.track} bar={tone.bar} />
             <span className="block truncate text-[11px] text-muted-foreground">
               {details}{details && person.lastActiveAt ? " · " : ""}
               {person.lastActiveAt && <>active <time dateTime={person.lastActiveAt} title={formatDateTime(person.lastActiveAt)}>{formatRelative(person.lastActiveAt)}</time></>}

@@ -23,25 +23,18 @@ import com.example.starter_project_2025.system.project.sprint_backlog.SprintBack
 import com.example.starter_project_2025.system.project.sprint_backlog.SprintBacklogStatus;
 import java.time.Instant;
 import java.time.Duration;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.TemporalAdjusters;
-import java.time.temporal.WeekFields;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -108,12 +101,13 @@ public class GitActivityService {
         List<Long> projectContributorIds = projectId == null ? List.of(-1L) : scope.contributorsFor(projectId);
         Map<Long, String> memberNames = new HashMap<>();
         scope.membersFor(projectId).forEach(member -> memberNames.put(member.userId(), member.name()));
+        List<GitContributor> commitAuthors = commits.findVisibleContributors(scope.rootProjectId(), scope.rootScope(),
+                scope.projectList(), scope.contributorList(), projectId, projectContributorIds);
+        List<GitContributor> pullRequestAuthors = pullRequests.findVisibleContributors(scope.rootProjectId(), scope.rootScope(),
+                scope.projectList(), scope.contributorList(), projectId, projectContributorIds);
         java.util.Map<Long, GitActivityDtos.FilterDeveloper> developersByUser = new java.util.LinkedHashMap<>();
-        java.util.stream.Stream.concat(
-                        commits.findVisibleContributors(scope.rootProjectId(), scope.rootScope(), scope.projectList(),
-                                scope.contributorList(), projectId, projectContributorIds).stream(),
-                        pullRequests.findVisibleContributors(scope.rootProjectId(), scope.rootScope(), scope.projectList(),
-                                scope.contributorList(), projectId, projectContributorIds).stream())
+        java.util.stream.Stream.concat(commitAuthors.stream(), pullRequestAuthors.stream())
+                .filter(contributor -> contributor.getUser() != null)
                 .sorted(java.util.Comparator.comparing(GitContributor::getId))
                 .forEach(contributor -> developersByUser.putIfAbsent(contributor.getUser().getId(),
                         new GitActivityDtos.FilterDeveloper(contributor.getUser().getId(),
@@ -122,7 +116,8 @@ public class GitActivityService {
                 .sorted(java.util.Comparator.comparing(GitActivityDtos.FilterDeveloper::name,
                         java.util.Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
                 .toList();
-        return new GitActivityDtos.FilterOptions(projectOptions, developerOptions);
+        return new GitActivityDtos.FilterOptions(projectOptions, developerOptions,
+                unmappedContributorOptions(commitAuthors, pullRequestAuthors));
     }
 
     public Page<GitActivityDtos.CommitItem> commits(Long workspaceId, String search, String sort,
@@ -154,108 +149,30 @@ public class GitActivityService {
                 includeMergeCommits, taskId, projectId, pageable).map(commit -> item(commit, scope));
     }
 
-    public GitActivityDtos.CommitAnalytics commitAnalytics(Long workspaceId, String granularity,
-                                                            Long projectId, Long taskId, Long developerId,
-                                                            Long contributorId, Boolean unmappedOnly, String branch,
-                                                            LocalDate from, LocalDate to,
-                                                            boolean includeBots, boolean includeMergeCommits) {
-        if (from != null && to != null && from.isAfter(to)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start date must not be after end date");
-        }
-        String normalizedGranularity = granularity == null ? "day" : granularity.trim().toLowerCase(Locale.ROOT);
-        if (!List.of("day", "week", "month").contains(normalizedGranularity)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Granularity must be day, week or month");
-        }
-        if (developerId != null && contributorId != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a developer or contributor filter, not both");
-        }
-        String normalizedBranch = branch == null || branch.isBlank() ? null : branch.trim();
-        GitActivityScope scope = scopes.require(workspaceId);
-        validateFilters(scope, projectId, taskId);
-        List<Long> contributorsForProject = projectId == null ? List.of(-1L) : scope.contributorsFor(projectId);
-        List<GitCommit> visible = commits.findVisibleForAnalytics(scope.rootProjectId(), scope.rootScope(),
-                scope.projectList(), scope.contributorList(), projectId, contributorsForProject, taskId);
-        List<String> branchOptions = visible.stream().map(GitCommit::getFirstSeenBranch)
-                .filter(Objects::nonNull).distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
-        Instant fromTime = from == null ? null : from.atStartOfDay(BUSINESS_ZONE).toInstant();
-        Instant untilTime = to == null ? null : to.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
-        Set<Long> eligibleIds = includeBots && includeMergeCommits || visible.isEmpty() ? null
-                : new HashSet<>(commits.findConfirmedAnalyticsIds(visible.stream().map(GitCommit::getId).toList(),
-                        includeBots, includeMergeCommits));
-        Map<CommitKey, GitCommit> unique = new LinkedHashMap<>();
-        for (GitCommit commit : visible) {
-            GitContributor author = commit.getAuthorContributor();
-            if (eligibleIds != null && !eligibleIds.contains(commit.getId())) continue;
-            if (fromTime != null && commit.getCommittedAt().isBefore(fromTime)) continue;
-            if (untilTime != null && !commit.getCommittedAt().isBefore(untilTime)) continue;
-            if (developerId != null && (author == null || author.getUser() == null
-                    || !developerId.equals(author.getUser().getId()))) continue;
-            if (contributorId != null && (author == null || !contributorId.equals(author.getId()))) continue;
-            if (Boolean.TRUE.equals(unmappedOnly) && (author != null
-                    && (author.getUser() != null || author.isBot() || commit.isBot()))) continue;
-            if (Boolean.FALSE.equals(unmappedOnly) && (author == null || author.getUser() == null)) continue;
-            if (normalizedBranch != null && !normalizedBranch.equals(commit.getFirstSeenBranch())) continue;
-            unique.putIfAbsent(new CommitKey(commit.getRepository().getId(), commit.getSha()), commit);
-        }
-
-        Map<String, GitActivityDtos.CommitTrendPoint> trend = new TreeMap<>();
-        Map<String, GitActivityDtos.CommitDeveloperBreakdown> developers = new LinkedHashMap<>();
-        Map<String, GitActivityDtos.CommitBranchBreakdown> branches = new LinkedHashMap<>();
-        for (GitCommit commit : unique.values()) {
-            PeriodBucket period = periodBucket(commit.getCommittedAt(), normalizedGranularity);
-            trend.merge(period.key(), new GitActivityDtos.CommitTrendPoint(period.key(), period.label(),
-                            period.startDate(), period.endDate(), 1),
-                    (left, right) -> new GitActivityDtos.CommitTrendPoint(left.key(), left.label(),
-                            left.startDate(), left.endDate(), left.commits() + right.commits()));
-
-            GitContributor author = commit.getAuthorContributor();
-            boolean bot = commit.isBot() || author != null && author.isBot();
-            Long authorContributorId = author == null ? null : author.getId();
-            Long mappedDeveloperId = author == null || author.getUser() == null ? null : author.getUser().getId();
-            boolean unmapped = !bot && mappedDeveloperId == null;
-            String developerKey = bot ? "bot:" + (authorContributorId == null ? "unknown" : authorContributorId)
-                    : mappedDeveloperId != null ? "developer:" + mappedDeveloperId
-                    : authorContributorId != null ? "contributor:" + authorContributorId : "unmapped";
-            String developerName = bot
-                    ? author == null ? "Bot" : author.label()
-                    : unmapped ? "Unmapped Contributor" : author.label();
-            String login = author == null ? null : author.getLogin();
-            developers.merge(developerKey, new GitActivityDtos.CommitDeveloperBreakdown(
-                            mappedDeveloperId, authorContributorId, developerName, login, unmapped, bot, 1),
-                    (left, right) -> new GitActivityDtos.CommitDeveloperBreakdown(left.developerId(),
-                            left.contributorId(), left.name(), left.login(), left.unmapped(), left.bot(),
-                            left.commits() + right.commits()));
-
-            String firstSeenBranch = commit.getFirstSeenBranch();
-            String branchKey = firstSeenBranch == null ? "(unknown)" : firstSeenBranch;
-            branches.merge(branchKey, new GitActivityDtos.CommitBranchBreakdown(firstSeenBranch,
-                            firstSeenBranch == null ? "Unknown branch" : firstSeenBranch, 1),
-                    (left, right) -> new GitActivityDtos.CommitBranchBreakdown(left.branch(), left.label(),
-                            left.commits() + right.commits()));
-        }
-
-        List<GitActivityDtos.CommitDeveloperBreakdown> developerRows = developers.values().stream()
-                .sorted(Comparator.comparingLong(GitActivityDtos.CommitDeveloperBreakdown::commits).reversed()
-                        .thenComparing(GitActivityDtos.CommitDeveloperBreakdown::name,
-                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .toList();
-        List<GitActivityDtos.CommitBranchBreakdown> branchRows = branches.values().stream()
-                .sorted(Comparator.comparingLong(GitActivityDtos.CommitBranchBreakdown::commits).reversed()
-                        .thenComparing(GitActivityDtos.CommitBranchBreakdown::label, String.CASE_INSENSITIVE_ORDER))
-                .toList();
-        long unmappedCommits = developerRows.stream().filter(GitActivityDtos.CommitDeveloperBreakdown::unmapped)
-                .mapToLong(GitActivityDtos.CommitDeveloperBreakdown::commits).sum();
-        return new GitActivityDtos.CommitAnalytics(unique.size(), normalizedGranularity,
-                trend.values().stream().toList(), developerRows, branchRows, branchOptions, unmappedCommits);
-    }
-
     public GitActivityDtos.PullRequestAnalytics pullRequestAnalytics(Long workspaceId,
                                                                       Long projectId, Long taskId,
                                                                       Long developerId,
                                                                       LocalDate from, LocalDate to) {
+        return pullRequestAnalytics(workspaceId, projectId, taskId, developerId, null, from, to);
+    }
+
+    public GitActivityDtos.PullRequestAnalytics pullRequestAnalytics(Long workspaceId,
+                                                                      Long projectId, Long taskId,
+                                                                      Long developerId, Long contributorId,
+                                                                      LocalDate from, LocalDate to) {
+        return pullRequestAnalytics(workspaceId, projectId, taskId, developerId, contributorId, from, to, null);
+    }
+
+    /** WS-GH-03: {@code sourceRepositoryId} narrows the summary to one synchronized repository of the project. */
+    public GitActivityDtos.PullRequestAnalytics pullRequestAnalytics(Long workspaceId,
+                                                                      Long projectId, Long taskId,
+                                                                      Long developerId, Long contributorId,
+                                                                      LocalDate from, LocalDate to,
+                                                                      Long sourceRepositoryId) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start date must not be after end date");
         }
+        requireSingleDeveloperFilter(developerId, contributorId);
         GitActivityScope scope = scopes.require(workspaceId);
         validateFilters(scope, projectId, taskId);
         Instant fromTime = from == null ? null : from.atStartOfDay(BUSINESS_ZONE).toInstant();
@@ -263,9 +180,10 @@ public class GitActivityService {
         List<Long> contributorsForProject = projectId == null ? List.of(-1L) : scope.contributorsFor(projectId);
         List<GitPullRequest> visible = pullRequests.findVisibleForAnalytics(scope.rootProjectId(), scope.rootScope(),
                 scope.projectList(), scope.contributorList(), contributorsForProject, fromTime, untilTime,
-                developerId, projectId, taskId);
+                developerId, contributorId, projectId, taskId);
         Map<PullRequestKey, GitPullRequest> unique = new LinkedHashMap<>();
         for (GitPullRequest pullRequest : visible) {
+            if (!fromSourceRepository(pullRequest.getRepository(), sourceRepositoryId)) continue;
             unique.putIfAbsent(new PullRequestKey(pullRequest.getRepository().getId(), pullRequest.getExternalId()), pullRequest);
         }
 
@@ -282,14 +200,14 @@ public class GitActivityService {
             }
             GitContributor author = pullRequest.getAuthorContributor();
             Long mappedDeveloperId = author == null || author.getUser() == null ? null : author.getUser().getId();
-            Long contributorId = author == null ? null : author.getId();
+            Long authorContributorId = author == null ? null : author.getId();
             boolean unmapped = mappedDeveloperId == null;
             String developerKey = mappedDeveloperId != null ? "developer:" + mappedDeveloperId
-                    : contributorId != null ? "contributor:" + contributorId : "unmapped";
+                    : authorContributorId != null ? "contributor:" + authorContributorId : "unmapped";
             String name = unmapped ? "Unmapped Contributor" : author.label();
             String login = author == null ? null : author.getLogin();
             GitActivityDtos.PullRequestDeveloperBreakdown row = new GitActivityDtos.PullRequestDeveloperBreakdown(
-                    mappedDeveloperId, contributorId, name, login, unmapped,
+                    mappedDeveloperId, authorContributorId, name, login, unmapped,
                     1, pullRequest.getState() == GitPullRequestState.OPEN ? 1 : 0,
                     pullRequest.getState() == GitPullRequestState.MERGED ? 1 : 0,
                     pullRequest.getState() == GitPullRequestState.CLOSED ? 1 : 0);
@@ -306,26 +224,42 @@ public class GitActivityService {
         List<Long> sortedDurations = mergeDurationsMillis.stream().sorted().toList();
         Double averageHours = sortedDurations.isEmpty() ? null
                 : sortedDurations.stream().mapToLong(Long::longValue).average().orElseThrow() / 3_600_000d;
-        Double medianHours = sortedDurations.isEmpty() ? null : median(sortedDurations) / 3_600_000d;
         List<GitActivityDtos.PullRequestDeveloperBreakdown> developerRows = developers.values().stream()
                 .sorted(Comparator.comparingLong(GitActivityDtos.PullRequestDeveloperBreakdown::total).reversed()
                         .thenComparing(GitActivityDtos.PullRequestDeveloperBreakdown::name,
                                 Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
                 .toList();
         return new GitActivityDtos.PullRequestAnalytics(unique.size(), open, merged, closedWithoutMerge,
-                averageHours, medianHours, developerRows);
+                averageHours, developerRows);
     }
 
     public GitActivityDtos.DeveloperActivity developerActivity(Long workspaceId, Long projectId,
                                                                  LocalDate from, LocalDate to,
                                                                  Long developerId) {
+        return developerActivity(workspaceId, projectId, from, to, developerId, null);
+    }
+
+    public GitActivityDtos.DeveloperActivity developerActivity(Long workspaceId, Long projectId,
+                                                                 LocalDate from, LocalDate to,
+                                                                 Long developerId, Long contributorId) {
+        return developerActivity(workspaceId, projectId, from, to, developerId, contributorId, null);
+    }
+
+    /** WS-GH-03: {@code sourceRepositoryId} narrows the activity to one synchronized repository of the project. */
+    public GitActivityDtos.DeveloperActivity developerActivity(Long workspaceId, Long projectId,
+                                                                 LocalDate from, LocalDate to,
+                                                                 Long developerId, Long contributorId,
+                                                                 Long sourceRepositoryId) {
         validateDateRange(from, to);
+        requireSingleDeveloperFilter(developerId, contributorId);
         GitActivityScope scope = scopes.require(workspaceId);
         validateFilters(scope, projectId, null);
         validateDeveloperFilter(scope, projectId, developerId);
-        ActivitySnapshot snapshot = activitySnapshot(scope, projectId, from, to, developerId);
-        List<GitActivityDtos.DeveloperActivityRow> rows = developerRows(scope, projectId, snapshot, developerId);
-        return new GitActivityDtos.DeveloperActivity(rows, snapshot.commits().size(),
+        ActivitySnapshot snapshot = activitySnapshot(scope, projectId, from, to, developerId, contributorId)
+                .fromSource(sourceRepositoryId);
+        List<GitActivityDtos.DeveloperActivityRow> rows = developerRows(scope, projectId, snapshot, developerId, contributorId);
+        long mergeCommits = countMergeCommits(snapshot);
+        return new GitActivityDtos.DeveloperActivity(rows, snapshot.commits().size() - mergeCommits, mergeCommits,
                 countPullRequestsCreated(snapshot), countPullRequestsMerged(snapshot));
     }
 
@@ -348,7 +282,47 @@ public class GitActivityService {
         List<GitActivityDtos.FilterDeveloper> developerOptions = scope.membersFor(projectId).stream()
                 .map(member -> new GitActivityDtos.FilterDeveloper(member.userId(), member.name(), member.login()))
                 .toList();
-        return new GitActivityDtos.ReportOptions(projectOptions, sprintOptions, developerOptions);
+        List<Long> projectContributorIds = projectId == null ? List.of(-1L) : scope.contributorsFor(projectId);
+        List<GitActivityDtos.FilterContributor> contributorOptions = unmappedContributorOptions(
+                commits.findVisibleContributors(scope.rootProjectId(), scope.rootScope(), scope.projectList(),
+                        scope.contributorList(), projectId, projectContributorIds),
+                pullRequests.findVisibleContributors(scope.rootProjectId(), scope.rootScope(), scope.projectList(),
+                        scope.contributorList(), projectId, projectContributorIds));
+        return new GitActivityDtos.ReportOptions(projectOptions, sprintOptions, developerOptions, contributorOptions);
+    }
+
+    /**
+     * GitHub accounts with visible activity that are not mapped to an LMS account yet. They stay selectable in
+     * every developer filter through {@code contributorId}, so their commits and pull requests are not hidden.
+     */
+    private static List<GitActivityDtos.FilterContributor> unmappedContributorOptions(
+            List<GitContributor> commitAuthors, List<GitContributor> pullRequestAuthors) {
+        Set<Long> withCommits = new HashSet<>();
+        Set<Long> withPullRequests = new HashSet<>();
+        Map<Long, GitContributor> unmapped = new LinkedHashMap<>();
+        for (GitContributor author : commitAuthors) {
+            if (author.getUser() != null) continue;
+            withCommits.add(author.getId());
+            unmapped.putIfAbsent(author.getId(), author);
+        }
+        for (GitContributor author : pullRequestAuthors) {
+            if (author.getUser() != null) continue;
+            withPullRequests.add(author.getId());
+            unmapped.putIfAbsent(author.getId(), author);
+        }
+        return unmapped.values().stream()
+                .map(author -> new GitActivityDtos.FilterContributor(author.getId(), author.label(), author.getLogin(),
+                        author.isBot(), withCommits.contains(author.getId()), withPullRequests.contains(author.getId())))
+                .sorted(Comparator.comparing(GitActivityDtos.FilterContributor::name,
+                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                        .thenComparing(GitActivityDtos.FilterContributor::id))
+                .toList();
+    }
+
+    private static void requireSingleDeveloperFilter(Long developerId, Long contributorId) {
+        if (developerId != null && contributorId != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a developer or contributor filter, not both");
+        }
     }
 
     public GitActivityDtos.SprintDevelopmentReport sprintDevelopmentReport(Long workspaceId, Long sprintId) {
@@ -359,7 +333,7 @@ public class GitActivityService {
         List<SprintBacklog> sprintTasks = activeSprintTasks(scope, sprint);
         LocalDate from = sprint.getStartDate() == null ? null : sprint.getStartDate().toLocalDate();
         LocalDate to = sprint.getEndDate() == null ? null : sprint.getEndDate().toLocalDate();
-        ActivitySnapshot snapshot = activitySnapshot(scope, projectId, from, to, null);
+        ActivitySnapshot snapshot = activitySnapshot(scope, projectId, from, to, null, null);
         TaskCounts taskCounts = countTasks(sprintTasks);
         GitActivityDtos.SprintOverview overview = new GitActivityDtos.SprintOverview(sprint.getId(),
                 sprint.getName(), sprint.getStartDate(), sprint.getEndDate(), taskCounts.total(),
@@ -367,7 +341,8 @@ public class GitActivityService {
                 taskCounts.total() - taskCounts.done());
         GitRepository repository = reportRepository(scope.rootProjectId());
         return new GitActivityDtos.SprintDevelopmentReport(overview, activitySummary(snapshot),
-                taskTraceability(sprintTasks, snapshot, true), developerRows(scope, projectId, snapshot, null),
+                taskTraceability(sprintTasks, snapshot, true), developerRows(scope, projectId, snapshot, null, null),
+                activityTrend(snapshot),
                 repository != null && repository.getStatus() != GitRepositoryStatus.INACTIVE,
                 repository != null && repository.isMockData());
     }
@@ -378,7 +353,18 @@ public class GitActivityService {
                                                                               LocalDate from,
                                                                               LocalDate to,
                                                                               Long developerId) {
+        return projectDevelopmentReport(workspaceId, projectId, sprintId, from, to, developerId, null);
+    }
+
+    public GitActivityDtos.ProjectDevelopmentReport projectDevelopmentReport(Long workspaceId,
+                                                                              Long projectId,
+                                                                              Long sprintId,
+                                                                              LocalDate from,
+                                                                              LocalDate to,
+                                                                              Long developerId,
+                                                                              Long contributorId) {
         validateDateRange(from, to);
+        requireSingleDeveloperFilter(developerId, contributorId);
         GitActivityScope scope = scopes.require(workspaceId);
         requireTaskRead(scope);
         validateFilters(scope, projectId, null);
@@ -392,7 +378,7 @@ public class GitActivityService {
                 ? null : sprint.getEndDate().toLocalDate());
         ActivitySnapshot snapshot = effectiveFrom != null && effectiveTo != null && effectiveFrom.isAfter(effectiveTo)
                 ? ActivitySnapshot.empty()
-                : activitySnapshot(scope, effectiveProjectId, effectiveFrom, effectiveTo, developerId);
+                : activitySnapshot(scope, effectiveProjectId, effectiveFrom, effectiveTo, developerId, contributorId);
 
         List<SprintBacklog> reportTasks = sprint == null
                 ? tasks.findAllByProjectIdInAndIsActiveTrueOrderByIdAsc(effectiveProjectIds(scope, effectiveProjectId))
@@ -408,11 +394,13 @@ public class GitActivityService {
                 repository != null && repository.isMockData(), taskCounts.total(), taskCounts.todo(),
                 taskCounts.inProgress(), taskCounts.review(), taskCounts.done(), activitySummary(snapshot),
                 taskTraceability(reportTasks, snapshot, false),
-                developerRows(scope, effectiveProjectId, snapshot, developerId));
+                developerRows(scope, effectiveProjectId, snapshot, developerId, contributorId),
+                activityTrend(snapshot));
     }
 
     private ActivitySnapshot activitySnapshot(GitActivityScope scope, Long projectId,
-                                               LocalDate from, LocalDate to, Long developerId) {
+                                               LocalDate from, LocalDate to, Long developerId,
+                                               Long contributorId) {
         if (from != null && to != null && from.isAfter(to)) return ActivitySnapshot.empty();
         Instant fromTime = from == null ? null : from.atStartOfDay(BUSINESS_ZONE).toInstant();
         Instant untilTime = to == null ? null : to.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
@@ -425,12 +413,14 @@ public class GitActivityService {
             if (developerId != null && (commit.getAuthorContributor() == null
                     || commit.getAuthorContributor().getUser() == null
                     || !developerId.equals(commit.getAuthorContributor().getUser().getId()))) continue;
+            if (contributorId != null && (commit.getAuthorContributor() == null
+                    || !contributorId.equals(commit.getAuthorContributor().getId()))) continue;
             uniqueCommits.putIfAbsent(new CommitKey(commit.getRepository().getId(), commit.getSha()), commit);
         }
         Map<PullRequestKey, GitPullRequest> uniquePullRequests = new LinkedHashMap<>();
         for (GitPullRequest pullRequest : pullRequests.findVisibleForDevelopmentReport(scope.rootProjectId(),
                 scope.rootScope(), scope.projectList(), scope.contributorList(), projectContributors,
-                fromTime, untilTime, GitPullRequestState.MERGED, developerId, projectId, null)) {
+                fromTime, untilTime, GitPullRequestState.MERGED, developerId, contributorId, projectId, null)) {
             uniquePullRequests.putIfAbsent(new PullRequestKey(pullRequest.getRepository().getId(),
                     pullRequest.getExternalId()), pullRequest);
         }
@@ -440,7 +430,8 @@ public class GitActivityService {
 
     private List<GitActivityDtos.DeveloperActivityRow> developerRows(GitActivityScope scope, Long projectId,
                                                                       ActivitySnapshot snapshot,
-                                                                      Long selectedDeveloperId) {
+                                                                      Long selectedDeveloperId,
+                                                                      Long selectedContributorId) {
         Map<Long, GitActivityScope.MemberIdentity> membersById = new LinkedHashMap<>();
         scope.membersFor(projectId).forEach(member -> membersById.put(member.userId(), member));
         Map<String, DeveloperAccumulator> accumulators = new LinkedHashMap<>();
@@ -450,7 +441,7 @@ public class GitActivityService {
         for (GitCommit commit : snapshot.commits()) {
             GitContributor contributor = commit.getAuthorContributor();
             DeveloperAccumulator row = developerAccumulator(accumulators, membersById, contributor);
-            row.recordCommit(commit.getCommittedAt());
+            row.recordCommit(commit.getCommittedAt(), commit.isMergeCommit());
         }
         for (GitPullRequest pullRequest : snapshot.pullRequests()) {
             GitContributor contributor = pullRequest.getAuthorContributor();
@@ -461,12 +452,9 @@ public class GitActivityService {
         }
         return accumulators.values().stream()
                 .filter(row -> selectedDeveloperId == null || selectedDeveloperId.equals(row.developerId))
+                .filter(row -> selectedContributorId == null || selectedContributorId.equals(row.contributorId))
                 .map(DeveloperAccumulator::toRow)
-                .sorted(Comparator.comparingLong((GitActivityDtos.DeveloperActivityRow row) ->
-                                row.commits() + row.pullRequests() + row.mergedPullRequests()).reversed()
-                        .thenComparing(GitActivityDtos.DeveloperActivityRow::unmapped)
-                        .thenComparing(GitActivityDtos.DeveloperActivityRow::name,
-                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .sorted(DeveloperActivityOrder.BY_TOTAL_COMMITS)
                 .toList();
     }
 
@@ -492,7 +480,64 @@ public class GitActivityService {
         long closed = snapshot.pullRequests().stream()
                 .filter(pr -> pr.getState() == GitPullRequestState.CLOSED)
                 .filter(pr -> isWithin(pr.getCreatedAt(), snapshot.fromTime(), snapshot.untilTime())).count();
-        return new GitActivityDtos.GitActivitySummary(snapshot.commits().size(), created, merged, open, closed);
+        long mergeCommits = countMergeCommits(snapshot);
+        return new GitActivityDtos.GitActivitySummary(snapshot.commits().size() - mergeCommits, mergeCommits,
+                created, merged, open, closed);
+    }
+
+    private static long countMergeCommits(ActivitySnapshot snapshot) {
+        return snapshot.commits().stream().filter(GitCommit::isMergeCommit).count();
+    }
+
+    /**
+     * Commit trend for report charts: daily buckets up to 31 days, ISO weeks up to 26 weeks, months beyond.
+     * The range is the report window when bounded, otherwise the span of the visible commits.
+     */
+    private List<GitActivityDtos.ActivityTrendPoint> activityTrend(ActivitySnapshot snapshot) {
+        if (snapshot.commits().isEmpty() && (snapshot.fromTime() == null || snapshot.untilTime() == null)) {
+            return List.of();
+        }
+        List<LocalDate> commitDays = snapshot.commits().stream()
+                .map(commit -> commit.getCommittedAt().atZone(BUSINESS_ZONE).toLocalDate()).toList();
+        LocalDate start = snapshot.fromTime() != null
+                ? snapshot.fromTime().atZone(BUSINESS_ZONE).toLocalDate()
+                : commitDays.stream().min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate end = snapshot.untilTime() != null
+                ? snapshot.untilTime().atZone(BUSINESS_ZONE).toLocalDate().minusDays(1)
+                : commitDays.stream().max(Comparator.naturalOrder()).orElseThrow();
+        if (end.isBefore(start)) return List.of();
+        long days = java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
+        java.time.format.DateTimeFormatter dayLabel = java.time.format.DateTimeFormatter.ofPattern("dd/MM");
+        java.time.format.DateTimeFormatter monthLabel = java.time.format.DateTimeFormatter.ofPattern("MM/yyyy");
+        java.util.function.UnaryOperator<LocalDate> bucketStart;
+        java.util.function.UnaryOperator<LocalDate> nextBucket;
+        java.util.function.Function<LocalDate, String> label;
+        if (days <= 31) {
+            bucketStart = day -> day;
+            nextBucket = day -> day.plusDays(1);
+            label = dayLabel::format;
+        } else if (days <= 26 * 7) {
+            bucketStart = day -> day.with(java.time.DayOfWeek.MONDAY);
+            nextBucket = day -> day.plusWeeks(1);
+            label = day -> "W" + dayLabel.format(day);
+        } else {
+            bucketStart = day -> day.withDayOfMonth(1);
+            nextBucket = day -> day.plusMonths(1);
+            label = monthLabel::format;
+        }
+        Map<LocalDate, long[]> buckets = new LinkedHashMap<>();
+        for (LocalDate bucket = bucketStart.apply(start); !bucket.isAfter(end); bucket = nextBucket.apply(bucket)) {
+            buckets.put(bucket, new long[2]);
+        }
+        for (int index = 0; index < commitDays.size(); index++) {
+            long[] counts = buckets.get(bucketStart.apply(commitDays.get(index)));
+            if (counts == null) continue;
+            counts[snapshot.commits().get(index).isMergeCommit() ? 1 : 0]++;
+        }
+        return buckets.entrySet().stream()
+                .map(entry -> new GitActivityDtos.ActivityTrendPoint(label.apply(entry.getKey()), entry.getKey(),
+                        entry.getValue()[0], entry.getValue()[1]))
+                .toList();
     }
 
     private long countPullRequestsCreated(ActivitySnapshot snapshot) {
@@ -615,15 +660,17 @@ public class GitActivityService {
         }
     }
 
-    private double median(List<Long> sortedValues) {
-        int middle = sortedValues.size() / 2;
-        if (sortedValues.size() % 2 == 1) return sortedValues.get(middle);
-        return (sortedValues.get(middle - 1) + sortedValues.get(middle)) / 2d;
+    public Page<GitActivityDtos.PullRequestItem> pullRequests(Long workspaceId, String search, String sort,
+                                                               int page, int size, Long projectId, Long taskId,
+                                                               Long developerId, LocalDate from, LocalDate to) {
+        return pullRequests(workspaceId, search, sort, page, size, projectId, taskId, developerId, null, from, to);
     }
 
     public Page<GitActivityDtos.PullRequestItem> pullRequests(Long workspaceId, String search, String sort,
                                                                int page, int size, Long projectId, Long taskId,
-                                                               Long developerId, LocalDate from, LocalDate to) {
+                                                               Long developerId, Long contributorId,
+                                                               LocalDate from, LocalDate to) {
+        requireSingleDeveloperFilter(developerId, contributorId);
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or page size");
         if (from != null && to != null && from.isAfter(to)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start date must not be after end date");
         GitActivityScope scope = scopes.require(workspaceId);
@@ -635,7 +682,7 @@ public class GitActivityService {
         List<Long> contributorsForProject = projectId == null ? List.of(-1L) : scope.contributorsFor(projectId);
         return pullRequests.findVisiblePage(scope.rootProjectId(), scope.rootScope(), scope.projectList(),
                 scope.contributorList(), contributorsForProject, normalizedSearch, fromTime,
-                untilTime, developerId, taskId, projectId, pageable).map(pr -> pullRequestItem(pr, scope));
+                untilTime, developerId, contributorId, taskId, projectId, pageable).map(pr -> pullRequestItem(pr, scope));
     }
 
     public GitActivityDtos.CommitDetails commit(Long workspaceId, Long commitId) {
@@ -684,31 +731,46 @@ public class GitActivityService {
         return projectId != null && scope.projectIds().contains(projectId);
     }
 
-    private PeriodBucket periodBucket(Instant committedAt, String granularity) {
-        LocalDate date = committedAt.atZone(BUSINESS_ZONE).toLocalDate();
-        if ("week".equals(granularity)) {
-            LocalDate start = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-            LocalDate end = start.plusDays(6);
-            int week = date.get(WeekFields.ISO.weekOfWeekBasedYear());
-            int year = date.get(WeekFields.ISO.weekBasedYear());
-            return new PeriodBucket(start.toString(), String.format(Locale.ROOT, "W%02d %d", week, year), start, end);
-        }
-        if ("month".equals(granularity)) {
-            YearMonth month = YearMonth.from(date);
-            return new PeriodBucket(month.toString(), month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)),
-                    month.atDay(1), month.atEndOfMonth());
-        }
-        return new PeriodBucket(date.toString(), date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)), date, date);
-    }
-
     private record CommitKey(Long repositoryId, String sha) { }
     private record PullRequestKey(Long repositoryId, Long externalId) { }
     private record ActivitySnapshot(List<GitCommit> commits, List<GitPullRequest> pullRequests,
                                     Instant fromTime, Instant untilTime) {
         static ActivitySnapshot empty() { return new ActivitySnapshot(List.of(), List.of(), null, null); }
+
+        /** WS-GH-03: only the activity of one synchronized repository; unchanged when {@code sourceRepositoryId} is null. */
+        ActivitySnapshot fromSource(Long sourceRepositoryId) {
+            if (sourceRepositoryId == null) return this;
+            return new ActivitySnapshot(
+                    commits.stream().filter(commit -> fromSourceRepository(commit.getRepository(), sourceRepositoryId)).toList(),
+                    pullRequests.stream().filter(pr -> fromSourceRepository(pr.getRepository(), sourceRepositoryId)).toList(),
+                    fromTime, untilTime);
+        }
+    }
+
+    /** WS-GH-03: true when {@code repository} is the projection of the synchronized repository {@code sourceRepositoryId}. */
+    static boolean fromSourceRepository(GitRepository repository, Long sourceRepositoryId) {
+        return sourceRepositoryId == null || repository != null && repository.getSourceRepository() != null
+                && sourceRepositoryId.equals(repository.getSourceRepository().getId());
+    }
+
+    /**
+     * WS-GH-03: id of the projected commit of a synchronized one, 404 outside the Workspace's root project.
+     * Without {@code sourceRepositoryId} the SHA is looked up among the root project's synchronized repositories.
+     */
+    public Long commitIdBySource(Long workspaceId, Long sourceRepositoryId, String sha) {
+        GitActivityScope scope = scopes.require(workspaceId);
+        String key = sha == null ? "" : sha.trim().toLowerCase(java.util.Locale.ROOT);
+        var found = sourceRepositoryId != null
+                ? commits.findFirstByRepository_SourceRepository_IdAndSha(sourceRepositoryId, key)
+                : commits.findFirstByRepository_RootProject_IdAndRepository_SourceRepositoryIsNotNullAndShaOrderByIdDesc(
+                        scope.rootProjectId(), key);
+        return found
+                .filter(commit -> commit.getRepository().getRootProject() != null
+                        && Objects.equals(commit.getRepository().getRootProject().getId(), scope.rootProjectId()))
+                .map(GitCommit::getId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commit was not found"));
     }
     private record TaskCounts(long total, long todo, long inProgress, long review, long done) { }
-    private record PeriodBucket(String key, String label, LocalDate startDate, LocalDate endDate) { }
 
     private static final class DeveloperAccumulator {
         private final Long developerId;
@@ -718,6 +780,7 @@ public class GitActivityService {
         private final boolean unmapped;
         private final Set<LocalDate> activityDays = new HashSet<>();
         private long commits;
+        private long mergeCommits;
         private long pullRequests;
         private long mergedPullRequests;
         private Instant lastActiveAt;
@@ -731,8 +794,9 @@ public class GitActivityService {
             this.unmapped = unmapped;
         }
 
-        private void recordCommit(Instant at) {
-            commits++;
+        private void recordCommit(Instant at, boolean merge) {
+            if (merge) mergeCommits++;
+            else commits++;
             recordActivity(at);
         }
 
@@ -758,8 +822,8 @@ public class GitActivityService {
 
         private GitActivityDtos.DeveloperActivityRow toRow() {
             return new GitActivityDtos.DeveloperActivityRow(developerId, contributorId, name, login,
-                    unmapped, commits == 0 && pullRequests == 0 && mergedPullRequests == 0, commits, pullRequests,
-                    mergedPullRequests, activityDays.size(), lastActiveAt);
+                    unmapped, commits == 0 && mergeCommits == 0 && pullRequests == 0 && mergedPullRequests == 0,
+                    commits, mergeCommits, pullRequests, mergedPullRequests, activityDays.size(), lastActiveAt);
         }
     }
 

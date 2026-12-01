@@ -1,11 +1,11 @@
-import { Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitMerge, ListChecks, Loader2 } from "lucide-react";
+import { ArrowRight, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitMerge, ListChecks, Loader2, PanelRightOpen } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/hooks/usePermissions";
 import { cn } from "@/lib/utils";
 import type { GitCommitItem, GitTaskRef } from "@/types/features/git-integration";
-import type { GitHubLinkFilter, GitHubTabPatch, GitHubTabState } from "../../github-tab.params";
+import type { GitHubLinkFilter, GitHubMergeFilter, GitHubTabPatch, GitHubTabState } from "../../github-tab.params";
 import { dayKey, formatDateTime, formatDayLabel, formatRelative } from "../../git-integration.format";
 import { apiBounds, spanLabel } from "../../insights.utils";
 import { useRecheckTaskLinks, useRepositoryCommits } from "../../useGitIntegration";
@@ -14,6 +14,7 @@ import { TaskRefChips } from "../TaskRefChips";
 import { ContributorAvatar } from "./ContributorAvatar";
 import { EmptyState, ErrorState, FilterChips, ListSkeleton, Pager, SearchBox, Segmented, type ActiveFilter } from "./ActivityControls";
 import { BranchPicker } from "./BranchPicker";
+import { ActivityFilters } from "./ActivityFilters";
 
 const PAGE_SIZE = 20;
 
@@ -22,6 +23,13 @@ const LINK_FILTERS: Array<{ id: GitHubLinkFilter | "ALL"; label: string }> = [
   { id: "ALL", label: "All" },
   { id: "LINKED", label: "Linked to tasks" },
   { id: "NEEDS_ATTENTION", label: "Needs attention" },
+];
+
+/** WS-GH-03: merge commits are listed by default (this is the history); they can be hidden or listed alone. */
+const MERGE_FILTERS: Array<{ id: GitHubMergeFilter | "ALL"; label: string }> = [
+  { id: "ALL", label: "All commits" },
+  { id: "hide", label: "No merges" },
+  { id: "only", label: "Merges only" },
 ];
 
 async function copySha(sha: string) {
@@ -37,18 +45,21 @@ async function copySha(sha: string) {
  * One commit. Author and branch are filter shortcuts; linked Task IDs open their task.
  * `compact` (Insights preview) keeps two lines: Task IDs join the meta line and "No task ID" is left out.
  */
-export function CommitRow({ commit, onAuthor, onBranch, onOpenTask, compact = false }: {
+export function CommitRow({ commit, onAuthor, onBranch, onOpenTask, onDetails, selected = false, compact = false }: {
   commit: GitCommitItem;
   onAuthor?: (author: string) => void;
   onBranch?: (branch: string) => void;
   onOpenTask?: (ref: GitTaskRef) => void;
+  /** WS-GH-03: opens the detail sheet (linked tasks, rule results). */
+  onDetails?: () => void;
+  selected?: boolean;
   compact?: boolean;
 }) {
   const author = commit.authorLogin ?? commit.authorName;
   const refs = compact ? (commit.taskRefs ?? []).filter(ref => ref.status !== "MISSING") : commit.taskRefs ?? [];
-  return <li className={cn("flex items-start gap-3 px-4 sm:px-5", compact ? "py-2" : "py-3")}>
+  return <li className={cn("flex items-start gap-3 px-4 sm:px-5", compact ? "py-2" : "py-3", selected && "bg-sky-50/70 dark:bg-sky-950/30")}>
     {commit.merge
-      ? <GitMerge className="mt-0.5 size-4 shrink-0 text-violet-500 dark:text-violet-400" aria-label="Merge commit" />
+      ? <GitMerge className="mt-0.5 size-4 shrink-0 text-orange-500 dark:text-orange-400" aria-label="Merge commit" />
       : <GitCommitHorizontal className="mt-0.5 size-4 shrink-0 text-sky-500 dark:text-sky-400" aria-hidden="true" />}
     <div className={cn("min-w-0 flex-1", compact ? "space-y-0.5" : "space-y-1")}>
       <p className={cn("break-words font-medium leading-5", compact ? "line-clamp-1 text-[13px]" : "text-sm")} title={commit.message}>{commit.headline || "(no message)"}</p>
@@ -73,6 +84,10 @@ export function CommitRow({ commit, onAuthor, onBranch, onOpenTask, compact = fa
       {!compact && <TaskRefChips refs={refs} onOpen={onOpenTask} />}
     </div>
     <div className="flex shrink-0 items-center gap-0.5">
+      {onDetails && <Button variant="ghost" size="icon" className="size-7" onClick={onDetails}
+        aria-label={`Details of commit ${commit.shortSha}`} title="Linked tasks and rule results">
+        <PanelRightOpen className="size-3.5" />
+      </Button>}
       <button type="button" onClick={() => void copySha(commit.sha)} title="Copy full SHA" aria-label={`Copy SHA of commit ${commit.shortSha}`}
         className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground">
         {commit.shortSha}<Copy className="size-3" aria-hidden="true" />
@@ -95,33 +110,39 @@ function groupByDay(commits: GitCommitItem[]) {
   return groups;
 }
 
-type CommitFilters = Pick<GitHubTabState, "q" | "author" | "branch" | "link" | "from" | "to" | "page" | "repo">;
+type CommitFilters = Pick<GitHubTabState, "q" | "author" | "branch" | "link" | "from" | "to" | "page" | "repo" | "merge" | "commit" | "sort">;
 
 /**
  * WS-GH-01: commits of the project's repository grouped by day, with sticky day headers.
  * Filters live in the URL (see `github-tab.params.ts`).
  */
-export function CommitList({ projectId, filters, onChange, onOpenTask }: {
+export function CommitList({ projectId, filters, onChange, onOpenTask, onDetails, onOpenTaskLinks }: {
   projectId: number;
   filters: CommitFilters;
   onChange: (patch: GitHubTabPatch) => void;
   onOpenTask: (ref: GitTaskRef) => void;
+  /** WS-GH-03: opens a commit in the detail sheet; absent when the viewer cannot read development insights. */
+  onDetails?: (commit: GitCommitItem) => void;
+  /** WS-GH-03: "Needs attention" commits can be linked to tasks in the Unmapped view. */
+  onOpenTaskLinks?: () => void;
 }) {
-  const { q, author, branch, link, from, to, page, repo } = filters;
+  const { q, author, branch, link, from, to, page, repo, merge, commit: selectedSha, sort } = filters;
   const query = useRepositoryCommits(projectId, {
     q: q || undefined, author, branch, link, ...apiBounds(from, to), page, size: PAGE_SIZE, repositoryId: repo,
+    merge: merge === "hide" ? "EXCLUDE" : merge === "only" ? "ONLY" : undefined,
+    sort: sort === "oldest" ? "OLDEST" : undefined,
   });
   const { hasPermission } = usePermissions();
   const recheck = useRecheckTaskLinks(projectId);
   const top = useRef<HTMLDivElement>(null);
   const data = query.data;
   const busy = query.isFetching && !query.isPending;
-  const filtered = !!(q || author || branch || link || from);
-  const clearAll = () => onChange({ q: "", author: undefined, branch: undefined, link: undefined, from: undefined, to: undefined });
+  const filtered = !!(q || author || branch || link || from || merge);
+  const clearAll = () => onChange({ q: "", author: undefined, branch: undefined, link: undefined, from: undefined, to: undefined, merge: undefined });
 
+  // WS-GH-03: developer, dates and order have their own controls; chips stay for a period picked on the Insights chart.
   const active: ActiveFilter[] = [];
-  if (from && to) active.push({ key: "date", label: "Date", value: spanLabel(from, to), onClear: () => onChange({ from: undefined, to: undefined }) });
-  if (author) active.push({ key: "author", label: "Author", value: author, onClear: () => onChange({ author: undefined }) });
+  if (from && to && from !== to) active.push({ key: "date", label: "Date", value: spanLabel(from, to), onClear: () => onChange({ from: undefined, to: undefined }) });
 
   let body: ReactNode;
   if (query.isPending) body = <ListSkeleton />;
@@ -143,6 +164,7 @@ export function CommitList({ projectId, filters, onChange, onOpenTask }: {
         </h3>
         <ul className="divide-y">
           {group.commits.map(commit => <CommitRow key={commit.id} commit={commit} onOpenTask={onOpenTask}
+            selected={commit.sha === selectedSha} onDetails={onDetails && (() => onDetails(commit))}
             onAuthor={value => onChange({ author: value })} onBranch={value => onChange({ branch: value })} />)}
         </ul>
       </section>)}
@@ -155,12 +177,23 @@ export function CommitList({ projectId, filters, onChange, onOpenTask }: {
       <BranchPicker projectId={projectId} value={branch} onChange={value => onChange({ branch: value })} />
       <Segmented label="Filter commits by task link" value={link ?? "ALL"} options={LINK_FILTERS}
         onChange={value => onChange({ link: value === "ALL" ? undefined : value })} />
+      <Segmented label="Merge commits" value={merge ?? "ALL"} options={MERGE_FILTERS}
+        onChange={value => onChange({ merge: value === "ALL" ? undefined : value })} />
       {hasPermission("GIT_INTEGRATION_MANAGE") && <Button variant="outline" size="sm" className="h-8" disabled={recheck.isPending}
         onClick={() => recheck.mutate()} title="Check unknown or other-project Task IDs again, e.g. after a task was restored or moved into this project">
         {recheck.isPending ? <Loader2 className="animate-spin" /> : <ListChecks />}Re-check task links
       </Button>}
     </div>
+    <div className="border-b px-4 py-2 sm:px-5">
+      <ActivityFilters projectId={projectId} author={author} from={from} to={to} sort={sort} dateLabel="Committed"
+        sortOptions={[{ label: "Newest first" }, { id: "oldest", label: "Oldest first" }]} onChange={onChange} />
+    </div>
     <FilterChips filters={active} onClearAll={clearAll} />
+    {link === "NEEDS_ATTENTION" && onOpenTaskLinks && data && data.totalElements > 0 && <div role="note"
+      className="flex flex-wrap items-center justify-between gap-2 border-b bg-amber-50/70 px-4 py-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 sm:px-5">
+      <span>{data.totalElements} {data.totalElements === 1 ? "commit needs" : "commits need"} a task link.</span>
+      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={onOpenTaskLinks}>Link them in Unmapped<ArrowRight /></Button>
+    </div>}
     {body}
     <Pager data={data} page={page} busy={busy} onPage={next => {
       onChange({ page: next });

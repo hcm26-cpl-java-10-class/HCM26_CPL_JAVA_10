@@ -39,8 +39,26 @@ public class GitReviewAnalyticsService {
 
     public GitActivityDtos.CodeReviewAnalytics report(Long workspaceId, Long projectId,
                                                        Long developerId, LocalDate from, LocalDate to) {
+        return report(workspaceId, projectId, developerId, null, from, to);
+    }
+
+    public GitActivityDtos.CodeReviewAnalytics report(Long workspaceId, Long projectId, Long developerId,
+                                                       Long contributorId, LocalDate from, LocalDate to) {
+        return report(workspaceId, projectId, developerId, contributorId, from, to, null);
+    }
+
+    /**
+     * {@code contributorId} selects a reviewer whose GitHub account is not mapped to an LMS account.
+     * WS-GH-03: {@code sourceRepositoryId} narrows the reviews to one synchronized repository of the project.
+     */
+    public GitActivityDtos.CodeReviewAnalytics report(Long workspaceId, Long projectId, Long developerId,
+                                                       Long contributorId, LocalDate from, LocalDate to,
+                                                       Long sourceRepositoryId) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start date must not be after end date");
+        }
+        if (developerId != null && contributorId != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a developer or contributor filter, not both");
         }
         GitActivityScope scope = scopes.require(workspaceId);
         if (projectId != null && !scope.projectIds().contains(projectId)) {
@@ -59,6 +77,7 @@ public class GitReviewAnalyticsService {
                 null, projectId, null);
         Map<ReviewKey, GitPullRequest> unique = new LinkedHashMap<>();
         for (GitPullRequest request : visible) {
+            if (!GitActivityService.fromSourceRepository(request.getRepository(), sourceRepositoryId)) continue;
             unique.putIfAbsent(new ReviewKey(request.getRepository().getId(), request.getExternalId()), request);
         }
 
@@ -73,6 +92,8 @@ public class GitReviewAnalyticsService {
             if (request.getId() == null) continue;
             List<EligibleReview> eligible = reviews.findAllByPullRequest_IdOrderBySubmittedAtAscIdAsc(request.getId()).stream()
                     .filter(review -> eligible(scope, allowedReviewers, review, developerId, fromTime, untilTime))
+                    .filter(review -> contributorId == null
+                            || contributorId.equals(review.getReviewerContributor().getId()))
                     .map(EligibleReview::new)
                     .toList();
             if (eligible.isEmpty()) continue;
