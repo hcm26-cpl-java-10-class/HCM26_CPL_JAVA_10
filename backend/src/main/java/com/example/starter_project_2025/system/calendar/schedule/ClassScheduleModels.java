@@ -20,6 +20,12 @@ public final class ClassScheduleModels {
             List<String> holidays
     ) {}
 
+    public record SyllabusSessionDTO(
+            int sessionNumber,
+            String title,
+            double durationHours
+    ) {}
+
     public record CourseScheduleDTO(
             Long id,
             String code,
@@ -27,7 +33,8 @@ public final class ClassScheduleModels {
             String version,
             Integer durationHours,
             int orderIndex,
-            int slotsNeeded
+            int slotsNeeded,
+            List<SyllabusSessionDTO> syllabusSessions
     ) {}
 
     public record ProgramScheduleDTO(
