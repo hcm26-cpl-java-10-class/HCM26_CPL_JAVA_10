@@ -14,6 +14,8 @@ import { RepositoryLabelChip } from "../RepositoryManagement";
 import { TaskRefChips } from "../TaskRefChips";
 import { EmptyState, ErrorState, ListSkeleton, Pager, SearchBox, Segmented } from "./ActivityControls";
 import { PullRequestDetail } from "./PullRequestDetail";
+import { ActivityFilters } from "./ActivityFilters";
+import { apiBounds } from "../../insights.utils";
 
 const PAGE_SIZE = 20;
 const LARGE = "(min-width: 1024px)";
@@ -56,7 +58,7 @@ function PullRequestRow({ pr, selected, onSelect, onOpenTask }: {
   </li>;
 }
 
-type PullRequestFilters = Pick<GitHubTabState, "q" | "state" | "pr" | "page" | "repo">;
+type PullRequestFilters = Pick<GitHubTabState, "q" | "state" | "pr" | "page" | "repo" | "author" | "from" | "to" | "sort">;
 
 /**
  * WS-GH-01: pull requests as master–detail. On large screens the detail of the selected
@@ -69,12 +71,14 @@ export function PullRequestsView({ projectId, filters, onChange, onOpenTask }: {
   onChange: (patch: GitHubTabPatch) => void;
   onOpenTask: (ref: GitTaskRef) => void;
 }) {
-  const { q, state, pr, page, repo } = filters;
+  const { q, state, pr, page, repo, author, from, to, sort } = filters;
   // US-SY-02 AC05: an empty list while the first import runs says so instead of "No pull requests yet".
   const repository = useProjectRepository(projectId);
   const importing = syncInProgress(repository.data) && (repository.data?.repository?.pullRequestCount ?? 0) === 0;
   const large = useMediaQuery(LARGE);
-  const query = useRepositoryPullRequests(projectId, { q: q || undefined, state, page, size: PAGE_SIZE, repositoryId: repo });
+  const query = useRepositoryPullRequests(projectId, { q: q || undefined, state, page, size: PAGE_SIZE, repositoryId: repo,
+    author, ...apiBounds(from, to), sort: sort === "newest" ? "NEWEST" : sort === "oldest" ? "OLDEST" : undefined });
+  const filtered = !!(q || state || author || from);
   const top = useRef<HTMLDivElement>(null);
   const data = query.data;
   const items = data?.items ?? [];
@@ -101,8 +105,8 @@ export function PullRequestsView({ projectId, filters, onChange, onOpenTask }: {
   else if (items.length === 0) {
     body = page > 0 && (data?.totalElements ?? 0) > 0
       ? <EmptyState action={<Button variant="outline" size="sm" onClick={() => onChange({ page: 0 })}>Go to the first page</Button>}>This page is empty.</EmptyState>
-      : q || state
-        ? <EmptyState action={<Button variant="outline" size="sm" onClick={() => onChange({ q: "", state: undefined })}>Clear filters</Button>}>No pull requests match these filters.</EmptyState>
+      : filtered
+        ? <EmptyState action={<Button variant="outline" size="sm" onClick={() => onChange({ q: "", state: undefined, author: undefined, from: undefined, to: undefined })}>Clear filters</Button>}>No pull requests match these filters.</EmptyState>
         : importing
           ? <EmptyState>Importing pull requests and reviews from GitHub…</EmptyState>
           : <EmptyState>
@@ -120,6 +124,12 @@ export function PullRequestsView({ projectId, filters, onChange, onOpenTask }: {
       <SearchBox value={q} onCommit={value => onChange({ q: value })} placeholder="Search title or #number" label="Search pull requests" />
       <Segmented label="Filter pull requests" value={state ?? "ALL"} options={PR_FILTERS}
         onChange={value => onChange({ state: value === "ALL" ? undefined : value })} />
+    </div>
+    {/* WS-GH-03: the developer, date and order filters of the former Git Activity tab. */}
+    <div className="border-b px-4 py-2 sm:px-5">
+      <ActivityFilters projectId={projectId} author={author} from={from} to={to} sort={sort} dateLabel="Created"
+        sortOptions={[{ label: "Recently updated" }, { id: "newest", label: "Newest created" }, { id: "oldest", label: "Oldest created" }]}
+        onChange={patch => onChange({ ...patch, pr: undefined })} />
     </div>
     {body}
     <Pager data={data} page={page} busy={busy} onPage={next => {

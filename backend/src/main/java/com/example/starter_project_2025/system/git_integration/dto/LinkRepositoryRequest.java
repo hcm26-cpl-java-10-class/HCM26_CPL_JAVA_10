@@ -11,6 +11,6 @@ import jakarta.validation.constraints.Positive;
  * @param externalId     GitHub's numeric repository id
  */
 public record LinkRepositoryRequest(
-        @NotNull(message = "Vui lòng chọn kết nối GitHub") @Positive Long installationId,
-        @NotNull(message = "Vui lòng chọn repository") @Positive Long externalId) {
+        @NotNull(message = "Choose a GitHub connection") @Positive Long installationId,
+        @NotNull(message = "Choose a repository") @Positive Long externalId) {
 }

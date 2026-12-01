@@ -48,10 +48,10 @@ public class GitActivityDemoExpansion {
     static final int COMMITS_PER_PROJECT = 36;
     static final int PULL_REQUESTS_PER_PROJECT = 12;
     private static final List<String> CHANGES = List.of(
-            "thêm màn hình danh sách", "kiểm tra dữ liệu đầu vào", "hoàn thiện API chi tiết",
-            "sửa bộ lọc tìm kiếm", "bổ sung kiểm thử phân quyền", "cập nhật hướng dẫn cài đặt",
-            "xử lý trạng thái đang tải", "tối ưu truy vấn dữ liệu", "thêm xác nhận thao tác",
-            "sửa hiển thị trên điện thoại", "bổ sung thông báo lỗi", "hoàn thiện luồng tích hợp");
+            "add the list screen", "validate input data", "complete the detail API",
+            "fix the search filter", "add permission tests", "update the setup guide",
+            "handle the loading state", "optimize data queries", "add action confirmation",
+            "fix the mobile layout", "add error messages", "complete the integration flow");
     private static final List<String> TYPES = List.of("feat", "fix", "feat", "fix", "test", "docs",
             "feat", "refactor", "feat", "fix", "fix", "test");
     private final ProjectRepository projects;
@@ -90,11 +90,11 @@ public class GitActivityDemoExpansion {
 
     private List<SprintBacklog> createSampleTasks(Project project) {
         List<SprintBacklog> result = new ArrayList<>();
-        for (String title : List.of("Thiết kế API", "Xây dựng giao diện", "Kiểm thử tích hợp")) {
+        for (String title : List.of("Design the API", "Build the user interface", "Integration testing")) {
             SprintBacklog task = new SprintBacklog();
             task.setProjectId(project.getId());
             task.setTitle("Git demo: " + title);
-            task.setDescription("Dữ liệu mẫu Git Activity để thử liên kết commit và pull request với công việc.");
+            task.setDescription("Git activity sample data for trying out commit and pull request links to tasks.");
             task.setStatus(SprintBacklogStatus.TODO);
             result.add(tasks.saveAndFlush(task));
         }
@@ -156,7 +156,7 @@ public class GitActivityDemoExpansion {
                     + " · " + project.getName() + " TASK-" + task.getId();
             // Include good messages, missing/invalid Task IDs, merge commits and bots for the filters.
             if (i % 12 == 8) message = "update module " + project.getName();
-            if (i % 12 == 9) message = "fix(module): xử lý thông báo TASK-999999999";
+            if (i % 12 == 9) message = "fix(module): handle notifications TASK-999999999";
             GitCommit commit = new GitCommit();
             commit.setRepository(repository);
             commit.setSha(sha);
@@ -190,8 +190,8 @@ public class GitActivityDemoExpansion {
             pr.setExternalId(externalId);
             pr.setNumber(Math.toIntExact(1_000 + project.getId() * 100 + i));
             pr.setTitle(TYPES.get(i) + "(module): " + CHANGES.get(i) + " · " + project.getName());
-            pr.setBody("Dữ liệu mẫu Git Activity.\n\nCông việc: TASK-" + task.getId()
-                    + "\nThay đổi: " + CHANGES.get(i) + ".\nĐã kiểm tra luồng chính và các trường hợp nhập sai dữ liệu.");
+            pr.setBody("Git activity sample data.\n\nTask: TASK-" + task.getId()
+                    + "\nChange: " + CHANGES.get(i) + ".\nChecked the main flow and invalid input cases.");
             pr.setAuthorContributor(author);
             pr.setState(state);
             pr.setDraft(state == GitPullRequestState.OPEN && i % 8 == 6);

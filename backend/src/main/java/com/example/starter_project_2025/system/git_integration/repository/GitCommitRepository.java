@@ -41,6 +41,9 @@ public interface GitCommitRepository extends JpaRepository<GitCommit, Long>, Jpa
     /** GI-05: commits of all the connections of a project. */
     long countByRepository_IdIn(Collection<Long> repositoryIds);
 
+    /** WS-GH-03: merge commits (more than one parent) of all the connections of a project. */
+    long countByRepository_IdInAndParentCountGreaterThan(Collection<Long> repositoryIds, Integer parentCount);
+
     /** GI-05: commits per connection, as rows of (repositoryId, count). */
     @Query("select c.repository.id, count(c) from GitCommit c where c.repository.id in :repositoryIds group by c.repository.id")
     List<Object[]> countGroupedByRepository(@Param("repositoryIds") Collection<Long> repositoryIds);
@@ -58,12 +61,16 @@ public interface GitCommitRepository extends JpaRepository<GitCommit, Long>, Jpa
     /** WS-GH-02: commits of one calendar day. */
     interface DayCountRow {
         LocalDate getDay();
+        /** Every commit of the day, merge commits included. */
         Long getCount();
+        /** WS-GH-03: merge commits of the day (more than one parent). */
+        Long getMerges();
     }
 
     /** WS-GH-02: commits of {@code [from, to)} per calendar day (days without commits are absent). */
     @Query("""
-            select cast(c.committedAt as LocalDate) as day, count(c) as count
+            select cast(c.committedAt as LocalDate) as day, count(c) as count,
+                   sum(case when c.parentCount > 1 then 1 else 0 end) as merges
               from GitCommit c
              where c.repository.id in :repositoryIds and c.committedAt >= :from and c.committedAt < :to
              group by cast(c.committedAt as LocalDate)""")
@@ -76,12 +83,13 @@ public interface GitCommitRepository extends JpaRepository<GitCommit, Long>, Jpa
      */
     @Query("""
             select c.authorGithubId as githubId, c.authorEmail as email, c.authorLogin as login, c.authorName as name,
-                   count(c) as count, min(c.committedAt) as firstAt, max(c.committedAt) as lastAt
+                   count(c) as count, sum(case when c.parentCount > 1 then 1 else 0 end) as merges,
+                   min(c.committedAt) as firstAt, max(c.committedAt) as lastAt
               from GitCommit c
              where c.repository.id in :repositoryIds and c.committedAt >= :from and c.committedAt < :to
              group by c.authorGithubId, c.authorEmail, c.authorLogin, c.authorName
              order by max(c.committedAt) desc""")
-    List<AuthorActivityRow> authorsBetween(@Param("repositoryIds") Collection<Long> repositoryIds,
+    List<PeriodAuthorRow> authorsBetween(@Param("repositoryIds") Collection<Long> repositoryIds,
                                            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     /** WS-GH-02: branches the commits of {@code [from, to)} were first pushed to, latest activity first. */
@@ -108,6 +116,11 @@ public interface GitCommitRepository extends JpaRepository<GitCommit, Long>, Jpa
         Long getCount();
         LocalDateTime getFirstAt();
         LocalDateTime getLastAt();
+    }
+
+    /** WS-GH-03: an author identity of a period, with how many of its commits ({@link #getCount()}) are merges. */
+    interface PeriodAuthorRow extends AuthorActivityRow {
+        Long getMerges();
     }
 
     @Query("""

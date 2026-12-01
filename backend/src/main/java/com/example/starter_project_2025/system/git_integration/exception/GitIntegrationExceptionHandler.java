@@ -54,13 +54,13 @@ public class GitIntegrationExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<GitIntegrationErrorResponse> unauthenticated(AuthenticationException ex) {
-        return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Vui lòng đăng nhập");
+        return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Please sign in");
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<GitIntegrationErrorResponse> forbidden(AccessDeniedException ex) {
         return error(HttpStatus.FORBIDDEN, "GIT_INTEGRATION_FORBIDDEN",
-                "Bạn không có quyền truy cập Git Integration");
+                "You do not have access to Git Integration");
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -82,23 +82,23 @@ public class GitIntegrationExceptionHandler {
                         .forEach(field -> errors.putIfAbsent(field.getField(), field.getDefaultMessage()));
             }
             return ResponseEntity.badRequest().body(new GitIntegrationErrorResponse(HttpStatus.BAD_REQUEST.value(),
-                    "GIT_REQUEST_INVALID", "Dữ liệu yêu cầu không hợp lệ", LocalDateTime.now(),
+                    "GIT_REQUEST_INVALID", "The request data is invalid", LocalDateTime.now(),
                     CorrelationIdFilter.currentId(), null, null, null, errors.isEmpty() ? null : errors));
         }
-        return error(HttpStatus.BAD_REQUEST, "GIT_CALLBACK_INVALID", "Dữ liệu callback không hợp lệ");
+        return error(HttpStatus.BAD_REQUEST, "GIT_CALLBACK_INVALID", "The callback data is invalid");
     }
 
     /** SY-04: a query parameter of the wrong type, e.g. an unknown status. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<GitIntegrationErrorResponse> badParameter(MethodArgumentTypeMismatchException ex) {
-        return error(HttpStatus.BAD_REQUEST, "GIT_REQUEST_INVALID", "Tham số không hợp lệ: " + ex.getName());
+        return error(HttpStatus.BAD_REQUEST, "GIT_REQUEST_INVALID", "Invalid parameter: " + ex.getName());
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<GitIntegrationErrorResponse> unexpected(Exception ex) {
         log.error("Unexpected Git Integration error ({})", ex.getClass().getSimpleName(), ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "GIT_INTEGRATION_ERROR",
-                "Đã xảy ra lỗi khi xử lý kết nối GitHub");
+                "Something went wrong while processing the GitHub connection");
     }
 
     private static ResponseEntity<GitIntegrationErrorResponse> error(HttpStatus status, String code, String message) {

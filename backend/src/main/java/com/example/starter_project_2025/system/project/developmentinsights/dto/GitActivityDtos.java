@@ -21,23 +21,15 @@ public final class GitActivityDtos {
 
     public record FilterDeveloper(Long id, String name, String login) { }
 
-    public record FilterOptions(List<FilterProject> projects, List<FilterDeveloper> developers) { }
+    /**
+     * A GitHub account that is not mapped to an LMS account yet. Every Git Activity tab filters it by
+     * {@code contributorId}; {@code hasCommits} / {@code hasPullRequests} say which tabs it has activity in.
+     */
+    public record FilterContributor(Long id, String name, String login, boolean bot,
+                                    boolean hasCommits, boolean hasPullRequests) { }
 
-    public record CommitTrendPoint(String key, String label, LocalDate startDate,
-                                   LocalDate endDate, long commits) { }
-
-    public record CommitDeveloperBreakdown(Long developerId, Long contributorId,
-                                           String name, String login, boolean unmapped,
-                                           boolean bot, long commits) { }
-
-    public record CommitBranchBreakdown(String branch, String label, long commits) { }
-
-    public record CommitAnalytics(long totalCommits, String granularity,
-                                  List<CommitTrendPoint> trend,
-                                  List<CommitDeveloperBreakdown> developers,
-                                  List<CommitBranchBreakdown> branches,
-                                  List<String> branchOptions,
-                                  long unmappedContributorCommits) { }
+    public record FilterOptions(List<FilterProject> projects, List<FilterDeveloper> developers,
+                                List<FilterContributor> contributors) { }
 
     public record PullRequestDeveloperBreakdown(Long developerId, Long contributorId,
                                                  String name, String login, boolean unmapped,
@@ -46,7 +38,6 @@ public final class GitActivityDtos {
 
     public record PullRequestAnalytics(long total, long open, long merged,
                                        long closedWithoutMerge, Double averageMergeHours,
-                                       Double medianMergeHours,
                                        List<PullRequestDeveloperBreakdown> developers) { }
 
     public record ReviewedPullRequest(Long id, Integer number, String title, String state,
@@ -64,12 +55,12 @@ public final class GitActivityDtos {
 
     public record DeveloperActivityRow(Long developerId, Long contributorId,
                                        String name, String login, boolean unmapped,
-                                       boolean noActivity, long commits, long pullRequests,
-                                       long mergedPullRequests, long activeDays,
+                                       boolean noActivity, long commits, long mergeCommits,
+                                       long pullRequests, long mergedPullRequests, long activeDays,
                                        Instant lastActiveAt) { }
 
     public record DeveloperActivity(List<DeveloperActivityRow> developers,
-                                    long totalCommits, long totalPullRequests,
+                                    long totalCommits, long mergeCommits, long totalPullRequests,
                                     long mergedPullRequests) { }
 
     public record SprintOption(Long id, Long projectId, String name,
@@ -77,11 +68,16 @@ public final class GitActivityDtos {
                                java.time.LocalDateTime endDate) { }
 
     public record ReportOptions(List<FilterProject> projects, List<SprintOption> sprints,
-                                List<FilterDeveloper> developers) { }
+                                List<FilterDeveloper> developers, List<FilterContributor> contributors) { }
 
-    public record GitActivitySummary(long totalCommits, long totalPullRequests,
+    /** {@code totalCommits} counts regular (non-merge) commits; merge commits are reported separately. */
+    public record GitActivitySummary(long totalCommits, long mergeCommits, long totalPullRequests,
                                      long mergedPullRequests, long openPullRequests,
                                      long closedWithoutMergePullRequests) { }
+
+    /** One bucket (day, ISO week or month) of the report commit trend. */
+    public record ActivityTrendPoint(String label, java.time.LocalDate startDate,
+                                     long commits, long mergeCommits) { }
 
     public record SprintOverview(Long sprintId, String name, java.time.LocalDateTime startDate,
                                  java.time.LocalDateTime endDate, long totalTasks,
@@ -96,6 +92,7 @@ public final class GitActivityDtos {
                                           GitActivitySummary gitActivity,
                                           TaskTraceability taskTraceability,
                                           List<DeveloperActivityRow> developerActivity,
+                                          List<ActivityTrendPoint> activityTrend,
                                           boolean repositoryConfigured,
                                           boolean mockData) { }
 
@@ -107,7 +104,8 @@ public final class GitActivityDtos {
                                            long reviewTasks, long doneTasks,
                                            GitActivitySummary gitActivity,
                                            TaskTraceability taskTraceability,
-                                           List<DeveloperActivityRow> developerActivity) { }
+                                           List<DeveloperActivityRow> developerActivity,
+                                           List<ActivityTrendPoint> activityTrend) { }
 
     public record TaskContext(Long taskId, Long projectId, String projectName, String title, String status) { }
 
@@ -116,6 +114,20 @@ public final class GitActivityDtos {
     public record CommitItem(Long id, String sha, String shortSha, String message,
                              String authorName, String authorLogin, Instant committedAt,
                              String branch, String htmlUrl, List<TaskLink> tasks) { }
+
+    /** WS-GH-03: latest saved result of one enabled development rule for a commit. */
+    public record CommitRuleResult(
+            com.example.starter_project_2025.system.project.developmentinsights.domain.GitDevelopmentRuleType type,
+            int ruleVersion,
+            com.example.starter_project_2025.system.project.developmentinsights.domain.GitCommitValidationStatus status,
+            String reason, String details, Instant evaluatedAt) { }
+
+    /**
+     * WS-GH-03: a synchronized commit opened from the GitHub tab: its details, linked tasks and rule results.
+     * {@code validations} is empty for a merge commit (never evaluated) or while no rule is enabled.
+     */
+    public record SourceCommitDetails(CommitDetails commit, boolean mergeCommit, boolean rulesEnabled,
+                                      List<CommitRuleResult> validations) { }
 
     public record CommitDetails(Long id, String sha, String message, String authorName,
                                 String authorLogin, Instant committedAt, String branch,

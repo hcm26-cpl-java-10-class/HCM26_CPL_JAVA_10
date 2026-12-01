@@ -136,6 +136,7 @@ export const CHART_COLORS = {
   bar: "var(--gh-chart-bar)",
   barActive: "var(--gh-chart-bar-active)",
   merged: "var(--gh-chart-merged)",
+  mergeCommit: "var(--gh-chart-merge-commit)",
   grid: "var(--gh-chart-grid)",
   surface: "var(--card)",
 } as const;

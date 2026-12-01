@@ -1,24 +1,29 @@
 import { useGitActivityParam } from "./git-activity-url-context";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
 import { Download, FileBarChart2, LoaderCircle } from "lucide-react";
-import { workspaceGitApi, type GitDeveloperActivityRow, type GitProjectDevelopmentReport,
-  type GitSprintDevelopmentReport, type GitTaskTraceability } from "@/api/features/workspace-git.api";
+import {
+  workspaceGitApi, type GitActivitySummary, type GitActivityTrendPoint, type GitDeveloperActivityRow,
+  type GitTaskTraceability, type GitUnmappedActivityType,
+} from "@/api/features/workspace-git.api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePermissions } from "@/hooks/usePermissions";
+import { Segmented } from "@/pages/management/git-integration/components/activity/ActivityControls";
+import { DateRangeFilter } from "@/pages/management/git-integration/components/activity/DateRangeFilter";
+import { DeveloperActivityTable } from "./DeveloperActivityTable";
+import { REPORT_COLORS } from "./developer-activity";
+import { GitDeveloperSelect } from "./GitDeveloperSelect";
+import { CommitTrendChart, DeveloperCommitsChart, DonutChart, TraceabilityChart } from "./GitReportCharts";
+import { InsightError, InsightPanel, KpiStrip } from "./InsightPanel";
+import { errorMessage } from "./validation-status";
 import { WorkspaceEmptyState } from "./workspace.shared";
-import { GitDevelopmentComplianceWorkspacePanel } from "./GitDevelopmentComplianceWorkspacePanel";
-import { GitListPagination } from "./GitListPagination";
 
 type ReportView = "project" | "sprint";
+const ALL = "__all";
 
 function formatDate(value?: string | null) {
   if (!value) return "—";
@@ -26,23 +31,38 @@ function formatDate(value?: string | null) {
   return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(date);
 }
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Could not load the development report.";
+/** What the screen shows of a project or a sprint report. */
+interface ReportModel {
+  title: string;
+  subtitle?: string;
+  mockData: boolean;
+  repositoryConfigured: boolean;
+  git: GitActivitySummary;
+  trace: GitTaskTraceability;
+  tasks: { total: number; todo: number; inProgress: number; review: number; done: number; unfinished?: number };
+  developers: GitDeveloperActivityRow[];
+  trend: GitActivityTrendPoint[];
 }
 
-export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProjectId, showCompliance = true }: {
+/**
+ * WS-GH-03: Reports view of the GitHub tab — a project or sprint development report on screen with the same
+ * headline numbers, charts, developer table and order as its PDF/Excel export.
+ */
+export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProjectId, chart = "bar", onOpenUnmapped }: {
   workspaceId: number;
   initialProjectId?: number;
-  showCompliance?: boolean;
+  /** Style of the commit trend chart (the tab's choice). */
+  chart?: "bar" | "line";
+  /** Opens the Unmapped view for a type of activity. */
+  onOpenUnmapped: (type: Exclude<GitUnmappedActivityType, "ALL">) => void;
 }) {
   const { user, activeRole, hasPermission } = usePermissions();
-  const [params, setParams] = useSearchParams();
-  const requestedReport = params.get("report");
-  const view: ReportView = requestedReport === "sprint" ? "sprint" : "project";
+  const [view, setView] = useGitActivityParam<ReportView>("gitReportType", "project");
   const [projectId, setProjectId] = useGitActivityParam<number | undefined>("gitReportProjectId", initialProjectId, "number");
   const [sprintId, setSprintId] = useGitActivityParam<number | undefined>("gitReportSprintId", undefined, "number");
   const [sprintProjectId, setSprintProjectId] = useGitActivityParam<number | undefined>("gitReportSprintProjectId", undefined, "number");
   const [developerId, setDeveloperId] = useGitActivityParam<number | undefined>("gitReportDeveloperId", undefined, "number");
+  const [contributorId, setContributorId] = useGitActivityParam<number | undefined>("gitReportContributorId", undefined, "number");
   const [from, setFrom] = useGitActivityParam<string>("gitReportFrom", "");
   const [to, setTo] = useGitActivityParam<string>("gitReportTo", "");
   const [exporting, setExporting] = useState<"PDF" | "EXCEL" | null>(null);
@@ -65,9 +85,9 @@ export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProject
     retry: false,
   });
   const projectReport = useQuery({
-    queryKey: ["git-activity", "project-report", workspaceId, user.email, activeRole, projectId, sprintId, developerId, from, to],
+    queryKey: ["git-activity", "project-report", workspaceId, user.email, activeRole, projectId, sprintId, developerId, contributorId, from, to],
     queryFn: ({ signal }) => workspaceGitApi.projectDevelopmentReport(workspaceId, {
-      projectId, sprintId, developerId, from: from || undefined, to: to || undefined,
+      projectId, sprintId, developerId, contributorId, from: from || undefined, to: to || undefined,
     }, signal),
     enabled: view === "project",
     retry: false,
@@ -78,22 +98,37 @@ export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProject
     enabled: view === "sprint" && selectedSprintId != null,
     retry: false,
   });
-  useEffect(() => {
-    if (requestedReport !== "sprint" || !sprintReport.isSuccess) return;
-    const frame = window.requestAnimationFrame(() => document.getElementById("git-development-reports")
-      ?.scrollIntoView({ block: "start", behavior: "smooth" }));
-    return () => window.cancelAnimationFrame(frame);
-  }, [requestedReport, sprintReport.isSuccess]);
   const selectedProjectName = options.data?.projects.find(project => project.id === projectId)?.name;
-  const reportReady = view === "sprint" ? sprintReport.isSuccess : projectReport.isSuccess;
+  const current = view === "sprint" ? sprintReport : projectReport;
+  const model: ReportModel | undefined = view === "sprint"
+    ? sprintReport.data && {
+      title: sprintReport.data.sprintOverview.name,
+      subtitle: `${formatDate(sprintReport.data.sprintOverview.startDate)} – ${formatDate(sprintReport.data.sprintOverview.endDate)}`,
+      mockData: sprintReport.data.mockData, repositoryConfigured: sprintReport.data.repositoryConfigured,
+      git: sprintReport.data.gitActivity, trace: sprintReport.data.taskTraceability,
+      tasks: { total: sprintReport.data.sprintOverview.totalTasks, todo: sprintReport.data.sprintOverview.todoTasks,
+        inProgress: sprintReport.data.sprintOverview.inProgressTasks, review: sprintReport.data.sprintOverview.reviewTasks,
+        done: sprintReport.data.sprintOverview.doneTasks, unfinished: sprintReport.data.sprintOverview.unfinishedTasks },
+      developers: sprintReport.data.developerActivity, trend: sprintReport.data.activityTrend ?? [],
+    }
+    : projectReport.data && {
+      title: projectReport.data.projectName ?? selectedProjectName ?? "Project overview",
+      subtitle: from || to ? `${from ? formatDate(from) : "Start"} – ${to ? formatDate(to) : "today"}` : "All time",
+      mockData: projectReport.data.mockData, repositoryConfigured: projectReport.data.repositoryConfigured,
+      git: projectReport.data.gitActivity, trace: projectReport.data.taskTraceability,
+      tasks: { total: projectReport.data.totalTasks, todo: projectReport.data.todoTasks, inProgress: projectReport.data.inProgressTasks,
+        review: projectReport.data.reviewTasks, done: projectReport.data.doneTasks },
+      developers: projectReport.data.developerActivity, trend: projectReport.data.activityTrend ?? [],
+    };
+  const canExport = hasPermission("PROJECT_REPORT_EXPORT");
   const exportReport = async (format: "PDF" | "EXCEL") => {
-    if (!reportReady || exporting) return;
+    if (!model || exporting) return;
     setExporting(format);
     try {
       const response = view === "sprint"
         ? await workspaceGitApi.exportSprintDevelopmentReport(workspaceId, selectedSprintId!, format)
         : await workspaceGitApi.exportProjectDevelopmentReport(workspaceId, {
-          projectId, sprintId, developerId, from: from || undefined, to: to || undefined, format,
+          projectId, sprintId, developerId, contributorId, from: from || undefined, to: to || undefined, format,
         });
       const blobUrl = URL.createObjectURL(response.data);
       const anchor = document.createElement("a");
@@ -106,183 +141,145 @@ export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProject
       URL.revokeObjectURL(blobUrl);
       toast.success((format === "PDF" ? "PDF" : "Excel") + " report downloaded.");
     } catch {
-      toast.error("Could not export this report. Check Workspace access and retry.");
+      toast.error("The report could not be exported. Check your workspace access and try again.");
     } finally {
       setExporting(null);
     }
   };
+  const exportButton = (format: "PDF" | "EXCEL") => <Button type="button" size="sm" variant="outline"
+    disabled={!model || exporting !== null || !canExport} title={canExport ? undefined : "Exporting needs the report export permission"}
+    onClick={() => void exportReport(format)}>
+    {exporting === format ? <LoaderCircle className="animate-spin" /> : <Download />}{format === "PDF" ? "Export PDF" : "Export Excel"}
+  </Button>;
 
-  return <Card id="git-development-reports">
-    <CardHeader className="space-y-3">
-      <div>
-        <CardTitle className="flex items-center gap-2 text-base"><FileBarChart2 className="size-4" />Development Reports</CardTitle>
-        <CardDescription>Project and Sprint reports use Workspace-authorized Git, Task and member data.</CardDescription>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Select value={view} onValueChange={value => { if (value === "project" || value === "sprint") {
-          setParams(previous => { const next = new URLSearchParams(previous); next.set("report", value); return next; }, { replace: true });
-        } }}>
-          <SelectTrigger aria-label="Report type" className="w-48"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="project">Project report</SelectItem><SelectItem value="sprint">Sprint report</SelectItem></SelectContent>
-        </Select>
-        <Select value={projectId?.toString() ?? "all"} onValueChange={value => {
-          setProjectId(value === "all" ? undefined : Number(value)); setSprintId(undefined);
-          setSprintProjectId(undefined); setDeveloperId(undefined);
-        }}>
-          <SelectTrigger aria-label="Filter report by Project" className="w-56"><SelectValue placeholder="All Projects" /></SelectTrigger>
-          <SelectContent><SelectItem value="all">All Projects</SelectItem>
-            {(options.data?.projects ?? []).map(project => <SelectItem key={project.id} value={String(project.id)}>{project.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={selectedSprintId?.toString() ?? "all"} onValueChange={value => {
-          const selectedSprint = value === "all" ? undefined : sprintOptions.find(sprint => sprint.id === Number(value));
-          setSprintId(selectedSprint?.id); setSprintProjectId(selectedSprint?.projectId); setDeveloperId(undefined);
-        }}>
-          <SelectTrigger aria-label="Filter report by Sprint" className="w-56"><SelectValue placeholder="All Sprints" /></SelectTrigger>
-          <SelectContent>{view === "project" && <SelectItem value="all">All Sprints</SelectItem>}
-            {sprintOptions.map(sprint => <SelectItem key={sprint.id} value={String(sprint.id)}>{sprint.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        {view === "project" && <>
-          <Select value={developerId?.toString() ?? "all"} onValueChange={value => setDeveloperId(value === "all" ? undefined : Number(value))}
-            disabled={developerOptions.isPending}>
-            <SelectTrigger aria-label="Filter report by developer" className="w-56"><SelectValue placeholder="All developers" /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All developers</SelectItem>
-              {(developerOptions.data?.developers ?? []).map(developer => <SelectItem key={developer.id} value={String(developer.id)}>
-                {developer.name}{developer.login ? ` (@${developer.login})` : ""}
-              </SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Input aria-label="Report from date" type="date" value={from} onChange={event => setFrom(event.target.value)} className="w-40" />
-          <Input aria-label="Report to date" type="date" value={to} onChange={event => setTo(event.target.value)} className="w-40" />
-        </>}
-      </div>
-    </CardHeader>
-    <CardContent className="space-y-4">
-      {reportReady && <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={exporting !== null || !hasPermission("PROJECT_REPORT_EXPORT")}
-          onClick={() => void exportReport("PDF")}>
-          {exporting === "PDF" ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
-          Export PDF
-        </Button>
-        <Button type="button" size="sm" variant="outline" disabled={exporting !== null || !hasPermission("PROJECT_REPORT_EXPORT")}
-          onClick={() => void exportReport("EXCEL")}>
-          {exporting === "EXCEL" ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
-          Export Excel
-        </Button>
-      </div>}
-      {view === "sprint" ? selectedSprintId == null
-        ? <WorkspaceEmptyState icon={FileBarChart2} title="Select a Sprint" description="Choose a Sprint to view its development report." compact />
-        : sprintReport.isPending ? <ReportSkeleton />
-          : sprintReport.isError ? <ReportError message={errorMessage(sprintReport.error)} retry={() => void sprintReport.refetch()} />
-            : sprintReport.data && <SprintReport report={sprintReport.data} />
-        : <>
-            {projectReport.isPending ? <ReportSkeleton />
-              : projectReport.isError ? <ReportError message={errorMessage(projectReport.error)} retry={() => void projectReport.refetch()} />
-                : projectReport.data && <ProjectReport report={projectReport.data} selectedProjectName={selectedProjectName} />}
-            {showCompliance && <GitDevelopmentComplianceWorkspacePanel workspaceId={workspaceId} />}
-          </>}
-    </CardContent>
-  </Card>;
+  return <InsightPanel icon={FileBarChart2} title="Reports"
+    description="A project or sprint development report from the workspace's Git, task and member data — the same numbers as the PDF and Excel export."
+    actions={<>{exportButton("PDF")}{exportButton("EXCEL")}</>}
+    toolbar={<>
+      <Segmented label="Report type" value={view} onChange={setView}
+        options={[{ id: "project", label: "Project" }, { id: "sprint", label: "Sprint" }]} />
+      <Select value={projectId?.toString() ?? ALL} onValueChange={value => {
+        setProjectId(value === ALL ? undefined : Number(value)); setSprintId(undefined);
+        setSprintProjectId(undefined); setDeveloperId(undefined); setContributorId(undefined);
+      }}>
+        <SelectTrigger size="sm" aria-label="Project" className="h-8 w-52 text-xs"><SelectValue placeholder="All projects" /></SelectTrigger>
+        <SelectContent><SelectItem value={ALL}>All projects</SelectItem>
+          {(options.data?.projects ?? []).map(project => <SelectItem key={project.id} value={String(project.id)}>{project.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <Select value={selectedSprintId?.toString() ?? ALL} onValueChange={value => {
+        const selected = value === ALL ? undefined : sprintOptions.find(sprint => sprint.id === Number(value));
+        setSprintId(selected?.id); setSprintProjectId(selected?.projectId);
+        setDeveloperId(undefined); setContributorId(undefined);
+      }}>
+        <SelectTrigger size="sm" aria-label="Sprint" className="h-8 w-52 text-xs"><SelectValue placeholder="All sprints" /></SelectTrigger>
+        <SelectContent>{view === "project" && <SelectItem value={ALL}>All sprints</SelectItem>}
+          {sprintOptions.map(sprint => <SelectItem key={sprint.id} value={String(sprint.id)}>{sprint.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {view === "project" && <>
+        <GitDeveloperSelect developers={developerOptions.data?.developers ?? []}
+          contributors={developerOptions.data?.contributors ?? []} disabled={developerOptions.isPending}
+          value={{ developerId, contributorId }} label="Developer" className="h-8 w-52 text-xs"
+          onChange={value => { setDeveloperId(value.developerId); setContributorId(value.contributorId); }} />
+        <DateRangeFilter label="Activity" from={from || undefined} to={to || undefined}
+          onChange={range => { setFrom(range.from ?? ""); setTo(range.to ?? ""); }} />
+      </>}
+    </>}>
+    {view === "sprint" && selectedSprintId == null
+      ? <WorkspaceEmptyState icon={FileBarChart2} title="Choose a sprint" description="Pick a sprint to see its development report." compact />
+      : current.isPending ? <div className="space-y-3"><Skeleton className="h-6 w-56" />
+        <div className="grid gap-2 sm:grid-cols-5">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div>
+        <Skeleton className="h-56" /></div>
+      : current.isError ? <InsightError message={errorMessage(current.error, "The development report could not be loaded.")}
+        busy={current.isFetching} onRetry={() => void current.refetch()} />
+      : model && <ReportBody model={model} chart={chart} onOpenUnmapped={onOpenUnmapped} />}
+  </InsightPanel>;
 }
 
-function ReportSkeleton() {
-  return <div className="space-y-3"><Skeleton className="h-6 w-56" /><div className="grid gap-2 sm:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-20" />)}</div></div>;
-}
-
-function ReportError({ message, retry }: { message: string; retry: () => void }) {
-  return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-destructive">
-    <span>{message}</span><Button type="button" size="sm" variant="outline" onClick={retry}>Retry</Button>
-  </div>;
-}
-
-function ProjectReport({ report, selectedProjectName }: {
-  report: GitProjectDevelopmentReport;
-  selectedProjectName?: string;
+function ReportBody({ model, chart, onOpenUnmapped }: {
+  model: ReportModel;
+  chart: "bar" | "line";
+  onOpenUnmapped: (type: Exclude<GitUnmappedActivityType, "ALL">) => void;
 }) {
-  const data = report;
-  return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">{data.projectName ?? selectedProjectName ?? "Project Overview"}</h3>
-      {data.mockData && <Badge variant="secondary">Mock fixture</Badge>}
-    </div>
-    {!data.repositoryConfigured && <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-      GitHub is not connected for this Project. Connect a repository in Workspace Git settings; project and task overview remains available.
-    </div>}
-    <MetricGrid items={[
-      ["Commits", data.gitActivity.totalCommits], ["Pull Requests", data.gitActivity.totalPullRequests],
-      ["PRs merged", data.gitActivity.mergedPullRequests], ["PRs open", data.gitActivity.openPullRequests],
-      ["PRs closed without merge", data.gitActivity.closedWithoutMergePullRequests], ["Total tasks", data.totalTasks],
-      ["To do", data.todoTasks], ["In progress", data.inProgressTasks], ["In review", data.reviewTasks], ["Done", data.doneTasks],
-    ]} />
-    <p className="text-xs text-muted-foreground">Pull Requests counts PRs created in the selected range; PRs merged counts merges in the range. A PR created earlier may count only as merged.</p>
-    {!data.repositoryConfigured && data.gitActivity.totalCommits + data.gitActivity.totalPullRequests
-      + data.gitActivity.mergedPullRequests === 0
-      ? <WorkspaceEmptyState icon={FileBarChart2} title="No Git activity yet" description="Git statistics will appear after the repository is connected and activity is synced." compact />
-      : null}
-    <Traceability trace={data.taskTraceability} />
-    <DeveloperTable rows={data.developerActivity} />
-  </div>;
-}
-
-function SprintReport({ report }: { report: GitSprintDevelopmentReport }) {
-  const overview = report.sprintOverview;
-  return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h3 className="font-semibold">{overview.name}</h3><p className="text-xs text-muted-foreground">{formatDate(overview.startDate)} – {formatDate(overview.endDate)}</p></div>
-      {report.mockData && <Badge variant="secondary">Mock fixture</Badge>}
-    </div>
-    <section aria-label="Sprint Overview" className="space-y-2"><h4 className="text-sm font-medium">Sprint Overview</h4>
-      <MetricGrid items={[["Total tasks", overview.totalTasks], ["To do", overview.todoTasks], ["In progress", overview.inProgressTasks],
-        ["In review", overview.reviewTasks], ["Done", overview.doneTasks], ["Unfinished", overview.unfinishedTasks]]} />
-    </section>
-    <section aria-label="Sprint Git Activity" className="space-y-2"><h4 className="text-sm font-medium">Git Activity</h4>
-      <MetricGrid items={[["Commits", report.gitActivity.totalCommits], ["Pull Requests", report.gitActivity.totalPullRequests],
-        ["Merged", report.gitActivity.mergedPullRequests], ["Open", report.gitActivity.openPullRequests],
-        ["Closed without merge", report.gitActivity.closedWithoutMergePullRequests]]} />
-      <p className="text-xs text-muted-foreground">Pull Requests counts PRs created during the Sprint; Merged counts merges during the Sprint. A PR created earlier may count only as merged.</p>
-      {report.gitActivity.totalCommits + report.gitActivity.totalPullRequests
-        + report.gitActivity.mergedPullRequests === 0 && <p className="text-sm text-muted-foreground">No Git activity was synced in this Sprint date range.</p>}
-    </section>
-    <Traceability trace={report.taskTraceability} />
-    <DeveloperTable rows={report.developerActivity} />
-  </div>;
-}
-
-function Traceability({ trace }: { trace: GitTaskTraceability }) {
-  return <section aria-label="Task Traceability" className="space-y-2">
-    <h4 className="text-sm font-medium">Task Traceability</h4>
-    <MetricGrid items={[["Tasks with commits", trace.tasksWithCommits], ["Tasks with PRs", trace.tasksWithPullRequests],
-      ["Tasks without Git activity", trace.tasksWithoutGitActivity], ["Commits without Task links", trace.unmappedCommits],
-      ["PRs without Task links", trace.unmappedPullRequests]]} />
-    <p className="text-xs text-muted-foreground">A task without linked Git activity is not evidence that the task was not completed.</p>
-  </section>;
-}
-
-function DeveloperTable({ rows }: { rows: GitDeveloperActivityRow[] }) {
+  const { git, trace, tasks } = model;
   const [page, setPage] = useGitActivityParam<number>("gitReportDeveloperPage", 0);
-  const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 10) - 1));
-  return <section aria-label="Report Developer Activity" className="space-y-2">
-    <h4 className="text-sm font-medium">Developer Activity</h4>
-    {rows.length === 0 ? <p className="text-sm text-muted-foreground">No member or contributor activity is available for these filters.</p>
-      : <div className="overflow-x-auto rounded-md border">
-        <Table><TableHeader><TableRow><TableHead>Developer</TableHead><TableHead>Commits</TableHead><TableHead>PRs</TableHead><TableHead>PRs merged</TableHead><TableHead>Active days</TableHead><TableHead>Last activity</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-          <TableBody>{rows.slice(current * 10, current * 10 + 10).map(row => <TableRow key={`${row.developerId ?? "unmapped"}-${row.contributorId ?? "unknown"}`}>
-            <TableCell><span className="font-medium">{row.name}</span>{row.login && <span className="block text-xs text-muted-foreground">@{row.login}</span>}</TableCell>
-            <TableCell>{row.commits}</TableCell><TableCell>{row.pullRequests}</TableCell><TableCell>{row.mergedPullRequests}</TableCell>
-            <TableCell>{row.activeDays}</TableCell><TableCell>{formatDate(row.lastActiveAt)}</TableCell>
-            <TableCell>{row.unmapped ? <Badge variant="outline">Unmapped Contributor</Badge> : row.noActivity ? <Badge variant="secondary">No Activity</Badge> : <Badge variant="outline">Active</Badge>}</TableCell>
-          </TableRow>)}</TableBody>
-        </Table>
-      </div>}
-    {rows.length > 0 && <GitListPagination page={current} total={rows.length} onChange={setPage} label="report developers" />}
-  </section>;
+  const activeDevelopers = model.developers.filter(row => !row.noActivity).length;
+  const traced = tasks.total > 0 ? Math.round((tasks.total - trace.tasksWithoutGitActivity) / tasks.total * 100) : null;
+  const allCommits = git.totalCommits + git.mergeCommits;
+  const noGit = allCommits + git.totalPullRequests + git.mergedPullRequests === 0;
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div><h4 className="font-semibold">{model.title}</h4>{model.subtitle && <p className="text-xs text-muted-foreground">{model.subtitle}</p>}</div>
+      {model.mockData && <Badge variant="secondary">Sample data</Badge>}
+    </div>
+    {!model.repositoryConfigured && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+      No GitHub repository is connected to this project yet. Task numbers are still available.
+    </p>}
+    <KpiStrip items={[
+      { label: "Commits", value: git.totalCommits, hint: "Regular commits; merge commits are counted apart" },
+      { label: "Merge commits", value: git.mergeCommits },
+      { label: "PRs merged", value: git.mergedPullRequests },
+      { label: "Active developers", value: activeDevelopers },
+      { label: "Tasks with Git activity", value: traced == null ? "—" : `${traced}%`, hint: `${tasks.total - trace.tasksWithoutGitActivity} of ${tasks.total} tasks` },
+    ]} />
+    {noGit && model.repositoryConfigured && <p className="text-sm text-muted-foreground">No Git activity was synced for these filters.</p>}
+    <div className="grid gap-3 lg:grid-cols-3">
+      <CommitTrendChart trend={model.trend} variant={chart} className="lg:col-span-2" />
+      <DonutChart title="Pull request outcome" unit="PRs" slices={[
+        { label: "Merged", value: git.mergedPullRequests, color: REPORT_COLORS.violet },
+        { label: "Still open", value: git.openPullRequests, color: REPORT_COLORS.aqua },
+        { label: "Closed without merge", value: git.closedWithoutMergePullRequests, color: REPORT_COLORS.orange },
+      ]} />
+      <DeveloperCommitsChart developers={model.developers} />
+      <DonutChart title="Task status" unit="tasks" slices={[
+        { label: "To do", value: tasks.todo, color: REPORT_COLORS.yellow },
+        { label: "In progress", value: tasks.inProgress, color: REPORT_COLORS.blue },
+        { label: "In review", value: tasks.review, color: REPORT_COLORS.orange },
+        { label: "Done", value: tasks.done, color: REPORT_COLORS.aqua },
+      ]} />
+      <TraceabilityChart rows={[
+        { label: `Tasks (${tasks.total})`, linked: Math.max(0, tasks.total - trace.tasksWithoutGitActivity), unlinked: trace.tasksWithoutGitActivity },
+        { label: `Commits (${allCommits})`, linked: Math.max(0, allCommits - trace.unmappedCommits), unlinked: Math.min(allCommits, trace.unmappedCommits) },
+      ]} />
+    </div>
+
+    <section aria-label="Details" className="grid gap-3 lg:grid-cols-3">
+      <MetricList title="Git activity" items={[
+        ["Commits", git.totalCommits], ["Merge commits", git.mergeCommits], ["PRs opened", git.totalPullRequests],
+        ["PRs merged", git.mergedPullRequests], ["PRs still open", git.openPullRequests], ["PRs closed without merge", git.closedWithoutMergePullRequests],
+      ]} />
+      <MetricList title="Tasks" items={[
+        ["Total tasks", tasks.total], ["To do", tasks.todo], ["In progress", tasks.inProgress], ["In review", tasks.review], ["Done", tasks.done],
+        ...(tasks.unfinished != null ? [["Unfinished", tasks.unfinished] as [string, number]] : []),
+      ]} />
+      <MetricList title="Task traceability" items={[
+        ["Tasks with commits", trace.tasksWithCommits], ["Tasks with pull requests", trace.tasksWithPullRequests],
+        ["Tasks without Git activity", trace.tasksWithoutGitActivity],
+        ["Commits without task links", trace.unmappedCommits, trace.unmappedCommits > 0 ? () => onOpenUnmapped("COMMIT") : undefined],
+        ["PRs without task links", trace.unmappedPullRequests, trace.unmappedPullRequests > 0 ? () => onOpenUnmapped("PULL_REQUEST") : undefined],
+      ]} />
+    </section>
+    <p className="text-[11px] text-muted-foreground">Commits exclude merge commits, which are counted apart. PRs opened counts pull requests created in the period; PRs merged counts merges in the period, so a pull request opened earlier may count only as merged. A task without Git activity is not proof that it was not done.</p>
+
+    <section aria-label="Developer activity" className="space-y-2">
+      <h4 className="text-sm font-semibold">Developer activity</h4>
+      {model.developers.length === 0 ? <p className="text-sm text-muted-foreground">No member or contributor activity for these filters.</p>
+        : <DeveloperActivityTable rows={model.developers} page={page} onPageChange={setPage} label="report developers" />}
+    </section>
+  </div>;
 }
 
-function MetricGrid({ items }: { items: Array<[string, number]> }) {
-  return <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-    {items.map(([label, value]) => <div key={label} className="rounded-md border bg-card px-3 py-2">
-      <p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
-    </div>)}
-  </div>;
+/** A titled list of numbers; a row with an action opens the matching list. */
+function MetricList({ title, items }: { title: string; items: Array<[string, number] | [string, number, (() => void) | undefined]> }) {
+  return <section aria-label={title} className="rounded-xl border">
+    <h5 className="border-b px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h5>
+    <dl className="divide-y">{items.map(([label, value, open]) => <div key={label} className="flex items-center justify-between gap-2 px-4 py-1.5 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold tabular-nums">{open
+        ? <button type="button" onClick={open} className="text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
+          title={`Open ${label.toLowerCase()} in Unmapped`}>{value}</button>
+        : value}</dd>
+    </div>)}</dl>
+  </section>;
 }

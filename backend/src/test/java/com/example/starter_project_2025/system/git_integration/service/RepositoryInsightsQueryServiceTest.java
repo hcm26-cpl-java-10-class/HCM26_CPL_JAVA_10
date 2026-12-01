@@ -39,11 +39,11 @@ class RepositoryInsightsQueryServiceTest {
     }
 
     @Test
-    void medianTimeToMergeIsInHoursWithOneDecimal() {
-        assertThat(RepositoryInsightsQueryService.medianHoursToMerge(List.of())).isNull();
-        assertThat(RepositoryInsightsQueryService.medianHoursToMerge(List.of(merged(6 * 60), merged(40 * 60), merged(10 * 60))))
-                .isEqualTo(10.0);
-        assertThat(RepositoryInsightsQueryService.medianHoursToMerge(List.of(merged(60), merged(150)))).isEqualTo(1.8);
+    void averageTimeToMergeIsInHoursWithOneDecimal() {
+        assertThat(RepositoryInsightsQueryService.averageHoursToMerge(List.of())).isNull();
+        assertThat(RepositoryInsightsQueryService.averageHoursToMerge(List.of(merged(6 * 60), merged(40 * 60), merged(10 * 60))))
+                .isEqualTo(18.7);
+        assertThat(RepositoryInsightsQueryService.averageHoursToMerge(List.of(merged(60), merged(150)))).isEqualTo(1.8);
     }
 
     @Test

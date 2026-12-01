@@ -12,11 +12,15 @@ import java.util.List;
  * GI-05: {@code repositoryId} / {@code repositoryStatus} and the webhook health are the current
  * repository's (null when every repository was unlinked); the counts and the last commit cover
  * every repository the project ever linked, listed in {@code repositories}.
+ * <p>
+ * WS-GH-03: {@code commitCount} counts every commit (it is what the commit list holds);
+ * {@code mergeCommitCount} says how many of them are merge commits.
  */
 public record RepositoryActivityView(
         Long repositoryId,
         GitRepositoryStatus repositoryStatus,
         long commitCount,
+        long mergeCommitCount,
         long linkedCommitCount,
         GitCommitItem lastCommit,
         PullRequestCounts pullRequests,
@@ -30,6 +34,6 @@ public record RepositoryActivityView(
     }
 
     public static RepositoryActivityView none() {
-        return new RepositoryActivityView(null, null, 0, 0, null, PullRequestCounts.NONE, null, 0, 0, List.of());
+        return new RepositoryActivityView(null, null, 0, 0, 0, null, PullRequestCounts.NONE, null, 0, 0, List.of());
     }
 }

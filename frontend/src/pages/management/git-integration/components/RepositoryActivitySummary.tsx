@@ -61,7 +61,11 @@ export function RepositoryActivitySummary({ projectId, repositoryName, onOpen }:
 
   return <section aria-label="Repository activity" className="space-y-2">
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-      <Stat icon={<GitCommitHorizontal className="size-3.5" aria-hidden="true" />} label="Commits" value={data.commitCount} onClick={open({ view: "commits" })} />
+      {/* WS-GH-03: regular commits, like every other "Commits" number; merge commits are counted apart. */}
+      <Stat icon={<GitCommitHorizontal className="size-3.5" aria-hidden="true" />} label="Commits · excl. merges"
+        value={data.commitCount - (data.mergeCommitCount ?? 0)}
+        hint={`${data.commitCount - (data.mergeCommitCount ?? 0)} commits and ${data.mergeCommitCount ?? 0} merge commits`}
+        onClick={open({ view: "commits", merge: "hide" })} />
       <Stat icon={<Link2 className="size-3.5" aria-hidden="true" />} label="Linked to tasks"
         value={data.commitCount > 0 ? `${Math.round((data.linkedCommitCount / data.commitCount) * 100)}%` : <span className="text-sm text-muted-foreground">—</span>}
         hint={`${data.linkedCommitCount} of ${data.commitCount} commits mention a Task ID of this project`}

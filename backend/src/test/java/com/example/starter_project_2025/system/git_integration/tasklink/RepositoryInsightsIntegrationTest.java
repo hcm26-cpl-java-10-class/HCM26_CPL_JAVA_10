@@ -86,6 +86,12 @@ class RepositoryInsightsIntegrationTest extends AbstractTaskLinkIntegrationTest 
         return storeCommit(at, login, login, "refs/heads/main");
     }
 
+    private GitCommit storeMergeCommit(LocalDateTime at, String login) {
+        GitCommit commit = storeCommit(at, login);
+        commit.setParentCount(2);
+        return commits.saveAndFlush(commit);
+    }
+
     private GitPullRequest storePullRequest(int number, GitPullRequestState state, boolean draft, String author,
                                             LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime mergedAt) {
         return pullRequests.saveAndFlush(GitPullRequest.builder()
@@ -220,6 +226,74 @@ class RepositoryInsightsIntegrationTest extends AbstractTaskLinkIntegrationTest 
     }
 
     @Test
+    void mergeCommitsAreCountedApartFromRegularCommits() throws Exception {
+        LocalDateTime now = noon();
+        storeCommit(now.minusHours(3), "dev-a");
+        storeCommit(now.minusHours(2), "dev-a");
+        storeMergeCommit(now.minusHours(1), "dev-a");
+        storeMergeCommit(now.minusDays(1), "dev-b");
+
+        insights(readerToken, masterId, "7d")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.commits").value(2))
+                .andExpect(jsonPath("$.summary.mergeCommits").value(2))
+                .andExpect(jsonPath("$.summary.activeDays").value(2)) // a day with only a merge is still active
+                .andExpect(jsonPath("$.daily[6].commits").value(2))
+                .andExpect(jsonPath("$.daily[6].mergeCommits").value(1))
+                .andExpect(jsonPath("$.buckets[5].commits").value(0))
+                .andExpect(jsonPath("$.buckets[5].mergeCommits").value(1))
+                .andExpect(jsonPath("$.contributors[0].login").value("dev-a"))
+                .andExpect(jsonPath("$.contributors[0].commits").value(2))
+                .andExpect(jsonPath("$.contributors[0].mergeCommits").value(1))
+                .andExpect(jsonPath("$.contributors[1].login").value("dev-b"))
+                .andExpect(jsonPath("$.contributors[1].commits").value(0))
+                .andExpect(jsonPath("$.contributors[1].mergeCommits").value(1));
+        mvc.perform(get(BASE + "/activity", masterId).header("Authorization", "Bearer " + readerToken))
+                .andExpect(jsonPath("$.commitCount").value(4))
+                .andExpect(jsonPath("$.mergeCommitCount").value(2));
+        mvc.perform(get(BASE + "/commits", masterId).param("merge", "EXCLUDE").header("Authorization", "Bearer " + readerToken))
+                .andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(BASE + "/commits", masterId).param("merge", "ONLY").header("Authorization", "Bearer " + readerToken))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].merge").value(true));
+        mvc.perform(get(BASE + "/commits", masterId).header("Authorization", "Bearer " + readerToken))
+                .andExpect(jsonPath("$.totalElements").value(4));
+    }
+
+    @Test
+    void pullRequestAndCommitListsFilterByAuthorAndCreationDateAndSort() throws Exception {
+        LocalDateTime now = noon();
+        storePullRequest(21, GitPullRequestState.OPEN, false, "dev-a", now.minusDays(3), now.minusHours(1), null);
+        storePullRequest(22, GitPullRequestState.OPEN, false, "Dev-A", now.minusDays(1), now.minusDays(1), null);
+        storePullRequest(23, GitPullRequestState.OPEN, false, "dev-b", now.minusDays(2), now.minusHours(2), null);
+        GitCommit older = storeCommit(now.minusHours(5), "dev-a");
+        GitCommit newer = storeCommit(now.minusHours(1), "dev-a");
+
+        String token = "Bearer " + readerToken;
+        // Default order: most recently updated first.
+        mvc.perform(get(BASE + "/pull-requests", masterId).header("Authorization", token))
+                .andExpect(jsonPath("$.items[0].number").value(21))
+                .andExpect(jsonPath("$.items[2].number").value(22));
+        mvc.perform(get(BASE + "/pull-requests", masterId).param("author", "DEV-A").param("sort", "OLDEST")
+                        .header("Authorization", token))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].number").value(21))
+                .andExpect(jsonPath("$.items[1].number").value(22));
+        mvc.perform(get(BASE + "/pull-requests", masterId).param("sort", "NEWEST")
+                        .param("from", now.minusDays(2).toLocalDate().atStartOfDay().toString())
+                        .param("to", now.toLocalDate().atTime(23, 59, 59).toString())
+                        .header("Authorization", token))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].number").value(22))
+                .andExpect(jsonPath("$.items[1].number").value(23));
+        mvc.perform(get(BASE + "/commits", masterId).param("sort", "OLDEST").header("Authorization", token))
+                .andExpect(jsonPath("$.items[0].id").value(older.getId()))
+                .andExpect(jsonPath("$.items[1].id").value(newer.getId()));
+        mvc.perform(get(BASE + "/commits", masterId).header("Authorization", token))
+                .andExpect(jsonPath("$.items[0].id").value(newer.getId()));
+    }
+
+    @Test
     void contributorsGroupLoginsIgnoreBotsAndCountPullRequestsAndReviews() throws Exception {
         LocalDateTime now = noon();
         storeCommit(now.minusHours(3), "Dev-A", "Dev A", "refs/heads/main");
@@ -249,21 +323,22 @@ class RepositoryInsightsIntegrationTest extends AbstractTaskLinkIntegrationTest 
     }
 
     @Test
-    void onlyTheTopTenContributorsAreListed() throws Exception {
+    void everyContributorOfThePeriodIsListed() throws Exception {
         LocalDateTime now = noon();
         for (int person = 0; person < 12; person++) {
             for (int i = 0; i <= person; i++) storeCommit(now.minusMinutes(person * 20L + i), "dev-" + person);
         }
         insights(readerToken, masterId, "7d")
-                .andExpect(jsonPath("$.contributors", hasSize(10)))
+                .andExpect(jsonPath("$.contributors", hasSize(12)))
                 .andExpect(jsonPath("$.contributors[0].login").value("dev-11"))
                 .andExpect(jsonPath("$.contributors[0].commits").value(12))
+                .andExpect(jsonPath("$.contributors[11].login").value("dev-0"))
                 .andExpect(jsonPath("$.summary.contributors").value(12))
-                .andExpect(jsonPath("$.otherContributors").value(2));
+                .andExpect(jsonPath("$.otherContributors").value(0));
     }
 
     @Test
-    void openPullRequestsAreSortedByAttentionAndMergeTimeIsAMedian() throws Exception {
+    void openPullRequestsAreSortedByAttentionAndMergeTimeIsAnAverage() throws Exception {
         LocalDateTime now = noon();
         storePullRequest(1, GitPullRequestState.MERGED, false, "dev-a", now.minusHours(7), now.minusHours(1), now.minusHours(1));
         storePullRequest(2, GitPullRequestState.MERGED, false, "dev-a", now.minusHours(12), now.minusHours(2), now.minusHours(2));
@@ -279,7 +354,7 @@ class RepositoryInsightsIntegrationTest extends AbstractTaskLinkIntegrationTest 
         insights(readerToken, masterId, "7d")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.pullRequestsMerged").value(3))
-                .andExpect(jsonPath("$.summary.medianHoursToMerge").value(10.0))
+                .andExpect(jsonPath("$.summary.averageHoursToMerge").value(18.7))
                 .andExpect(jsonPath("$.daily[6].pullRequestsMerged").value(3))
                 .andExpect(jsonPath("$.pullRequests.open").value(5))
                 .andExpect(jsonPath("$.pullRequests.changesRequested").value(1))
@@ -297,9 +372,9 @@ class RepositoryInsightsIntegrationTest extends AbstractTaskLinkIntegrationTest 
     }
 
     @Test
-    void noMergedPullRequestMeansNoMedian() throws Exception {
+    void noMergedPullRequestMeansNoAverage() throws Exception {
         insights(readerToken, masterId, "7d")
-                .andExpect(jsonPath("$.summary.medianHoursToMerge").doesNotExist())
+                .andExpect(jsonPath("$.summary.averageHoursToMerge").doesNotExist())
                 .andExpect(jsonPath("$.pullRequests.open").value(0));
     }
 

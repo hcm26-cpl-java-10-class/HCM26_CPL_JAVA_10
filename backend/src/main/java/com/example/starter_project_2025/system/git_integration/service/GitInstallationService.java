@@ -102,7 +102,7 @@ public class GitInstallationService {
             stateService.recordOutcome(state.id(), GitOAuthOutcome.PENDING_APPROVAL);
             log.info("GitHub install requested, waiting for owner approval: tenantId={}, userId={}", tenantId, user.getId());
             return new GitHubCallbackResponse(GitOAuthOutcome.PENDING_APPROVAL,
-                    "Yêu cầu cài đặt đã được gửi tới chủ sở hữu tổ chức GitHub. Kết nối sẽ hoàn tất sau khi được phê duyệt",
+                    "The installation request was sent to the GitHub organization owner. The connection completes once it is approved",
                     null);
         }
 
@@ -148,8 +148,8 @@ public class GitInstallationService {
         stateService.recordOutcome(state.id(), result.outcome());
 
         String message = result.outcome() == GitOAuthOutcome.RECONNECTED
-                ? "Đã cập nhật kết nối GitHub"
-                : "Kết nối GitHub thành công";
+                ? "GitHub connection updated"
+                : "GitHub connected";
         return new GitHubCallbackResponse(result.outcome(), message, view(user, result.installation()));
     }
 

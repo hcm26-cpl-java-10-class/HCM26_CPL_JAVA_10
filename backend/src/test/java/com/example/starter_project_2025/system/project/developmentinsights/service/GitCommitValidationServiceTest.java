@@ -95,6 +95,18 @@ class GitCommitValidationServiceTest {
     }
 
     @Test
+    void mergeCommitsAreNeverEvaluatedByDevelopmentRules() {
+        GitDevelopmentRule rule = rule(GitDevelopmentRuleType.CONVENTIONAL_COMMIT, 1, true, "feat,fix", false,
+                "(?i)\\bFA-\\d+\\b");
+        when(rules.findAllByRootProject_IdOrderByTypeAscVersionDesc(10L)).thenReturn(List.of(rule));
+        when(commit.getMessage()).thenReturn("Merge pull request #12 from team/feature-x");
+        when(commit.isMergeCommit()).thenReturn(true);
+
+        assertThat(service.validateSyncedCommit(commit)).isEmpty();
+        verify(results, never()).saveAndFlush(any());
+    }
+
+    @Test
     void conventionFailureKeepsReasonAndDoesNotChangeCommitMessage() {
         GitDevelopmentRule rule = rule(GitDevelopmentRuleType.CONVENTIONAL_COMMIT, 1, true, "feat,fix", true,
                 "(?i)\\bFA-\\d+\\b");

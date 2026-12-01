@@ -1,5 +1,7 @@
 package com.example.starter_project_2025.system.git_integration.controller;
 
+import com.example.starter_project_2025.system.git_integration.dto.ActivitySort;
+import com.example.starter_project_2025.system.git_integration.dto.CommitMergeFilter;
 import com.example.starter_project_2025.system.git_integration.dto.TaskLinkFilter;
 import com.example.starter_project_2025.system.git_integration.domain.GitPullRequestState;
 import com.example.starter_project_2025.system.git_integration.dto.GitCommitItem;
@@ -40,7 +42,7 @@ public class RepositoryActivityController {
         return queryService.activity(projectId);
     }
 
-    @Operation(summary = "Commits, newest first, with the Task IDs they mention; q searches message and SHA, branch is the first branch a commit was pushed to, link filters by task link verdict")
+    @Operation(summary = "Commits, newest first, with the Task IDs they mention; q searches message and SHA, branch is the first branch a commit was pushed to, link filters by task link verdict, merge hides (EXCLUDE) or keeps only (ONLY) merge commits")
     @GetMapping("/commits")
     public GitPage<GitCommitItem> commits(@PathVariable Long projectId,
                                           @RequestParam(required = false) String q,
@@ -51,12 +53,15 @@ public class RepositoryActivityController {
                                           @RequestParam(required = false) TaskLinkFilter link,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "20") int size,
-                                          @RequestParam(required = false) Long repositoryId) {
+                                          @RequestParam(required = false) Long repositoryId,
+                                          @RequestParam(required = false) CommitMergeFilter merge,
+                                          @RequestParam(required = false) ActivitySort sort) {
         return queryService.commits(projectId,
-                new RepositoryActivityQueryService.CommitQuery(q, author, branch, from, to, link, page, size, repositoryId));
+                new RepositoryActivityQueryService.CommitQuery(q, author, branch, from, to, link, page, size, repositoryId, merge, sort));
     }
 
-    @Operation(summary = "Pull requests, most recently updated first, with each reviewer's current decision")
+    @Operation(summary = "Pull requests with each reviewer's current decision, most recently updated first (sort=NEWEST/OLDEST "
+            + "orders by creation); author is a GitHub login, from/to bound the creation date")
     @GetMapping("/pull-requests")
     public GitPage<GitPullRequestItem> pullRequests(@PathVariable Long projectId,
                                                     @RequestParam(required = false) GitPullRequestState state,
@@ -64,9 +69,13 @@ public class RepositoryActivityController {
                                                     @RequestParam(required = false) TaskLinkFilter link,
                                                     @RequestParam(defaultValue = "0") int page,
                                                     @RequestParam(defaultValue = "20") int size,
-                                                    @RequestParam(required = false) Long repositoryId) {
-        return queryService.pullRequests(projectId,
-                new RepositoryActivityQueryService.PullRequestQuery(state, q, link, page, size, repositoryId));
+                                                    @RequestParam(required = false) Long repositoryId,
+                                                    @RequestParam(required = false) String author,
+                                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+                                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+                                                    @RequestParam(required = false) ActivitySort sort) {
+        return queryService.pullRequests(projectId, new RepositoryActivityQueryService.PullRequestQuery(
+                state, q, link, page, size, repositoryId, author, from, to, sort));
     }
 
     @Operation(summary = "A pull request with its reviews")

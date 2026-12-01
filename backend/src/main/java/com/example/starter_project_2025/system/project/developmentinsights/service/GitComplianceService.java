@@ -52,6 +52,17 @@ public class GitComplianceService {
     public ComplianceReport report(Long workspaceId, Long developerId, GitDevelopmentRuleType ruleType,
                                    GitCommitValidationStatus status, LocalDate from, LocalDate to,
                                    String search, boolean failedOnly, int page, int size) {
+        return report(workspaceId, developerId, null, ruleType, status, from, to, search, failedOnly, page, size);
+    }
+
+    /** {@code contributorId} selects a commit author whose GitHub account is not mapped to an LMS account. */
+    public ComplianceReport report(Long workspaceId, Long developerId, Long contributorId,
+                                   GitDevelopmentRuleType ruleType, GitCommitValidationStatus status,
+                                   LocalDate from, LocalDate to, String search, boolean failedOnly,
+                                   int page, int size) {
+        if (developerId != null && contributorId != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a developer or contributor filter, not both");
+        }
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or page size");
         if (from != null && to != null && from.isAfter(to)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start date must not be after end date");
         GitActivityScope scope = scopes.require(workspaceId);
@@ -69,6 +80,8 @@ public class GitComplianceService {
         Instant fromTime = from == null ? null : from.atStartOfDay(BUSINESS_ZONE).toInstant();
         Instant untilTime = to == null ? null : to.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
         for (GitCommit commit : source) {
+            // Merge commits are not evaluated by development rules, so they never appear in compliance.
+            if (commit.isMergeCommit()) continue;
             List<Long> taskProjectIds = links.findAllByCommit_IdOrderByTask_IdAsc(commit.getId()).stream()
                     .map(link -> link.getTask().getProjectId()).filter(Objects::nonNull).distinct().toList();
             boolean hasAnyLink = !taskProjectIds.isEmpty();
@@ -78,6 +91,8 @@ public class GitComplianceService {
             if (!inScope || commit.getAuthorContributor() == null && developerId != null) continue;
             if (developerId != null && (commit.getAuthorContributor().getUser() == null
                     || !Objects.equals(commit.getAuthorContributor().getUser().getId(), developerId))) continue;
+            if (contributorId != null && (commit.getAuthorContributor() == null
+                    || !Objects.equals(commit.getAuthorContributor().getId(), contributorId))) continue;
             if (fromTime != null && commit.getCommittedAt().isBefore(fromTime)) continue;
             if (untilTime != null && !commit.getCommittedAt().isBefore(untilTime)) continue;
             if (query != null && !commit.getMessage().toLowerCase(java.util.Locale.ROOT).contains(query)
@@ -119,6 +134,36 @@ public class GitComplianceService {
         return new ComplianceReport(evaluatedCommits, summary,
                 new PageImpl<>(visible.subList(start, end), PageRequest.of(page, size), visible.size()),
                 violations.size());
+    }
+
+    /**
+     * WS-GH-03: latest result of each enabled rule for one commit of the Workspace (the caller checked it is
+     * visible). Merge commits are never evaluated, so they have none.
+     */
+    public com.example.starter_project_2025.system.project.developmentinsights.dto.GitActivityDtos.SourceCommitDetails
+    commitResults(Long workspaceId,
+                  com.example.starter_project_2025.system.project.developmentinsights.dto.GitActivityDtos.CommitDetails details) {
+        GitActivityScope scope = scopes.require(workspaceId);
+        Set<GitDevelopmentRuleType> enabledTypes = latestRules(scope.rootProjectId()).values().stream()
+                .filter(GitDevelopmentRule::isEnabled).map(GitDevelopmentRule::getType).collect(Collectors.toSet());
+        GitCommit commit = commits.findById(details.id()).orElse(null);
+        boolean merge = commit != null && commit.isMergeCommit();
+        if (commit == null || merge || enabledTypes.isEmpty()) {
+            return new com.example.starter_project_2025.system.project.developmentinsights.dto.GitActivityDtos
+                    .SourceCommitDetails(details, merge, !enabledTypes.isEmpty(), List.of());
+        }
+        Map<GitDevelopmentRuleType, GitCommitValidationResult> latest = new java.util.EnumMap<>(GitDevelopmentRuleType.class);
+        for (GitCommitValidationResult result : results.findAllByCommit_IdOrderByEvaluatedAtDescIdDesc(commit.getId())) {
+            latest.putIfAbsent(result.getType(), result);
+        }
+        var rows = latest.values().stream()
+                .filter(result -> enabledTypes.contains(result.getType()))
+                .map(result -> new com.example.starter_project_2025.system.project.developmentinsights.dto.GitActivityDtos
+                        .CommitRuleResult(result.getType(), result.getRuleVersion(), result.getStatus(), result.getReason(),
+                        visibleDetails(result, scope), result.getEvaluatedAt()))
+                .toList();
+        return new com.example.starter_project_2025.system.project.developmentinsights.dto.GitActivityDtos
+                .SourceCommitDetails(details, false, true, rows);
     }
 
     private static boolean isViolation(GitCommitValidationStatus status) {

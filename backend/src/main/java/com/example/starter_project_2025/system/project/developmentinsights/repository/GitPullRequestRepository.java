@@ -39,6 +39,7 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
               and (:fromTime is null or pr.createdAt >= :fromTime)
               and (:untilTime is null or pr.createdAt < :untilTime)
               and (:developerId is null or author.user.id = :developerId)
+              and (:contributorId is null or author.id = :contributorId)
               and (:taskId is null or exists (select taskLink.id from TaskGitLink taskLink
                    where taskLink.pullRequest.id = pr.id and taskLink.task.id = :taskId))
               and (:filterProjectId is null or (:filterProjectId = :rootId and :rootScope = true)
@@ -65,6 +66,7 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
               and (:fromTime is null or pr.createdAt >= :fromTime)
               and (:untilTime is null or pr.createdAt < :untilTime)
               and (:developerId is null or author.user.id = :developerId)
+              and (:contributorId is null or author.id = :contributorId)
               and (:taskId is null or exists (select taskLink.id from TaskGitLink taskLink
                    where taskLink.pullRequest.id = pr.id and taskLink.task.id = :taskId))
               and (:filterProjectId is null or (:filterProjectId = :rootId and :rootScope = true)
@@ -82,9 +84,18 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
                                          @Param("fromTime") Instant fromTime,
                                          @Param("untilTime") Instant untilTime,
                                          @Param("developerId") Long developerId,
+                                         @Param("contributorId") Long contributorId,
                                          @Param("taskId") Long taskId,
                                          @Param("filterProjectId") Long filterProjectId,
                                          Pageable pageable);
+
+    default Page<GitPullRequest> findVisiblePage(Long rootId, boolean rootScope, Collection<Long> projectIds,
+                                                 Collection<Long> contributorIds, Collection<Long> projectContributorIds,
+                                                 String search, Instant fromTime, Instant untilTime, Long developerId,
+                                                 Long taskId, Long filterProjectId, Pageable pageable) {
+        return findVisiblePage(rootId, rootScope, projectIds, contributorIds, projectContributorIds, search,
+                fromTime, untilTime, developerId, null, taskId, filterProjectId, pageable);
+    }
 
     @Query("""
             select distinct pr from ActivityGitPullRequest pr
@@ -100,6 +111,7 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
               and (:fromTime is null or pr.createdAt >= :fromTime)
               and (:untilTime is null or pr.createdAt < :untilTime)
               and (:developerId is null or author.user.id = :developerId)
+              and (:contributorId is null or author.id = :contributorId)
               and (:filterProjectId is null or (:filterProjectId = :rootId and :rootScope = true)
                    or exists (select selectedLink.id from TaskGitLink selectedLink
                    where selectedLink.pullRequest.id = pr.id and selectedLink.task.projectId = :filterProjectId)
@@ -116,8 +128,18 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
                                                  @Param("fromTime") Instant fromTime,
                                                  @Param("untilTime") Instant untilTime,
                                                  @Param("developerId") Long developerId,
+                                                 @Param("contributorId") Long contributorId,
                                                  @Param("filterProjectId") Long filterProjectId,
                                                  @Param("taskId") Long taskId);
+
+    default List<GitPullRequest> findVisibleForAnalytics(Long rootId, boolean rootScope, Collection<Long> projectIds,
+                                                         Collection<Long> contributorIds,
+                                                         Collection<Long> projectContributorIds,
+                                                         Instant fromTime, Instant untilTime, Long developerId,
+                                                         Long filterProjectId, Long taskId) {
+        return findVisibleForAnalytics(rootId, rootScope, projectIds, contributorIds, projectContributorIds,
+                fromTime, untilTime, developerId, null, filterProjectId, taskId);
+    }
 
     @Query("""
             select distinct pr from ActivityGitPullRequest pr
@@ -137,6 +159,7 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
                        and (:fromTime is null or pr.mergedAt >= :fromTime)
                        and (:untilTime is null or pr.mergedAt < :untilTime)))
               and (:developerId is null or author.user.id = :developerId)
+              and (:contributorId is null or author.id = :contributorId)
               and (:filterProjectId is null or (:filterProjectId = :rootId and :rootScope = true)
                    or exists (select selectedLink.id from TaskGitLink selectedLink
                    where selectedLink.pullRequest.id = pr.id and selectedLink.task.projectId = :filterProjectId)
@@ -154,6 +177,7 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
                                                           @Param("untilTime") Instant untilTime,
                                                           @Param("mergedState") GitPullRequestState mergedState,
                                                           @Param("developerId") Long developerId,
+                                                          @Param("contributorId") Long contributorId,
                                                           @Param("filterProjectId") Long filterProjectId,
                                                           @Param("taskId") Long taskId);
 
@@ -165,7 +189,6 @@ public interface GitPullRequestRepository extends JpaRepository<GitPullRequest, 
             left join link.task linkedTask
             where r.rootProject.id = :rootId
               and (r.mockData = false or not exists (select sourceRepo.id from ActivityGitRepository sourceRepo where sourceRepo.rootProject.id = r.rootProject.id and sourceRepo.mockData = false))
-              and author.user is not null
               and (:rootScope = true or linkedTask.projectId in :projectIds
                    or (link.id is null and author.id in :contributorIds))
               and (:filterProjectId is null or (:filterProjectId = :rootId and :rootScope = true)

@@ -34,6 +34,17 @@ export interface GitActivityStatus {
 export interface GitActivityFilterOptions {
   projects: Array<{ id: number; name: string }>;
   developers: Array<{ id: number; name: string; login: string }>;
+  contributors: GitFilterContributor[];
+}
+
+/** A GitHub account not mapped to an LMS account yet; every Git Activity tab filters it by `contributorId`. */
+export interface GitFilterContributor {
+  id: number;
+  name: string;
+  login: string | null;
+  bot: boolean;
+  hasCommits: boolean;
+  hasPullRequests: boolean;
 }
 
 export type GitPullRequestState = "OPEN" | "CLOSED" | "MERGED";
@@ -105,6 +116,28 @@ export interface GitCommitDetails extends Omit<GitCommitItem, "shortSha"> {
   repositoryUrl: string;
 }
 
+/** WS-GH-03: latest saved result of one enabled development rule for a commit. */
+export interface GitCommitRuleResult {
+  type: GitDevelopmentRuleType;
+  ruleVersion: number;
+  status: GitCommitValidationStatus;
+  reason: string;
+  details: string | null;
+  evaluatedAt: string;
+}
+
+/** WS-GH-03: a commit of the GitHub tab with its linked tasks and rule results (none for a merge commit). */
+export interface GitSourceCommitDetails {
+  commit: GitCommitDetails;
+  /** Merge commits are never checked by development rules. */
+  mergeCommit: boolean;
+  rulesEnabled: boolean;
+  validations: GitCommitRuleResult[];
+}
+
+/** WS-GH-03: one synchronized repository (`git_repositories.id`, the GitHub tab's `repo`). */
+type SourceRepositoryFilter = { sourceRepositoryId?: number };
+
 export interface GitCommitQuery {
   search?: string;
   sort?: "newest" | "oldest";
@@ -122,33 +155,12 @@ export interface GitCommitQuery {
   to?: string;
 }
 
-export type GitCommitGranularity = "day" | "week" | "month";
-
-export interface GitCommitAnalytics {
-  totalCommits: number;
-  granularity: GitCommitGranularity;
-  trend: Array<{ key: string; label: string; startDate: string; endDate: string; commits: number }>;
-  developers: Array<{
-    developerId: number | null;
-    contributorId: number | null;
-    name: string;
-    login: string | null;
-    unmapped: boolean;
-    bot: boolean;
-    commits: number;
-  }>;
-  branches: Array<{ branch: string | null; label: string; commits: number }>;
-  branchOptions: string[];
-  unmappedContributorCommits: number;
-}
-
 export interface GitPullRequestAnalytics {
   total: number;
   open: number;
   merged: number;
   closedWithoutMerge: number;
   averageMergeHours: number | null;
-  medianMergeHours: number | null;
   developers: Array<{
     developerId: number | null;
     contributorId: number | null;
@@ -199,7 +211,9 @@ export interface GitDeveloperActivityRow {
   login: string | null;
   unmapped: boolean;
   noActivity: boolean;
+  /** Regular (non-merge) commits. */
   commits: number;
+  mergeCommits: number;
   pullRequests: number;
   mergedPullRequests: number;
   activeDays: number;
@@ -209,6 +223,7 @@ export interface GitDeveloperActivityRow {
 export interface GitDeveloperActivity {
   developers: GitDeveloperActivityRow[];
   totalCommits: number;
+  mergeCommits: number;
   totalPullRequests: number;
   mergedPullRequests: number;
 }
@@ -217,14 +232,24 @@ export interface GitReportOptions {
   projects: Array<{ id: number; name: string }>;
   sprints: Array<{ id: number; projectId: number; name: string; startDate: string | null; endDate: string | null }>;
   developers: Array<{ id: number; name: string; login: string | null }>;
+  contributors: GitFilterContributor[];
 }
 
 export interface GitActivitySummary {
+  /** Regular (non-merge) commits; merge commits are counted in mergeCommits. */
   totalCommits: number;
+  mergeCommits: number;
   totalPullRequests: number;
   mergedPullRequests: number;
   openPullRequests: number;
   closedWithoutMergePullRequests: number;
+}
+
+export interface GitActivityTrendPoint {
+  label: string;
+  startDate: string;
+  commits: number;
+  mergeCommits: number;
 }
 
 export interface GitTaskTraceability {
@@ -251,6 +276,7 @@ export interface GitSprintDevelopmentReport {
   gitActivity: GitActivitySummary;
   taskTraceability: GitTaskTraceability;
   developerActivity: GitDeveloperActivityRow[];
+  activityTrend: GitActivityTrendPoint[];
   repositoryConfigured: boolean;
   mockData: boolean;
 }
@@ -271,6 +297,7 @@ export interface GitProjectDevelopmentReport {
   gitActivity: GitActivitySummary;
   taskTraceability: GitTaskTraceability;
   developerActivity: GitDeveloperActivityRow[];
+  activityTrend: GitActivityTrendPoint[];
 }
 
 export type GitDevelopmentRuleType = "CONVENTIONAL_COMMIT" | "TASK_ID";
@@ -352,25 +379,17 @@ export const workspaceGitApi = {
     })).data,
   commits: async (id: number, query: GitCommitQuery, signal?: AbortSignal) =>
     (await api.get<ApiPage<GitCommitItem>>(`/workspaces/${id}/git-activity/commits`, { params: query, signal })).data,
-  commitAnalytics: async (id: number, query: GitCommitQuery & {
-    granularity?: GitCommitGranularity;
-    includeBots?: boolean;
-    includeMergeCommits?: boolean;
-  }, signal?: AbortSignal) =>
-    (await api.get<GitCommitAnalytics>(`/workspaces/${id}/git-activity/analytics/commits`, {
-      params: query, signal,
-    })).data,
-  pullRequestAnalytics: async (id: number, query: Pick<GitCommitQuery, "projectId" | "taskId" | "developerId" | "from" | "to">,
+  pullRequestAnalytics: async (id: number, query: Pick<GitCommitQuery, "projectId" | "taskId" | "developerId" | "contributorId" | "from" | "to"> & SourceRepositoryFilter,
     signal?: AbortSignal) =>
     (await api.get<GitPullRequestAnalytics>(`/workspaces/${id}/git-activity/analytics/pull-requests`, {
       params: query, signal,
     })).data,
-  codeReviewAnalytics: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "from" | "to">,
+  codeReviewAnalytics: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "contributorId" | "from" | "to"> & SourceRepositoryFilter,
     signal?: AbortSignal) =>
     (await api.get<GitCodeReviewAnalytics>(`/workspaces/${id}/git-activity/analytics/reviews`, {
       params: query, signal,
     })).data,
-  developerActivity: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "from" | "to">,
+  developerActivity: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "contributorId" | "from" | "to"> & SourceRepositoryFilter,
     signal?: AbortSignal) =>
     (await api.get<GitDeveloperActivity>(`/workspaces/${id}/git-activity/analytics/developers`, {
       params: query, signal,
@@ -381,12 +400,12 @@ export const workspaceGitApi = {
     })).data,
   sprintDevelopmentReport: async (id: number, sprintId: number, signal?: AbortSignal) =>
     (await api.get<GitSprintDevelopmentReport>(`/workspaces/${id}/git-activity/reports/sprints/${sprintId}`, { signal })).data,
-  projectDevelopmentReport: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "from" | "to"> & { sprintId?: number },
+  projectDevelopmentReport: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "contributorId" | "from" | "to"> & { sprintId?: number },
     signal?: AbortSignal) =>
     (await api.get<GitProjectDevelopmentReport>(`/workspaces/${id}/git-activity/reports/project`, {
       params: query, signal,
     })).data,
-  exportProjectDevelopmentReport: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "from" | "to"> & {
+  exportProjectDevelopmentReport: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "contributorId" | "from" | "to"> & {
     sprintId?: number; format: "PDF" | "EXCEL";
   }) => api.get<Blob>(`/workspaces/${id}/git-activity/reports/export/project`, {
     params: query, responseType: "blob",
@@ -405,7 +424,7 @@ export const workspaceGitApi = {
       status: string; reason: string; details: string; evaluatedAt: string }>>(
       `/workspaces/${id}/git-activity/rules/validate`, undefined, { headers: { "Idempotency-Key": crypto.randomUUID() } })).data,
   complianceReport: async (id: number, query: {
-    developerId?: number; ruleType?: GitDevelopmentRuleType; status?: GitCommitValidationStatus;
+    developerId?: number; contributorId?: number; ruleType?: GitDevelopmentRuleType; status?: GitCommitValidationStatus;
     from?: string; to?: string; search?: string; failedOnly?: boolean; page?: number; size?: number;
   }, signal?: AbortSignal) =>
     (await api.get<GitComplianceReport>(`/workspaces/${id}/git-activity/rules/compliance`, { params: query, signal })).data,
@@ -426,4 +445,9 @@ export const workspaceGitApi = {
     (await api.get<GitPullRequestDetails>(`/workspaces/${id}/git-activity/pull-requests/${pullRequestId}`, { signal })).data,
   commit: async (id: number, commitId: number, signal?: AbortSignal) =>
     (await api.get<GitCommitDetails>(`/workspaces/${id}/git-activity/commits/${commitId}`, { signal })).data,
+  /** WS-GH-03: a synchronized commit (repository of the GitHub tab and SHA); 404 while it is not projected yet. */
+  commitBySource: async (id: number, repositoryId: number | undefined, sha: string, signal?: AbortSignal) =>
+    (await api.get<GitSourceCommitDetails>(`/workspaces/${id}/git-activity/commits/by-source`, {
+      params: { repositoryId, sha }, signal,
+    })).data,
 };

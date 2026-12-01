@@ -34,24 +34,29 @@ class GitDevelopmentReportExportServiceTest {
         when(access.requireUser(false)).thenReturn(actor);
         when(access.permitted(actor, "PROJECT_REPORT_EXPORT")).thenReturn(true);
         exports = new GitDevelopmentReportExportService(activity, access);
-        var summary = new GitActivityDtos.GitActivitySummary(3, 2, 1, 1, 0);
+        var summary = new GitActivityDtos.GitActivitySummary(3, 1, 2, 1, 1, 0);
         var traceability = new GitActivityDtos.TaskTraceability(1, 1, 1, 2, 1);
         var developer = new GitActivityDtos.DeveloperActivityRow(101L, 201L, "Nguy\u1EC5n An", "nguyen-an",
-                false, false, 3, 2, 1, 2, Instant.parse("2026-11-20T12:00:00Z"));
+                false, false, 3, 1, 2, 1, 2, Instant.parse("2026-11-20T12:00:00Z"));
+        var unmapped = new GitActivityDtos.DeveloperActivityRow(null, 301L, "octocat", "octocat",
+                true, false, 1, 0, 0, 0, 1, Instant.parse("2026-11-19T08:00:00Z"));
+        var trend = List.of(
+                new GitActivityDtos.ActivityTrendPoint("19/11", LocalDate.parse("2026-11-19"), 2, 0),
+                new GitActivityDtos.ActivityTrendPoint("20/11", LocalDate.parse("2026-11-20"), 1, 1));
         projectReport = new GitActivityDtos.ProjectDevelopmentReport(10L, 10L, "D\u1EF1 \u00E1n m\u1EABu", "owner/repo",
                 "https://github.com/owner/repo", true, true, 5, 1, 1, 1, 2,
-                summary, traceability, List.of(developer));
+                summary, traceability, List.of(unmapped, developer), trend);
         sprintReport = new GitActivityDtos.SprintDevelopmentReport(
                 new GitActivityDtos.SprintOverview(77L, "Sprint demo", LocalDateTime.parse("2026-11-17T00:00:00"),
                         LocalDateTime.parse("2026-11-23T23:59:59"), 5, 1, 1, 1, 2, 3),
-                summary, traceability, List.of(developer), true, true);
+                summary, traceability, List.of(developer), trend, true, true);
     }
 
     @Test
     void projectPdfAndExcelUseTheSelectedReportScopeAndFilters() throws Exception {
         LocalDate from = LocalDate.parse("2026-11-19");
         LocalDate to = LocalDate.parse("2026-11-20");
-        when(activity.projectDevelopmentReport(3L, 10L, 77L, from, to, 101L)).thenReturn(projectReport);
+        when(activity.projectDevelopmentReport(3L, 10L, 77L, from, to, 101L, null)).thenReturn(projectReport);
 
         var pdf = exports.project(3L, 10L, 77L, 101L, from, to,
                 GitDevelopmentReportExportService.Format.PDF);
@@ -64,8 +69,16 @@ class GitDevelopmentReportExportServiceTest {
         assertThat(pdf.from()).isEqualTo(from);
         assertThat(pdf.to()).isEqualTo(to);
         try (PdfDocument document = new PdfDocument(new PdfReader(new ByteArrayInputStream(pdf.bytes())))) {
-            String text = PdfTextExtractor.getTextFromPage(document.getFirstPage());
-            assertThat(text).contains("D\u1EF1 \u00E1n m\u1EABu", "2026-11-19", "2026-11-20", "Nguy\u1EC5n An");
+            String dashboard = PdfTextExtractor.getTextFromPage(document.getFirstPage());
+            assertThat(dashboard).contains("D\u1EF1 \u00E1n m\u1EABu", "2026-11-19", "2026-11-20",
+                    "Merge commits", "Commit trend", "Pull request outcome", "Task status", "Task traceability");
+            assertThat(document.getFirstPage().getResources().getResourceNames(
+                    com.itextpdf.kernel.pdf.PdfName.XObject)).hasSize(5);
+            String details = PdfTextExtractor.getTextFromPage(document.getPage(2));
+            assertThat(details).contains("Nguy\u1EC5n An", "octocat (unmapped GitHub account)",
+                    "Merge commits", "Total commits", "PRs opened").doesNotContain("Status", "No activity");
+            // Unsorted input: the developer with more total commits must come first.
+            assertThat(details.indexOf("Nguy\u1EC5n An")).isLessThan(details.indexOf("octocat (unmapped"));
         }
 
         assertThat(excel.fileName()).isEqualTo("d-n-m-u-sprint-77.xlsx");
@@ -74,12 +87,28 @@ class GitDevelopmentReportExportServiceTest {
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(excel.bytes()))) {
             assertThat(workbook.getSheet("Development Report").getRow(0).getCell(0).getStringCellValue())
                     .contains("D\u1EF1 \u00E1n m\u1EABu");
-            assertThat(workbook.getSheet("Developer Activity").getRow(1).getCell(0).getStringCellValue())
-                    .isEqualTo("Nguy\u1EC5n An");
+            var developers = workbook.getSheet("Developer Activity");
+            assertThat(developers.getRow(1).getCell(0).getStringCellValue()).isEqualTo("Nguy\u1EC5n An");
+            assertThat(developers.getRow(0).getLastCellNum()).isEqualTo((short) 9);
+            assertThat(developers.getRow(0).getCell(3).getStringCellValue()).isEqualTo("Merge commits");
+            assertThat(developers.getRow(1).getCell(3).getNumericCellValue()).isEqualTo(1d);
+            assertThat(developers.getRow(0).getCell(4).getStringCellValue()).isEqualTo("Total commits");
+            assertThat(developers.getRow(1).getCell(4).getCellFormula()).isEqualTo("C2+D2");
+            var evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertThat(evaluator.evaluate(developers.getRow(1).getCell(4)).getNumberValue()).isEqualTo(4d);
+            assertThat(evaluator.evaluate(developers.getRow(2).getCell(4)).getNumberValue()).isEqualTo(1d);
+            assertThat(developers.getRow(2).getCell(0).getStringCellValue())
+                    .isEqualTo("octocat (unmapped GitHub account)");
+            developers.getRow(0).forEach(cell -> assertThat(cell.getStringCellValue()).isNotEqualTo("Status"));
+            assertThat(workbook.getSheetAt(0).getSheetName()).isEqualTo("Dashboard");
+            assertThat(workbook.getSheet("Dashboard").getDrawingPatriarch().getCharts()).hasSize(5);
+            var chartData = workbook.getSheet("Chart Data");
+            assertThat(chartData.getRow(2).getCell(0).getStringCellValue()).isEqualTo("20/11");
+            assertThat(chartData.getRow(2).getCell(2).getNumericCellValue()).isEqualTo(1d);
             assertThat(allText(workbook)).contains("2026-11-19", "2026-11-20", "Sprint filter");
         }
         verify(activity, org.mockito.Mockito.times(2))
-                .projectDevelopmentReport(3L, 10L, 77L, from, to, 101L);
+                .projectDevelopmentReport(3L, 10L, 77L, from, to, 101L, null);
     }
 
     @Test
@@ -101,7 +130,7 @@ class GitDevelopmentReportExportServiceTest {
 
     @Test
     void deniedReportReadDoesNotCreateAnExportFile() {
-        when(activity.projectDevelopmentReport(3L, 10L, null, null, null, null))
+        when(activity.projectDevelopmentReport(3L, 10L, null, null, null, null, null))
                 .thenThrow(new AccessDeniedException("Workspace report access denied"));
 
         assertThatThrownBy(() -> exports.project(3L, 10L, null, null, null, null,

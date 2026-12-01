@@ -133,15 +133,16 @@ class GitActivityIntegrationTest extends AbstractTaskLinkIntegrationTest {
         integration.request(connectionId);
         refresh();
 
-        mvc.perform(get("/api/workspaces/301/git-activity/analytics/commits")
-                        .header("Authorization", "Bearer " + activityToken))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCommits").value(1));
+        // WS-GH-03: the commit analytics endpoint is gone; the commit list applies the same bot/merge rules.
+        mvc.perform(get("/api/workspaces/301/git-activity/commits")
+                        .header("Authorization", "Bearer " + activityToken).param("includeMergeCommits", "false"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get("/api/workspaces/301/git-activity/commits")
                         .header("Authorization", "Bearer " + activityToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
-        mvc.perform(get("/api/workspaces/301/git-activity/analytics/commits")
-                        .header("Authorization", "Bearer " + activityToken).param("includeBots", "false"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCommits").value(0));
+        mvc.perform(get("/api/workspaces/301/git-activity/commits")
+                        .header("Authorization", "Bearer " + activityToken).param("includeBots", "false").param("includeMergeCommits", "false"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test void manualLinksFromBReachAAndSurviveAutoReplayAndContributorRemapping() throws Exception {
@@ -291,8 +292,9 @@ class GitActivityIntegrationTest extends AbstractTaskLinkIntegrationTest {
             read.setStatus(com.example.starter_project_2025.system.project.developmentinsights.domain.GitRepositoryStatus.ACTIVE);
             activityRepositories.saveAndFlush(read);
         });
-        mvc.perform(get("/api/workspaces/301/git-activity/analytics/commits").header("Authorization", "Bearer " + activityToken))
-                .andExpect(jsonPath("$.totalCommits").value(0));
+        mvc.perform(get("/api/workspaces/301/git-activity/commits").header("Authorization", "Bearer " + activityToken)
+                        .param("includeMergeCommits", "false").param("size", "1"))
+                .andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get("/api/workspaces/301/git-activity/commits").header("Authorization", "Bearer " + activityToken)
                         .param("includeBots", "false").param("includeMergeCommits", "false").param("size", "1"))
                 .andExpect(jsonPath("$.totalElements").value(0));
@@ -318,14 +320,15 @@ class GitActivityIntegrationTest extends AbstractTaskLinkIntegrationTest {
                 metadataProperties, commits, github, metadataTokens, mapper, ingestion, java.time.Clock.systemUTC()).scheduled();
         assertThat(commits.findFirstByRepository_IdAndSha(connectionId, "metadata-merge").orElseThrow().getMergeCommit()).isTrue();
         // B still holds its old false flags: reads must already honor the canonical parent metadata.
-        mvc.perform(get("/api/workspaces/301/git-activity/analytics/commits").header("Authorization", "Bearer " + activityToken))
-                .andExpect(jsonPath("$.totalCommits").value(1));
+        mvc.perform(get("/api/workspaces/301/git-activity/commits").header("Authorization", "Bearer " + activityToken)
+                        .param("includeMergeCommits", "false"))
+                .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get("/api/workspaces/301/git-activity/commits").header("Authorization", "Bearer " + activityToken)
                         .param("includeBots", "false").param("includeMergeCommits", "false").param("size", "1"))
                 .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.content[0].sha").value("metadata-normal"));
-        mvc.perform(get("/api/workspaces/301/git-activity/analytics/commits").header("Authorization", "Bearer " + activityToken)
+        mvc.perform(get("/api/workspaces/301/git-activity/commits").header("Authorization", "Bearer " + activityToken)
                         .param("includeBots", "true").param("includeMergeCommits", "true"))
-                .andExpect(jsonPath("$.totalCommits").value(2));
+                .andExpect(jsonPath("$.totalElements").value(2));
         refresh();
         assertThat(activityCommits.findAllByRepository_IdOrderByCommittedAtAscIdAsc(activityRepo()).stream()
                 .map(com.example.starter_project_2025.system.project.developmentinsights.domain.GitCommit::getId).toList())

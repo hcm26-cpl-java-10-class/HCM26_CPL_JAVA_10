@@ -214,18 +214,12 @@ class GitActivityCommitPersistenceTest {
 
         var linkedPage = service.commits(91L, null, "newest", 0, 5, null, task.getId(), null, null, null);
         var emptyPage = service.commits(91L, null, "newest", 0, 5, null, otherTask.getId(), null, null, null);
-        var linkedAnalytics = service.commitAnalytics(91L, "day", null, task.getId(), null,
-                null, null, null, null, null, false, false);
-        var emptyAnalytics = service.commitAnalytics(91L, "day", null, otherTask.getId(), null,
-                null, null, null, null, null, false, false);
 
         assertThat(linkedPage.getTotalElements()).isEqualTo(1);
         assertThat(linkedPage.getContent()).extracting(GitActivityDtos.CommitItem::id)
                 .containsExactly(linkedCommit.getId());
         assertThat(emptyPage.getTotalElements()).isZero();
         assertThat(emptyPage.getContent()).isEmpty();
-        assertThat(linkedAnalytics.totalCommits()).isEqualTo(1);
-        assertThat(emptyAnalytics.totalCommits()).isZero();
     }
 
     @Test
@@ -243,153 +237,37 @@ class GitActivityCommitPersistenceTest {
     }
 
     @Test
-    void commitAnalyticsCountsUniqueCommitsAndFiltersBotsMergesDevelopersAndFirstSeenBranches() {
-        SprintBacklog secondTask = new SprintBacklog();
-        secondTask.setProjectId(module.getId());
-        secondTask.setTitle("Second linked task");
-        secondTask = tasks.saveAndFlush(secondTask);
-        TaskGitLink duplicateLink = new TaskGitLink();
-        duplicateLink.setTask(secondTask);
-        duplicateLink.setCommit(linkedCommit);
-        duplicateLink.setSource(TaskGitLinkSource.AUTO);
-        duplicateLink.setLinkedAt(linkedCommit.getCommittedAt());
-        links.saveAndFlush(duplicateLink);
+    void filterOptionsListUnmappedCommitAuthorsSoTheirCommitsCanBeSelected() {
+        GitContributor unmapped = contributor("nuocmatParis", null, false, null);
+        GitCommit unmappedCommit = commit("e".repeat(40), "feat: unmapped author work",
+                Instant.parse("2026-11-16T09:00:00Z"));
+        unmappedCommit.setAuthorContributor(unmapped);
+        commits.saveAndFlush(unmappedCommit);
 
-        GitContributor botAuthor = contributor("fixture-bot", "Fixture Bot", true, null);
-        GitCommit botCommit = commit("c".repeat(40), "chore: update dependencies",
-                Instant.parse("2026-11-15T11:00:00Z"));
-        botCommit.setAuthorContributor(botAuthor);
-        botCommit.setBot(true);
-        commits.saveAndFlush(botCommit);
-        GitCommit mergeCommit = commit("d".repeat(40), "Merge pull request #1",
-                Instant.parse("2026-11-15T12:00:00Z"));
-        mergeCommit.setMergeCommit(true);
-        commits.saveAndFlush(mergeCommit);
-        User secondUser = User.builder()
-                .email("git-activity-second-" + UUID.randomUUID() + "@example.test")
-                .passwordHash("test-password-hash")
-                .firstName("Second")
-                .lastName("Developer")
-                .tenantId(root.getTenantId())
-                .build();
-        secondUser = users.saveAndFlush(secondUser);
-        GitContributor secondAuthor = contributor("second-dev", "Second Developer", false, secondUser);
-        GitCommit secondDeveloperCommit = commit("8".repeat(40), "feat: second developer contribution",
-                Instant.parse("2026-11-15T13:00:00Z"));
-        secondDeveloperCommit.setAuthorContributor(secondAuthor);
-        secondDeveloperCommit.setFirstSeenBranch("feature/second-dev");
-        commits.saveAndFlush(secondDeveloperCommit);
+        var options = service.filterOptions(91L, null);
 
-        var defaults = service.commitAnalytics(91L, "day", null, null, null, null,
-                null, null, null, null, false, false);
-        assertThat(defaults.totalCommits()).isEqualTo(3);
-        assertThat(defaults.trend()).extracting(GitActivityDtos.CommitTrendPoint::commits)
-                .containsExactly(1L, 2L);
-        assertThat(defaults.developers()).hasSize(2).anySatisfy(row -> {
-            assertThat(row.name()).isEqualTo("Fixture Developer");
-            assertThat(row.developerId()).isNotNull();
-            assertThat(row.commits()).isEqualTo(2);
-        });
-        assertThat(defaults.branches()).hasSize(2).anySatisfy(row -> {
-            assertThat(row.label()).isEqualTo("main");
-            assertThat(row.commits()).isEqualTo(2);
-        });
-        assertThat(defaults.branchOptions()).containsExactly("feature/second-dev", "main");
+        assertThat(options.developers()).extracting(GitActivityDtos.FilterDeveloper::name)
+                .containsExactly("Fixture Developer");
+        assertThat(options.contributors()).containsExactly(
+                new GitActivityDtos.FilterContributor(unmapped.getId(), "nuocmatParis", "nuocmatParis", false, true, false));
+        var page = service.commits(91L, null, "newest", 0, 20, null, null, null, unmapped.getId(),
+                null, null, null, null, null, null);
+        assertThat(page.getContent()).extracting(GitActivityDtos.CommitItem::id)
+                .containsExactly(unmappedCommit.getId());
 
-        var selectedDeveloper = service.commitAnalytics(91L, "day", null, null,
-                defaults.developers().get(0).developerId(), null, null, null,
-                null, null, false, false);
-        assertThat(selectedDeveloper.totalCommits()).isEqualTo(2);
-        var selectedBranch = service.commitAnalytics(91L, "day", null, null, null,
-                null, null, "main", null, null, false, false);
-        assertThat(selectedBranch.totalCommits()).isEqualTo(2);
-        var secondDeveloperAnalytics = service.commitAnalytics(91L, "day", null, null,
-                secondUser.getId(), null, null, null, null, null, false, false);
-        assertThat(secondDeveloperAnalytics.totalCommits()).isEqualTo(1);
-        var branchDrilldown = service.commits(91L, null, "newest", 0, 20,
-                null, null, null, null, "main", null, false, false, null, null);
-        assertThat(branchDrilldown.getTotalElements()).isEqualTo(2);
-
-        var allCommitTypes = service.commitAnalytics(91L, "day", null, null, null, null,
-                null, null, null, null, true, true);
-        assertThat(allCommitTypes.totalCommits()).isEqualTo(5);
-        assertThat(service.commitAnalytics(91L, "day", null, null, null, null,
-                null, null, null, null, true, false).totalCommits()).isEqualTo(4);
-        assertThat(service.commitAnalytics(91L, "day", null, null, null, null,
-                null, null, null, null, false, true).totalCommits()).isEqualTo(4);
-        assertThat(allCommitTypes.developers()).anySatisfy(row -> {
-            assertThat(row.bot()).isTrue();
-            assertThat(row.name()).isEqualTo("Fixture Bot");
-        });
-    }
-
-    @Test
-    void commitAnalyticsUsesVietnamDayBoundariesAndSupportsDayWeekAndMonthBuckets() {
-        GitCommit midnightHcm = commit("e".repeat(40), "feat: midnight HCM",
-                Instant.parse("2026-11-15T17:00:00Z"));
-
-        var day = service.commitAnalytics(91L, "day", null, null, null, null,
-                null, null, LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 16), false, false);
-        assertThat(day.totalCommits()).isEqualTo(1);
-        assertThat(day.trend()).singleElement().satisfies(point -> {
-            assertThat(point.startDate()).isEqualTo(LocalDate.of(2026, 11, 16));
-            assertThat(point.endDate()).isEqualTo(LocalDate.of(2026, 11, 16));
-        });
-
-        var week = service.commitAnalytics(91L, "week", null, null, null, null,
-                null, null, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15), false, false);
-        assertThat(week.totalCommits()).isEqualTo(2);
-        assertThat(week.trend()).singleElement().satisfies(point -> {
-            assertThat(point.startDate()).isEqualTo(LocalDate.of(2026, 11, 9));
-            assertThat(point.endDate()).isEqualTo(LocalDate.of(2026, 11, 15));
-            assertThat(point.label()).isEqualTo("W46 2026");
-        });
-
-        var month = service.commitAnalytics(91L, "month", null, null, null, null,
-                null, null, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), false, false);
-        assertThat(month.totalCommits()).isEqualTo(3);
-        assertThat(month.trend()).singleElement().satisfies(point -> {
-            assertThat(point.label()).isEqualTo("Nov 2026");
-            assertThat(point.startDate()).isEqualTo(LocalDate.of(2026, 11, 1));
-            assertThat(point.endDate()).isEqualTo(LocalDate.of(2026, 11, 30));
-        });
-        assertThat(midnightHcm.getCommittedAt()).isEqualTo(Instant.parse("2026-11-15T17:00:00Z"));
-    }
-
-    @Test
-    void commitAnalyticsIdentifiesUnmappedContributorsAndValidatesRangeAndGranularity() {
-        GitContributor unmapped = contributor("unmapped-author", "Unmapped Author", false, null);
-        GitCommit unknown = commit("f".repeat(40), "feat: unmapped activity",
-                Instant.parse("2026-11-15T12:00:00Z"));
-        unknown.setAuthorContributor(unmapped);
-        commits.saveAndFlush(unknown);
-
-        var analytics = service.commitAnalytics(91L, "day", null, null, null,
-                null, null, null, null, null, false, false);
-        assertThat(analytics.totalCommits()).isEqualTo(3);
-        assertThat(analytics.unmappedContributorCommits()).isEqualTo(1);
-        assertThat(analytics.developers()).anySatisfy(row -> {
-            assertThat(row.name()).isEqualTo("Unmapped Contributor");
-            assertThat(row.login()).isEqualTo("unmapped-author");
+        // The other Git Activity tabs offer and apply the same unmapped account.
+        assertThat(service.reportOptions(91L, null).contributors())
+                .extracting(GitActivityDtos.FilterContributor::id).containsExactly(unmapped.getId());
+        var activity = service.developerActivity(91L, null, null, null, null, unmapped.getId());
+        assertThat(activity.totalCommits()).isEqualTo(1);
+        assertThat(activity.developers()).singleElement().satisfies(row -> {
+            assertThat(row.contributorId()).isEqualTo(unmapped.getId());
             assertThat(row.unmapped()).isTrue();
         });
-        var unmappedOnly = service.commitAnalytics(91L, "day", null, null, null,
-                null, true, null, null, null, false, false);
-        assertThat(unmappedOnly.totalCommits()).isEqualTo(1);
-        links.deleteAll();
-        commits.deleteAll();
-        var empty = service.commitAnalytics(91L, "day", null, null, null,
-                null, null, null, null, null, false, false);
-        assertThat(empty.totalCommits()).isZero();
-        assertThat(empty.trend()).isEmpty();
-        assertThat(empty.developers()).isEmpty();
-        assertThat(empty.branches()).isEmpty();
-        assertThatThrownBy(() -> service.commitAnalytics(91L, "quarter", null, null, null,
-                null, null, null, null, null, false, false))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.commitAnalytics(91L, "day", null, null, null,
-                null, null, null, LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 15), false, false))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.developerActivity(91L, null, null, null,
+                mappedAuthor.getUser().getId(), unmapped.getId()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(400));
     }
 
     @Test
@@ -416,11 +294,8 @@ class GitActivityCommitPersistenceTest {
         realCommit.setFirstSeenBranch("main");
         realCommit = commits.saveAndFlush(realCommit);
 
-        var analytics = service.commitAnalytics(91L, "day", null, null, null, null,
-                null, null, null, null, false, false);
         var history = service.commits(91L, null, "newest", 0, 20, null, null,
                 null, null, null, null, null, null, null, null);
-        assertThat(analytics.totalCommits()).isEqualTo(1);
         assertThat(history.getTotalElements()).isEqualTo(1);
         assertThat(history.getContent()).extracting(GitActivityDtos.CommitItem::id).containsExactly(realCommit.getId());
         assertThat(service.commit(91L, realCommit.getId()).sha()).isEqualTo(realCommit.getSha());

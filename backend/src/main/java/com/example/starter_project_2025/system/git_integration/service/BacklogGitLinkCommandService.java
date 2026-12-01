@@ -125,7 +125,7 @@ public class BacklogGitLinkCommandService {
     public LinkedPullRequestItem update(Long itemId, Long linkId, UpdateGitLinkRequest request) {
         if (request.source() != BacklogLinkSource.MANUAL) {
             throw new GitIntegrationException(HttpStatus.UNPROCESSABLE_ENTITY, "GIT_TASK_LINK_SOURCE_INVALID",
-                    "Chỉ chuyển được liên kết sang MANUAL");
+                    "A link can only be changed to MANUAL");
         }
         User user = access.requireUser();
         BacklogItemRow item = directory.requireUpdatable(itemId);

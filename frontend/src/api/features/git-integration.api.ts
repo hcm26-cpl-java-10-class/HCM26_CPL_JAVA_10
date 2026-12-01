@@ -121,6 +121,8 @@ export const gitIntegrationApi = {
         page: query.page ?? 0,
         size: query.size ?? 20,
         repositoryId: query.repositoryId,
+        merge: query.merge,
+        sort: query.sort,
       },
       signal,
     })).data,
@@ -130,7 +132,8 @@ export const gitIntegrationApi = {
     (await axiosInstance.get<GitPage<GitPullRequestItem>>(`${PROJECTS}/${projectId}/repository/pull-requests`, {
       params: {
         state: query.state, q: query.q?.trim() || undefined, link: query.link, page: query.page ?? 0, size: query.size ?? 20,
-        repositoryId: query.repositoryId,
+        repositoryId: query.repositoryId, author: query.author?.trim() || undefined,
+        from: query.from || undefined, to: query.to || undefined, sort: query.sort,
       },
       signal,
     })).data,

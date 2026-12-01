@@ -7,7 +7,7 @@ import type { GitActivityBucket, GitDailyActivity } from "@/types/features/git-i
 
 /** One bucket per day: the chart's columns when the server does not send `buckets` (a backend older than the long periods). */
 export function dailyBuckets(daily: GitDailyActivity[] | undefined): GitActivityBucket[] {
-  return (daily ?? []).map(day => ({ start: day.date, end: day.date, commits: day.commits,
+  return (daily ?? []).map(day => ({ start: day.date, end: day.date, commits: day.commits, mergeCommits: day.mergeCommits ?? 0,
     pullRequestsOpened: day.pullRequestsOpened, pullRequestsMerged: day.pullRequestsMerged }));
 }
 
@@ -16,7 +16,9 @@ export interface ActivityBucket {
   from: string;
   /** Last day of the bucket, included. */
   to: string;
+  /** WS-GH-03: regular commits; merge commits are in `mergeCommits`. */
   commits: number;
+  mergeCommits: number;
   pullRequestsOpened: number;
   pullRequestsMerged: number;
 }
@@ -81,4 +83,26 @@ export function periodLabel(from: string, to: string) {
   const b = parse(to);
   if (a.getFullYear() === year && b.getFullYear() === year) return spanLabel(from, to);
   return from === to ? DAY_YEAR.format(a) : `${DAY_YEAR.format(a)} – ${DAY_YEAR.format(b)}`;
+}
+
+/** `YYYY-MM-DD` of a local date. */
+function isoDay(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * WS-GH-03: first and last day (both included) of an Insights period, as the server resolves it
+ * (`InsightsRange.startFor`): 7d = today and the 6 days before, 6m = from the day after the same date
+ * six months ago, … `all` has no bounds (the development insights then read the whole history).
+ */
+export function periodBounds(period: { range: string; since?: string; until?: string }, today = new Date()): { from?: string; to?: string } {
+  if (period.range === "custom") return { from: period.since, to: period.until };
+  if (period.range === "all") return {};
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (period.range === "7d") start.setDate(start.getDate() - 6);
+  else if (period.range === "90d") start.setDate(start.getDate() - 89);
+  else if (period.range === "6m") { start.setMonth(start.getMonth() - 6); start.setDate(start.getDate() + 1); }
+  else if (period.range === "1y") { start.setFullYear(start.getFullYear() - 1); start.setDate(start.getDate() + 1); }
+  else start.setDate(start.getDate() - 29);
+  return { from: isoDay(start), to: isoDay(today) };
 }

@@ -103,7 +103,8 @@ public class GitCommitValidationService {
                 .map(repository -> repository.getId()).toList();
         List<GitCommit> source = repositoryIds.isEmpty() ? List.of()
                 : commits.findAllByRepository_IdInOrderByCommittedAtAscIdAsc(repositoryIds);
-        var evaluated = source.stream().sorted(java.util.Comparator.comparing(GitCommit::getId))
+        var evaluated = source.stream().filter(commit -> !commit.isMergeCommit())
+                .sorted(java.util.Comparator.comparing(GitCommit::getId))
                 .map(commit -> commits.lockById(commit.getId()).orElseThrow())
                 .flatMap(commit -> evaluate(commit, scope.rootProjectId(), runKey).stream())
                 .toList();
@@ -123,6 +124,8 @@ public class GitCommitValidationService {
     }
 
     private List<GitCommitValidationResult> evaluate(GitCommit commit, Long rootId, String runKey) {
+        // Merge commits carry Git-generated messages ("Merge pull request #…"); development rules never apply to them.
+        if (commit.isMergeCommit()) return List.of();
         if (!"INGESTION".equals(runKey)) {
             var replay = results.findAllByCommit_IdAndEvaluationKeyOrderByTypeAsc(commit.getId(), runKey);
             if (!replay.isEmpty()) return replay;

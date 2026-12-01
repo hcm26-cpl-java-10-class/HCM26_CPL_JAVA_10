@@ -274,7 +274,6 @@ class GitActivityPullRequestPersistenceTest {
         assertThat(analytics.merged()).isEqualTo(4);
         assertThat(analytics.closedWithoutMerge()).isEqualTo(1);
         assertThat(analytics.averageMergeHours()).isEqualTo(4d);
-        assertThat(analytics.medianMergeHours()).isEqualTo(4d);
         assertThat(analytics.developers()).singleElement().satisfies(row -> {
             assertThat(row.name()).isEqualTo("Unmapped Contributor");
             assertThat(row.total()).isEqualTo(6);
@@ -333,7 +332,6 @@ class GitActivityPullRequestPersistenceTest {
         assertThat(empty.merged()).isZero();
         assertThat(empty.closedWithoutMerge()).isZero();
         assertThat(empty.averageMergeHours()).isNull();
-        assertThat(empty.medianMergeHours()).isNull();
         assertThat(empty.developers()).isEmpty();
     }
 
