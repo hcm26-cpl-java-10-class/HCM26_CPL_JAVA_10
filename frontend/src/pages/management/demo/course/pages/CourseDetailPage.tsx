@@ -221,19 +221,13 @@ export function CourseDetailContent({
           );
         })()}
       </section>
-      {course.syllabus && (
-        <section className="rounded-xl border bg-card px-4 py-3" aria-label="Linked Syllabus">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Link2 className="size-4" /> Linked Syllabus
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            This Course is based on the published syllabus <span className="font-medium text-foreground">{course.syllabus.code} · {course.syllabus.name}</span>.
-          </p>
-          <Button asChild size="sm" variant="outline" className="mt-2">
-            <Link to={`/student/syllabuses/${course.syllabus.id}?fromCourse=${course.id}`}>
-              <BookOpen className="size-4" /> View Syllabus
-            </Link>
-          </Button>
+      {(course.linkedSyllabuses ?? (course.syllabus ? [course.syllabus] : [])).length > 0 && (
+        <section className="rounded-xl border bg-card px-4 py-3" aria-label="Linked Syllabuses">
+          <h2 className="flex items-center gap-2 text-base font-semibold"><Link2 className="size-4" /> Linked Syllabuses</h2>
+          <div className="mt-2 space-y-2">{(course.linkedSyllabuses ?? (course.syllabus ? [course.syllabus] : [])).map(syllabus => <div key={syllabus.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium">{syllabus.code} · {syllabus.name}</span>
+            <Button asChild size="sm" variant="outline"><Link to={`/student/syllabuses/${syllabus.id}?fromCourse=${course.id}`}><BookOpen className="size-4" /> View Syllabus</Link></Button>
+          </div>)}</div>
         </section>
       )}
       <Syllabus course={course} />

@@ -1,3 +1,4 @@
+import { syllabusExtrasApi } from "@/api/features/demo/syllabus-extras.api";
 import { CloPanel } from "./SyllabusContentPanels";
 import GeneralInformationPanel from "./GeneralInformationPanel";
 import SyllabusWorkflowPanel from "./SyllabusWorkflowPanel";
@@ -140,6 +141,11 @@ export default function SyllabusDetailPage() {
         enabled: validId,
     });
 
+    const usageQuery = useQuery({
+        queryKey: ["syllabus-course-usage"], queryFn: syllabusExtrasApi.courseUsage,
+        enabled: validId && hasPermission("SYLLABUS_READ") && hasPermission("COURSE_READ"), retry: false,
+    });
+    const linkedCourses = usageQuery.data?.find(row => row.syllabusId === syllabusId)?.courses ?? [];
     const syllabus = detailQuery.data;
     const published = syllabus?.status === "PUBLISHED";
 
@@ -553,6 +559,10 @@ export default function SyllabusDetailPage() {
                             </div>
                         )}
 
+                        {usageQuery.isSuccess && linkedCourses.length > 0 && <section className="rounded-xl border bg-card p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold">Linked Courses · {linkedCourses.length}</h2><Button asChild size="sm" variant="outline"><Link to="/syllabuses/course-usage">Course Usage</Link></Button></div>
+                            <div className="mt-2 flex flex-wrap gap-2">{linkedCourses.map(course => <Link key={course.id} to={`/courses/${course.id}`} className="rounded-md border px-2 py-1 text-sm hover:bg-muted">{course.name}</Link>)}</div>
+                        </section>}
                         {/* General Information */}
                         <GeneralInformationPanel syllabusId={syllabusId} readOnly={published} />
 

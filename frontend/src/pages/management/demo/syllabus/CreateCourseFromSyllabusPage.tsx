@@ -23,6 +23,7 @@ import { allowedQuestionTypes } from "@/pages/management/exam/ExamQuestionsPanel
 import { courseApi, type CourseSyllabusPreview, type CourseAiSuggestion, type CourseAiResource, type CourseAiJob } from "@/api/features/demo/course.api";
 import { syllabusExtrasApi } from "@/api/features/demo/syllabus-extras.api";
 import { lessonApi } from "@/api/features/demo/lesson.api";
+import { aiCourseBuilderApi } from "@/api/features/demo/ai-course-builder.api";
 import { categoryApi } from "@/api/features/demo/category.api";
 import { COURSE_LEVEL_OPTIONS, type CourseLevel } from "@/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -87,7 +88,7 @@ function AssessmentPreviewDialog({ lesson, type, onClose, onApply }: { lesson: D
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-4xl">
       <DialogHeader><DialogTitle>Configure {type === "QUIZ" ? "Quiz" : type === "EXAM" ? "Exam" : "Assignment"} lesson</DialogTitle>
-        <DialogDescription>Configuration stays in this Course preview until Create Draft Course. Use Manage questions to select questions.</DialogDescription></DialogHeader>
+        <DialogDescription>Configure the assessment, then select questions.</DialogDescription></DialogHeader>
       <div className="min-h-0 space-y-4 overflow-y-auto p-1">
         <ExamConfigFields title={title} setTitle={setTitle} duration={duration} setDuration={setDuration} cfg={cfg} setCfg={setCfg} showErrors={showErrors} showCourseLink={false} categoryOptions={assessmentCategories(type)} />
         <label className="grid gap-2 text-sm font-medium">Assessment instructions
@@ -188,6 +189,9 @@ export default function CreateCourseFromSyllabusPage() {
     refetchOnWindowFocus: false, // preserve unsaved inline edits when switching windows
   });
   const source = sourceQuery.data;
+  const [instructorId, setInstructorId] = useState<number | undefined>();
+  const instructorOptions = useQuery({ queryKey: ["syllabus-course-instructors"], queryFn: aiCourseBuilderApi.options, enabled: validId && allowed, retry: false });
+  const selectedInstructor = instructorOptions.data?.currentTeacherId ?? instructorId;
   // Existing Courses are advisory: multiple focused Courses may legitimately use one Syllabus.
   const existingCoursesQuery = useQuery({
     queryKey: ["syllabus-course-usage"],
@@ -274,6 +278,7 @@ export default function CreateCourseFromSyllabusPage() {
   useEffect(() => {
     if (!source || initializedSyllabusId.current === source.syllabusId) return;
     initializedSyllabusId.current = source.syllabusId;
+    setInstructorId(undefined);
     const session = readWorkspaceDraft(source.syllabusId);
     const publishedSource = source.sections.map((section, orderIndex) => ({
       id: section.id, title: section.title, mission: section.mission, orderIndex,
@@ -356,6 +361,15 @@ export default function CreateCourseFromSyllabusPage() {
     effectiveTopicIds.every((id) => mappedTopicIds.includes(id));
   const materialCount = draftSections.reduce((n, section) => n + section.lessons.filter(l => !draftLessonIssue(l)).length, 0);
   const materialsReady = lessonCount > 0 && draftSections.every(section => section.lessons.every(l => !draftSaveIssue(l)));
+  const assessmentRows = draftSections.flatMap(section => section.lessons.filter(l => isAssessmentLesson(l.contentType ?? "TEXT")).map(lesson => ({ section, lesson })));
+  const weightTotal = assessmentRows.reduce((sum, { lesson }) => sum + Math.round(Number(lesson.assessment?.cfg.courseWeight || 0) * 100), 0) / 100;
+  const gradingReady = assessmentRows.length === 0 || (weightTotal === 100 && assessmentRows.every(({ lesson }) => lesson.assessment && lesson.assessment.cfg.courseWeight !== "" && (Number(lesson.assessment.cfg.courseWeight) === 0 || lesson.assessment.questions?.length)));
+  const publishIssue = !hasPermission("COURSE_UPDATE") ? "Course update permission is required."
+    : !selectedInstructor ? "Assign an instructor."
+    : !categoryIds.length ? "Select a category."
+    : !description.trim() ? "Add a description."
+    : draftSections.some(s => s.lessons.some(l => Boolean(draftLessonIssue(l)))) ? "Complete all lesson content and assessments."
+    : !gradingReady ? "Configure assessments, add questions and set weights to 100%." : null;
 
   const reflectAiJob = (job: CourseAiJob, signature: string) => {
     setAiJob(job);
@@ -474,8 +488,9 @@ export default function CreateCourseFromSyllabusPage() {
   };
 
   const createMutation = useMutation({
-    mutationFn: () => courseApi.createCustomizedFromSyllabus({
-      course: { syllabusId, name: clean(courseName), description: description.trim(), status: "DRAFT", level: courseLevel, categoryIds },
+    mutationFn: (publish: boolean) => courseApi.createCustomizedFromSyllabus({
+      publish,
+      course: { syllabusId, name: clean(courseName), description: description.trim(), status: "DRAFT", level: courseLevel, categoryIds, instructorId: selectedInstructor },
       sections: draftSections.map((section) => ({
         title: clean(section.title), lessons: section.lessons.map((lesson) => clean(lesson.title)),
         sourceTopicIds: section.lessons.map((lesson) => lesson.sourceTopicId ?? null),
@@ -489,13 +504,15 @@ export default function CreateCourseFromSyllabusPage() {
       resources: appliedResources,
     }),
     onSuccess: async (created) => {
+      await queryClient.invalidateQueries({ queryKey: ["student-syllabus-related-courses"] });
       setDirty(false);
       clearWorkspaceDraft(syllabusId);
-      toast.success("Draft Course created. Lesson content is editable in Course Curriculum.");
+      toast.success(created.status === "PUBLISHED" ? "Course published." : "Draft Course created.");
       await queryClient.invalidateQueries({ queryKey: ["section-courses"] });
       await queryClient.invalidateQueries({ queryKey: ["syllabus-course-usage"] });
       await Promise.all(["lessons", "exam-management", "course-exams", "curriculum", "course-assessment-allocation", "course-assessment-plan", "course-selected-curriculum", "section-lessons"].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
-      if (hasPermission("SECTION_READ")) navigate(`/curriculum?courseId=${created.id}`);
+      if (created.status === "PUBLISHED" && hasPermission("COURSE_READ")) navigate(`/courses/${created.id}`);
+      else if (hasPermission("SECTION_READ")) navigate(`/curriculum?courseId=${created.id}`);
       else if (hasPermission("COURSE_READ")) navigate(`/courses/${created.id}`);
       else navigate(`/syllabuses/${syllabusId}`);
     },
@@ -552,6 +569,7 @@ export default function CreateCourseFromSyllabusPage() {
     });
   };
   const reset = () => {
+    setInstructorId(undefined);
     if (!source || createMutation.isPending) return;
     clearWorkspaceDraft(syllabusId);
     const initial = makeDraft(source);
@@ -642,8 +660,7 @@ export default function CreateCourseFromSyllabusPage() {
     }
   };
   const confirmLeaving = () => !dirty || window.confirm("Discard unsaved Course preview changes?");
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const saveCourse = (publish: boolean) => {
     setShowValidation(true);
     if (scopePending) {
       toast.error("Apply the selected Syllabus scope to Course Preview before creating the Course.");
@@ -654,8 +671,11 @@ export default function CreateCourseFromSyllabusPage() {
       return;
     }
     if (courseError || nameIsDuplicate || createMutation.isPending || uploadingLessonKey || !source) return;
-    createMutation.mutate();
+    if (publish && publishIssue) { toast.error(publishIssue); return; }
+    if (publish && !window.confirm("Publish this Course for learners now?")) return;
+    createMutation.mutate(publish);
   };
+  const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); saveCourse(false); };
 
   const closeQuestions = () => {
     const params = new URLSearchParams(searchParams);
@@ -674,9 +694,9 @@ export default function CreateCourseFromSyllabusPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Create Course from Syllabus</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Generate a complete Course with Lesson Materials. Compare, refine, and save only when ready.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Build a Course from the selected Syllabus Topics.</p>
           </div>
-          <Badge variant="outline">New Course: Draft</Badge>
+          <Badge variant="outline">Unsaved Course</Badge>
         </div>
         {!validId || !allowed || sourceQuery.isError ? (
           <div role="alert" className="rounded-xl border border-destructive/40 bg-card p-5 text-sm text-destructive">
@@ -692,7 +712,7 @@ export default function CreateCourseFromSyllabusPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold">Creation mode</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">Manual editing or AI-assisted Course creation</p>
+
                 </div>
                 <div className="flex flex-wrap gap-1 rounded-lg border bg-muted/20 p-1">
                   <Button type="button" size="sm" variant={creationMode === "MANUAL" ? "default" : "ghost"} onClick={() => setCreationMode("MANUAL")}><BookPlus className="size-3.5"/> Manual</Button>
@@ -702,7 +722,7 @@ export default function CreateCourseFromSyllabusPage() {
             </div>
             {(Boolean(scopeCheckQuery.data?.sameScopeCourseCount) || Boolean(scopeCheckQuery.data?.legacyUnverifiedCourseCount) || linkedCourses.length > 0) && <details className="group rounded-lg border bg-card p-3">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 break-words">Existing Course links and duplicate checks · {linkedCourses.length} linked</span>
+                <span className="min-w-0 break-words">Existing Courses · {linkedCourses.length} linked</span>
                 <CourseDisclosureChevron native />
               </summary>
             {Boolean(scopeCheckQuery.data?.sameScopeCourseCount) && <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
@@ -733,10 +753,10 @@ export default function CreateCourseFromSyllabusPage() {
                     <h3 className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="size-4"/> AI Course Generator</h3>
                     <Badge variant="secondary">{effectiveTopicIds.length} selected Topics</Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground">One-click Course generation: AI writes Text lessons and plans relevant video, audio, reading and assessment activities. All selected Syllabus Topics stay covered.</p>
+                  <p className="text-xs text-muted-foreground">Generate lesson content and an editable course outline.</p>
                   <label className="text-xs font-medium" htmlFor="ai-course-instructions">Instructions (Vietnamese or English)</label>
-                  <Textarea id="ai-course-instructions" aria-label="AI Course instructions" value={aiInstruction} maxLength={1000} rows={3} placeholder="Ví dụ: Tạo khóa học nhập môn có nhiều bài thực hành. Output is always English." onChange={(event) => setAiInstruction(event.target.value)} />
-                  <p className="text-xs text-muted-foreground">AI uses exactly the currently selected Topics ({effectiveTopicIds.length}). No separate Apply Topic Selection is required for generation. Text content is generated; other Lesson types are editable headings with estimated durations. Add resources or configure assessments before publishing.</p>
+                  <Textarea id="ai-course-instructions" aria-label="AI Course instructions" value={aiInstruction} maxLength={1000} rows={3} placeholder="e.g. Include practical exercises. Output: English." onChange={(event) => setAiInstruction(event.target.value)} />
+                  <p className="text-xs text-muted-foreground">Complete media and assessments before publishing.</p>
                   {effectiveTopicIds.length > 80 && <p role="alert" className="text-xs text-destructive">Select at most 80 Topics for AI generation.</p>}
                   <div className="flex flex-wrap items-center gap-2">
                     <Button type="button" onClick={generateAi}
@@ -781,10 +801,10 @@ export default function CreateCourseFromSyllabusPage() {
                         <p className="text-muted-foreground">Verified external links are additional reading; original instructional Material is generated for each Lesson.</p>
                       </div>}
                       {aiProposal.suggestion.researchStatus === "NO_GROUNDED_SOURCES" && <p role="status" className="text-xs text-muted-foreground">Course generated from the selected Syllabus Topics. No verified external references were available, so no media links were added.</p>}
-                      <Button type="button" size="sm" onClick={applyAi} disabled={createMutation.isPending || aiJobIsActive || startAiJobMutation.isPending || resumeAiJobMutation.isPending}>{aiIsPartial ? "Apply Incomplete Draft for Manual Editing" : "Apply AI Suggestion to Draft"}</Button>
+                      <Button type="button" size="sm" onClick={applyAi} disabled={createMutation.isPending || aiJobIsActive || startAiJobMutation.isPending || resumeAiJobMutation.isPending}>{aiIsPartial ? "Apply partial result" : "Apply result"}</Button>
                     </>}
                   </div>}
-                  <p className="text-xs text-muted-foreground">One click starts a Backend generation job. You can return to this tab to view progress; generated work is kept in Backend memory until the job expires or Backend restarts. Nothing is saved to Course until you apply and create the Draft.</p>
+
                 </div>}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -804,7 +824,7 @@ export default function CreateCourseFromSyllabusPage() {
                 </div>
                 <details className="group rounded-lg border p-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                    <span className="min-w-0 break-words">Course settings · Level, Categories, Description</span>
+                    <span className="min-w-0 break-words">Course settings · Instructor, Level, Categories, Description</span>
                     <CourseDisclosureChevron native />
                   </summary>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -842,6 +862,15 @@ export default function CreateCourseFromSyllabusPage() {
                       <p className="text-xs text-muted-foreground">{!hasPermission("CATEGORY_READ") ? "CATEGORY_READ or COURSE_READ is needed to choose categories." : categoriesQuery.isPending ? "Loading active Categories…" : categoriesQuery.isError ? "Unable to load Categories. You can add them later in Course Edit." : "No confident match. Select a Category, or add it later."}</p>}
                     {categorySuggestions.length > 0 && <p className="text-xs text-muted-foreground"><Tag className="mr-1 inline size-3"/> Suggested from the title; you can change selections.</p>}
                   </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="syllabus-course-instructor" className="text-sm font-medium">Instructor</label>
+                  {instructorOptions.data?.currentTeacherId != null ? <p className="text-sm">{instructorOptions.data.teachers.find(t => t.id === selectedInstructor)?.name ?? "Current teacher"}</p> :
+                    <select id="syllabus-course-instructor" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={instructorId ?? ""} disabled={createMutation.isPending} onChange={e => { setInstructorId(e.target.value ? Number(e.target.value) : undefined); setDirty(true); }}>
+                      <option value="">Select instructor</option>
+                      {instructorOptions.data?.teachers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>}
+                  {instructorOptions.isError && <Button type="button" size="sm" variant="outline" onClick={() => void instructorOptions.refetch()}>Retry instructors</Button>}
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="course-from-syllabus-description" className="text-sm font-medium">Course description</label>
@@ -965,7 +994,7 @@ export default function CreateCourseFromSyllabusPage() {
                                     </div>}
                                     {assessment ? <div className="space-y-1 text-xs text-muted-foreground">
                                       <p className={issue && !optionalAssessment ? "text-destructive" : undefined}>{optionalAssessment ? "Assessment not configured · Optional for draft" : issue ?? `Configured · ${lesson.assessment?.duration} min · ${lesson.assessment?.questions?.length ?? 0} questions`}</p>
-                                      {(lesson.material?.trim() || lesson.contentUrl?.trim()) && <p>Previous learning content is kept in this preview if you switch back, but will not be saved with this assessment.</p>}
+                                      {(lesson.material?.trim() || lesson.contentUrl?.trim()) && <p>Previous learning content will not be saved with this assessment.</p>}
                                     </div> : <div className="space-y-1.5">
                                       <label htmlFor={`lesson-material-${lesson.key}`} className="text-xs font-medium">{type === "TEXT" ? "Lesson content" : "Learning notes (optional)"}</label>
                                       <Textarea id={`lesson-material-${lesson.key}`} aria-label={`Material for ${lesson.title}`} value={lesson.material ?? ""}
@@ -973,7 +1002,7 @@ export default function CreateCourseFromSyllabusPage() {
                                         rows={6} className="min-w-0 resize-y" maxLength={12000} disabled={createMutation.isPending}
                                         placeholder={type === "TEXT" ? "Learning objectives, explanations, practical activities and review." : "Optional notes about this resource."} />
                                       <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                                        <span>{planned ? "Planned resource · add URL before publishing." : issue ?? "Content is ready for the Draft Course."}</span>
+                                        <span>{planned ? "Planned resource · add URL before publishing." : issue ?? "Content ready."}</span>
                                         <span className="tabular-nums">{(lesson.material ?? "").trim().length}/12,000</span>
                                       </div>
                                     </div>}
@@ -995,17 +1024,32 @@ export default function CreateCourseFromSyllabusPage() {
                   <Plus className="size-4" /> Add Section
                 </Button>
             </section>
+            <section className="min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-4" aria-label="Assessments and course grading">
+              <h2 className="text-sm font-semibold">Assessments and course grading</h2>
+              {!assessmentRows.length ? <p className="text-sm text-muted-foreground">No assessments in this Course.</p> : <>
+                <p className="text-sm">Assessment weights: <strong>{weightTotal}% / 100%</strong> · {gradingReady ? "Ready" : weightTotal > 100 ? `${(weightTotal - 100).toFixed(2)}% over limit` : `${Math.max(0, 100 - weightTotal).toFixed(2)}% remaining`}</p>
+                <p className="text-xs text-muted-foreground">0% means practice. Graded assessments need questions and a total weight of 100%.</p>
+                {assessmentRows.map(({ section, lesson }) => <div key={lesson.key} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+                  <div className="min-w-0 flex-1"><p className="text-sm font-medium break-words">{lesson.title}</p><p className="text-xs text-muted-foreground">{lesson.contentType} · {section.title}</p></div>
+                  {lesson.assessment ? <label className="text-xs font-medium">Weight (%)<Input className="mt-1 w-28" type="number" min={0} max={100} step={0.01} value={lesson.assessment.cfg.courseWeight} disabled={createMutation.isPending} onChange={e => { const value = e.target.value; updateSection(section.key, row => ({ ...row, lessons: row.lessons.map(l => l.key === lesson.key && l.assessment ? { ...l, assessment: { ...l.assessment, cfg: { ...l.assessment.cfg, courseWeight: value } } } : l) })); }} /></label> : <span className="text-xs text-muted-foreground">Not configured</span>}
+                  <Button type="button" variant="outline" size="sm" disabled={createMutation.isPending || !hasPermission("EXAM_CREATE")} onClick={() => setAssessmentEditor({ sectionKey: section.key, lessonKey: lesson.key, type: lesson.contentType as AssessmentType })}>{lesson.assessment ? "Edit assessment" : "Configure assessment"}</Button>
+                  {lesson.assessment && <Button type="button" variant="outline" size="sm" disabled={createMutation.isPending || Boolean(uploadingLessonKey) || !hasPermission("EXAM_CREATE") || !hasPermission("QUESTION_READ") || Boolean(draftLessonIssue(lesson))} onClick={() => { const params = new URLSearchParams(searchParams); params.set("draftSection", section.key); params.set("draftQuestions", lesson.key); setSearchParams(params); }}>Manage questions ({lesson.assessment.questions?.length ?? 0})</Button>}
+                </div>)}
+              </>}
+              {publishIssue && <p className="text-xs text-muted-foreground">Publish: {publishIssue}</p>}
+            </section>
             <div className="rounded-xl border bg-card p-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <p className="flex items-center gap-2 text-sm font-medium"><Check className="size-4 text-green-600" /> Course will be created as Draft</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Text requires learning content. Assessment headings and AI-planned resources may be saved in Draft; complete them before publishing. Configured assessments still use the native Assessment Management form. All edits stay in this Course Draft, not the Syllabus.</p>
+                  <p className="flex items-center gap-2 text-sm font-medium"><Check className="size-4 text-green-600" /> Save Course</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Save as Draft or publish when all requirements are met.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" disabled={createMutation.isPending} onClick={() => { if (confirmLeaving()) navigate(`/syllabuses/${syllabusId}`); }}>Cancel</Button>
                   <Button type="submit" disabled={createMutation.isPending || Boolean(uploadingLessonKey) || Boolean(courseError) || nameIsDuplicate || scopePending || !mappingComplete || !materialsReady || scopeCheckQuery.isFetching}>
-                    <BookPlus className="size-4" /> {createMutation.isPending ? "Creating Course..." : "Create Draft Course"}
+                    <BookPlus className="size-4" /> {createMutation.isPending ? "Saving..." : "Create Draft Course"}
                   </Button>
+                  <Button type="button" disabled={createMutation.isPending || Boolean(uploadingLessonKey) || Boolean(courseError) || Boolean(publishIssue) || nameIsDuplicate || scopePending || !mappingComplete || !materialsReady || scopeCheckQuery.isFetching} onClick={() => saveCourse(true)}><Check className="size-4" /> Create &amp; Publish</Button>
                 </div>
               </div>
               {(showValidation || courseError) && courseError && <p role="alert" className="mt-3 flex items-center gap-2 text-sm text-destructive"><AlertCircle className="size-4" /> {courseError}</p>}

@@ -6,9 +6,12 @@ export type CourseCandidate = {
   name: string;
   status: string;
   active: boolean;
+  syllabusIds?: number[];
 };
 
 export type LinkedCourse = {
+  primary?: boolean;
+  canUnlink?: boolean;
   id: number;
   name: string;
   status: string;
@@ -31,7 +34,14 @@ export type CopySyllabusInput = {
   name: string;
 };
 
+export type MappingPair = { topicId: number; lessonId: number };
+export type MappingItem = { id: number; title: string; section: string };
+export type MappingPreview = { topics: MappingItem[]; lessons: MappingItem[]; mappings: MappingPair[] };
+const mappingPath = (s: number, c: number) => `/syllabuses/course-usage/${s}/courses/${c}/mapping`;
 export const syllabusExtrasApi = {
+  mapping: async (s: number, c: number) => (await api.get<MappingPreview>(mappingPath(s,c))).data,
+  saveMapping: async (s: number, c: number, mappings: MappingPair[]) => { await api.put(mappingPath(s,c), { mappings }); },
+  suggestMapping: async (s: number, c: number) => (await api.post<MappingPair[]>(`${mappingPath(s,c)}/suggest`, {}, { timeout: 120000 })).data,
   courseUsage: async (): Promise<SyllabusCourseUsage[]> =>
     (await api.get<SyllabusCourseUsage[]>("/syllabuses/course-usage")).data,
 
