@@ -23,4 +23,12 @@ class ProjectTemplatePromptTest {
         assertTrue(userPrompt.contains("[\"BEGINNER\",\"ADVANCED\"]"));
         assertTrue(userPrompt.contains("MUST exactly equal one value"));
     }
+
+    @Test
+    void asksForOnePmAndExplainsOverlappingRoleQuotas() {
+        String instruction = prompt.buildSystemInstruction();
+        assertTrue(instruction.contains("fixed at exactly 1"));
+        assertTrue(instruction.contains("When allowMultiRole is true"));
+        assertTrue(instruction.contains("each individual role quota must not exceed maxMembers"));
+    }
 }

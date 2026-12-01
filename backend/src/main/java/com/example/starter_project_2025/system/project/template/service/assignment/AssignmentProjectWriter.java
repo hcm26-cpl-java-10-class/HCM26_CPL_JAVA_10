@@ -82,7 +82,6 @@ public class AssignmentProjectWriter {
 
     private JsonNode assignedConstraints(AssignmentValidationService.TeamBrief brief) {
         JsonNode original = brief.primary().content().path("constraints");
-        if (brief.modules().size() == 1) return original;
         ObjectNode combined = original.isObject() ? (ObjectNode) original.deepCopy() : json.createObjectNode();
         combined.put("min_members", brief.capacity().minMembers());
         combined.put("max_members", brief.capacity().maxMembers());

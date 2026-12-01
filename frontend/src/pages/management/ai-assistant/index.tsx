@@ -1,14 +1,17 @@
 import { aiAssistantApi } from "@/api/features/ai-assistant.api";
+import { projectTemplateApi } from "@/api/features/project-template.api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { MainLayout } from "@/components/layout/MainLayout";
 import type { GenerateTemplateResponse } from "@/types/features/ai-assistant";
-import { useMutation } from "@tanstack/react-query";
+import { usePermissions } from "@/hooks/usePermissions";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import {
   AlertCircle,
@@ -75,6 +78,14 @@ function formatCreatedAt(value: string): string {
 
 export default function AiAssistantPage() {
   const navigate = useNavigate();
+  const { user, activeRole } = usePermissions();
+  const templateOptions = useQuery({
+    queryKey: ["project-templates", user.email, activeRole, "options"],
+    queryFn: ({ signal }) => projectTemplateApi.getOptions(signal),
+    retry: false,
+  });
+  const categories = templateOptions.data?.categories ?? [];
+  const categoriesUnavailable = !templateOptions.isSuccess || categories.length === 0;
   const [values, setValues] = useState(initialValues);
   const [result, setResult] = useState<GenerateTemplateResponse | null>(null);
   const [validationError, setValidationError] = useState("");
@@ -101,6 +112,10 @@ export default function AiAssistantPage() {
 
     if (!projectTitle || !projectDescription || !projectType) {
       setValidationError("Complete the required fields before generating a suggestion.");
+      return;
+    }
+    if (categoriesUnavailable || !categories.includes(projectType)) {
+      setValidationError("Select an available domain / category before generating a suggestion.");
       return;
     }
     if (projectTitle.length > 200 || projectDescription.length > 5000 || values.additionalRequirements.length > 3000) {
@@ -171,14 +186,22 @@ export default function AiAssistantPage() {
                 </div>
                 <div className="grid min-w-0 gap-1.5">
                   <Label htmlFor="ai-project-type">Project type <span className="text-destructive">*</span></Label>
-                  <Input
-                    id="ai-project-type"
-                    value={values.projectType}
-                    onChange={(event) => change("projectType", event.target.value)}
-                    placeholder="Web, mobile, data platform..."
-                    required
-                    disabled={mutation.isPending}
-                  />
+                  <Select value={values.projectType} onValueChange={(value) => change("projectType", value)}
+                    required disabled={mutation.isPending || categoriesUnavailable}>
+                    <SelectTrigger id="ai-project-type" className="w-full" aria-describedby="ai-project-type-help">
+                      <SelectValue placeholder={templateOptions.isPending ? "Loading categories..." : "Select a category"} />
+                    </SelectTrigger>
+                    <SelectContent>{categories.map(category => <SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <div id="ai-project-type-help" className="text-xs text-muted-foreground" aria-live="polite">
+                    {templateOptions.isError ? <div className="flex flex-wrap items-center gap-2" role="alert">
+                      <span>Could not load domains / categories.</span>
+                      <Button type="button" variant="outline" size="sm" disabled={templateOptions.isFetching}
+                        onClick={() => { void templateOptions.refetch(); }}>Retry</Button>
+                    </div> : templateOptions.isSuccess && categories.length === 0
+                      ? "No domains / categories are available."
+                      : "Uses the same domains / categories as manual project templates."}
+                  </div>
                 </div>
 
                 <div className="grid gap-1.5">
@@ -224,7 +247,7 @@ export default function AiAssistantPage() {
                   </Alert>
                 )}
 
-                <Button type="submit" className="w-full gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25 transition-shadow hover:from-indigo-500 hover:to-violet-500 hover:shadow-md" disabled={mutation.isPending}>
+                <Button type="submit" className="w-full gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25 transition-shadow hover:from-indigo-500 hover:to-violet-500 hover:shadow-md" disabled={mutation.isPending || categoriesUnavailable}>
                   {mutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Bot className="size-4" />}
                   {mutation.isPending ? "Generating suggestion..." : "Generate project template"}
                 </Button>

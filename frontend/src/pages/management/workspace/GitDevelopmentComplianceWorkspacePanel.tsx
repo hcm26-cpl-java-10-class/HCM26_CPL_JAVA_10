@@ -55,7 +55,9 @@ export function GitDevelopmentComplianceWorkspacePanel({ workspaceId, initialPro
   const [developerId, setDeveloperId] = useGitActivityParam<number | undefined>("gitComplianceDeveloperId", undefined, "number");
   const [contributorId, setContributorId] = useGitActivityParam<number | undefined>("gitComplianceContributorId", undefined, "number");
   const [ruleType, setRuleType] = useGitActivityParam<GitDevelopmentRuleType | undefined>("gitComplianceRuleType", undefined);
-  const [status, setStatus] = useGitActivityParam<GitCommitValidationStatus | undefined>("gitComplianceStatus", undefined);
+  const [selectedStatus, setStatus] = useGitActivityParam<GitCommitValidationStatus | undefined>("gitComplianceStatus", undefined);
+  // Older shared URLs may contain this hidden filter; treat them as All results.
+  const status = selectedStatus === "NOT_EVALUATED" ? undefined : selectedStatus;
   const [failedOnly, setFailedOnly] = useGitActivityParam<boolean>("gitComplianceFailedOnly", false);
   const [page, setPage] = useGitActivityParam<number>("gitCompliancePage", 0);
   const [linking, setLinking] = useState<LinkableActivity>();
@@ -124,7 +126,7 @@ export function GitDevelopmentComplianceWorkspacePanel({ workspaceId, initialPro
       </Select>
       <Select value={status ?? ALL} onValueChange={value => reset(() => setStatus(value === ALL ? undefined : value as GitCommitValidationStatus))}>
         <SelectTrigger size="sm" aria-label="Filter by result" className="h-8 w-44 text-xs"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value={ALL}>All results</SelectItem>{(Object.keys(VALIDATION_STATUS) as GitCommitValidationStatus[]).map(key =>
+        <SelectContent><SelectItem value={ALL}>All results</SelectItem>{(Object.keys(VALIDATION_STATUS) as GitCommitValidationStatus[]).filter(key => key !== "NOT_EVALUATED").map(key =>
           <SelectItem key={key} value={key}><span className={cn("size-2 rounded-full", INSIGHT_TONES[VALIDATION_STATUS[key].tone].dot)} aria-hidden="true" />{VALIDATION_STATUS[key].label}</SelectItem>)}</SelectContent>
       </Select>
       <Segmented label="Results shown" value={failedOnly ? "violations" : "all"} onChange={value => reset(() => setFailedOnly(value === "violations"))}

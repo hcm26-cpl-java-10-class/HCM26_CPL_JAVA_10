@@ -113,14 +113,16 @@ public class ProjectTemplatePrompt {
                     - roleQuotas:
                       Defines the suggested number of members for each role.
                       It must contain all four fields:
-                      - pm: Project Manager
+                      - pm: Project Manager, fixed at exactly 1
                       - ba: Business Analyst
                       - dev: Developer
                       - qa: Quality Assurance
                 
                       All values must be non-negative integers.
                 
-                      The sum of role quotas must not exceed maxMembers.
+                      When allowMultiRole is false, the sum of role quotas must not exceed maxMembers.
+                      When allowMultiRole is true, members may cover multiple different roles;
+                      each individual role quota must not exceed maxMembers.
                 
                     - allowMultiRole:
                       A boolean indicating whether one team member
@@ -133,8 +135,8 @@ public class ProjectTemplatePrompt {
                 
                     2. Every project must have at least one Developer.
                 
-                    3. Prefer at least one Project Manager and one Business Analyst
-                       for projects requiring project planning and requirement analysis.
+                    3. Every team must have exactly one Project Manager.
+                       Prefer at least one Business Analyst for projects requiring requirement analysis.
                 
                     4. Do not generate unrealistic team sizes for academic projects.
                 

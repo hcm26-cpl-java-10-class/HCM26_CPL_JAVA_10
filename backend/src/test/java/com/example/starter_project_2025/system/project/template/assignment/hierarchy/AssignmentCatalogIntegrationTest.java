@@ -33,6 +33,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -223,6 +224,15 @@ class AssignmentCatalogIntegrationTest {
     }
 
     @Test
+    void manualAndAiFormsReadTheOriginalCategoriesFromTemplateOptions() throws Exception {
+        mvc.perform(authorized(get("/api/project-templates/options"), admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories", org.hamcrest.Matchers.hasItems("Web Application", "Mobile Application",
+                        "Data Analytics", "Capstone", "Cross-functional")))
+                .andExpect(jsonPath("$.categories", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("Healthcare"))));
+    }
+
+    @Test
     void catalogueSearchesFiltersSortsAndPages() throws Exception {
         mvc.perform(authorized(get(templates()).param("search", "  react "), admin))
                 .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(shopId));
@@ -288,6 +298,83 @@ class AssignmentCatalogIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PROJECT_ASSIGNMENT_VERSION_CHANGED"));
         mvc.perform(authorized(get(templates() + "/" + shopId + "/brief"), student)).andExpect(status().isForbidden());
         mvc.perform(authorized(get(templates()), student)).andExpect(status().isForbidden());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WHOLE,true", "WHOLE,false", "SPLIT,true", "SPLIT,false"})
+    void assignmentRespectsMultiRoleAndPinsLegacyPmQuota(AssignmentDtos.Mode mode, boolean multiple) throws Exception {
+        String savedContent = tx.execute(status -> em.find(ProjectTemplateSnapshot.class, shopVersionId).getContentJson());
+        var content = (ObjectNode) json.readTree(savedContent);
+        var selected = mode == AssignmentDtos.Mode.WHOLE ? content : (ObjectNode) content.path("modules").path(0);
+        var constraints = selected.putObject("constraints");
+        constraints.put("min_members", 1).put("max_members", 1).put("allow_multi_role", multiple);
+        var quotas = constraints.putObject("role_quotas");
+        // A published legacy snapshot may have allowed more than one PM.
+        quotas.putObject("PM").put("min", 2).put("max", 5);
+        quotas.put("BA", 1).put("DEV", 1).put("QA", 1);
+        String source = content.toString();
+        long version = tx.execute(status -> {
+            prepareTeamForPublishing(null);
+            em.find(ProjectTemplateSnapshot.class, shopVersionId).setContentJson(source);
+            em.flush();
+            return em.find(ProjectTeam.class, teamId).getVersion();
+        });
+        var edits = List.of(new AssignmentDtos.TeamRoles(teamId, version,
+                List.of(new AssignmentDtos.MemberRoles(leaderId, List.of("PM", "BA", "DEV", "QA"))), leaderId));
+        var request = new AssignmentDtos.Request(shopId, shopVersionId, mode,
+                mode == AssignmentDtos.Mode.WHOLE ? teamId : null,
+                mode == AssignmentDtos.Mode.WHOLE ? List.of() : List.of(new AssignmentDtos.ModuleTeam(cartId, teamId)), edits);
+        var result = mvc.perform(authorized(post(sessionPath() + "/project-assignments"), admin)
+                .header("X-Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request)));
+        if (multiple) {
+            result.andExpect(status().isCreated());
+            tx.executeWithoutResult(status -> {
+                var team = em.find(ProjectTeam.class, teamId);
+                assertThat(ProjectTemplateConstraints.parseRolePolicy(json, ProjectTemplateConstraints.templateFor(team))
+                        .quotaFor("PM").orElseThrow()).isEqualTo(new ProjectTemplateConstraints.RoleQuota("PM", 1, 1));
+                assertThat(em.createQuery("select m.role from ProjectMember m where m.team.id = :team", String.class)
+                        .setParameter("team", teamId).getResultList()).containsExactly("PM,BA,DEV,QA");
+            });
+        } else {
+            result.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.code").value("ERR_MULTI_ROLE_NOT_ALLOWED"));
+            String retainedRole = tx.execute(status -> em.createQuery("select m.role from ProjectMember m where m.team.id = :team", String.class)
+                    .setParameter("team", teamId).getSingleResult());
+            assertThat(retainedRole).isEqualTo("PM");
+        }
+        String retainedSource = tx.execute(status -> em.find(ProjectTemplateSnapshot.class, shopVersionId).getContentJson());
+        assertThat(retainedSource).isEqualTo(source);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    void newAssignmentRequiresExactlyOnePmEvenIfNoRoleEditsWereSent(int pmCount) throws Exception {
+        tx.executeWithoutResult(status -> {
+            prepareTeamForPublishing(null);
+            var team = em.find(ProjectTeam.class, teamId);
+            if (pmCount == 0) {
+                em.createQuery("select m from ProjectMember m where m.team.id = :team", ProjectMember.class)
+                        .setParameter("team", teamId).getSingleResult().setRole("DEV");
+            } else {
+                var classMember = new ClassMember();
+                classMember.setTrainingClass(em.find(TrainingClass.class, classId));
+                classMember.setUser(user(em.find(Tenant.class, tenantId), "STUDENT", "Second PM"));
+                classMember.setStatus(ClassMemberStatus.ACTIVE);
+                em.persist(classMember);
+                var member = new ProjectMember();
+                member.setTeam(team);
+                member.setClassMember(classMember);
+                member.setRole("PM");
+                em.persist(member);
+            }
+        });
+        var request = new AssignmentDtos.Request(shopId, shopVersionId, AssignmentDtos.Mode.WHOLE, teamId, List.of());
+        mvc.perform(authorized(post(sessionPath() + "/project-assignments"), admin)
+                .header("X-Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request)))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString("PM role quota")));
     }
 
     private UUID publishedRubric(Long tenantId) {
