@@ -3,10 +3,18 @@ import { Checkbox } from "@/components/ui/checkbox";
 interface SelectAllCheckboxProps {
   table: any;
   idField: string;
+  isRowSelectable?: (row: unknown) => boolean;
 }
 
-export function SelectAllCheckbox({ table, idField }: SelectAllCheckboxProps) {
-  const allIds = table.data?.map((row: any) => row[idField]) ?? [];
+export function SelectAllCheckbox({
+  table,
+  idField,
+  isRowSelectable,
+}: SelectAllCheckboxProps) {
+  const allIds =
+    table.data
+      ?.filter((row: any) => !isRowSelectable || isRowSelectable(row))
+      .map((row: any) => row[idField]) ?? [];
   const allSelected =
     allIds.length > 0 && allIds.every((id: any) => table.selected?.includes(id));
   const someSelected =
@@ -16,6 +24,7 @@ export function SelectAllCheckbox({ table, idField }: SelectAllCheckboxProps) {
     <Checkbox
       checked={allSelected}
       data-state={someSelected ? "indeterminate" : undefined}
+      disabled={allIds.length === 0}
       onCheckedChange={(checked) => {
         if (checked) {
           table.setSelected((prev: any[]) => {

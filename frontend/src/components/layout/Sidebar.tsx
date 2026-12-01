@@ -334,6 +334,35 @@ export function SidebarMenu({
             });
         }
 
+        const accessRequestsItem: NavItem = {
+            title: "Access Requests",
+            url: "/role-requests",
+            icon: resolveIcon("shield-check"),
+            isActive: location.pathname === "/role-requests",
+        };
+        const roleDelegationsItem: NavItem = {
+            title: "Role Delegations",
+            url: "/role-delegations",
+            icon: resolveIcon("shield-check"),
+            isActive: location.pathname === "/role-delegations",
+        };
+        const rbacGroup = mappedGroups.find((group) => group.name.toLowerCase() === "rbac management");
+        if (rbacGroup) {
+            const additionalItems = [accessRequestsItem, roleDelegationsItem].filter(
+                (newItem) => !rbacGroup.items.some((item) => item.url === newItem.url),
+            );
+            if (additionalItems.length > 0) {
+                rbacGroup.items = [...rbacGroup.items, ...additionalItems];
+            }
+        } else {
+            mappedGroups.push({
+                id: "rbac-management-access-requests",
+                name: "RBAC Management",
+                hiddenInMenu: false,
+                items: [accessRequestsItem, roleDelegationsItem],
+            });
+        }
+
         return commItems.length > 0
             ? [
                 ...mappedGroups,

@@ -114,6 +114,12 @@ export interface FieldSchema {
     falseColor?: string;
   };
 
+  /** Disable boolean toggling for specific rows. */
+  booleanToggleDisabled?: (row: unknown) => boolean;
+
+  /** Tooltip shown when a row-specific boolean toggle is disabled. */
+  booleanToggleDisabledTooltip?: string;
+
   relation?: RelationConfig;
 
   dynamic?: DynamicFieldConfig;

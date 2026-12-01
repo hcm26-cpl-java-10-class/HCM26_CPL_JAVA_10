@@ -1,10 +1,10 @@
 import { permissionApi, roleApi } from "@/api";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
-import type { RoleDTO, RolePermissionMatrixItem } from "@/types/features/rbac/role";
+import type { RoleDTO } from "@/types/features/rbac/role";
 import type { Pagination } from "@/types";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 const pagination: Pagination = { page: 0, size: 500, sort: ["name,asc"] };
@@ -16,10 +16,21 @@ const actions = [
   { key: "APPROVE", label: "Approve" },
 ];
 
+type RolePermissionMatrixItem = {
+  id: number;
+  resource: string;
+  action: string;
+};
+
 export default function RolePermissionMatrixPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedRoleId = searchParams.get("roleId");
   const [roles, setRoles] = useState<RoleDTO[]>([]);
-  const [roleId, setRoleId] = useState<string>("");
+  const roleId =
+    requestedRoleId && roles.some((role) => String(role.id) === requestedRoleId)
+      ? requestedRoleId
+      : String(roles[0]?.id ?? "");
   const [permissions, setPermissions] = useState<RolePermissionMatrixItem[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -29,13 +40,22 @@ export default function RolePermissionMatrixPage() {
     let cancelled = false;
     Promise.all([
       roleApi.getPage(pagination),
-      permissionApi.getMatrix(),
+      permissionApi.getPage(pagination),
     ]).then(([rolePage, matrix]) => {
       if (cancelled) return;
       const roleRows = rolePage.content ?? rolePage.items ?? [];
       setRoles(roleRows);
-      setPermissions(matrix);
-      if (roleRows.length) setRoleId(String(roleRows[0].id));
+      setPermissions(
+        matrix.content.flatMap((permission) =>
+          permission.id === undefined || !permission.action
+            ? []
+            : [{
+                id: permission.id,
+                resource: permission.resource || "OTHER",
+                action: permission.action,
+              }],
+        ),
+      );
     }).catch((error) => {
       if (!cancelled) toast.error(error?.response?.data?.message ?? "Unable to load roles and permissions");
     }).finally(() => {
@@ -103,7 +123,13 @@ export default function RolePermissionMatrixPage() {
         <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="matrix-role" className="text-sm font-medium">Role</label>
           <select id="matrix-role" className="h-10 min-w-56 rounded-md border bg-background px-3 text-sm"
-            value={roleId} onChange={(event) => setRoleId(event.target.value)} disabled={loading}>
+            value={roleId}
+            onChange={(event) => {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.set("roleId", event.target.value);
+              setSearchParams(nextParams);
+            }}
+            disabled={loading}>
             {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
           </select>
           <Button onClick={save} disabled={!roleId || loading || saving}>{saving ? "Saving..." : "Save permissions"}</Button>

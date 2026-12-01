@@ -10,6 +10,7 @@ import type { FieldSchema } from "@/types";
 interface CardFieldValueProps {
   field: FieldSchema;
   value: any;
+  row?: any;
   relationOptions: Record<string, any[]>;
   onBooleanToggle?: (fieldName: string, newValue: boolean) => void;
   disableBooleanToggle?: boolean;
@@ -20,12 +21,17 @@ const MAX_CARD_BADGES = 3;
 export function CardFieldValue({
   field,
   value,
+  row,
   relationOptions,
   onBooleanToggle,
   disableBooleanToggle = false,
 }: CardFieldValueProps) {
   const { t } = useTranslation();
   const { formatDateTime } = useLocaleFormat();
+
+  if (field.renderCell) {
+    return <>{field.renderCell(value, row)}</>;
+  }
 
   if (field.type === "boolean") {
     const labels = field.booleanLabels || { true: "Yes", false: "No" };

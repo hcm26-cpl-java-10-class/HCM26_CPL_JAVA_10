@@ -60,8 +60,14 @@ function AppRoutes() {
                             key={m.id}
                             path={m.url}
                             element={
-                                <ProtectedRoute requiredPermission={resolveMenuPermission(m.url, m.requiredPermission)}
-                                    requiredPermissions={registered.requiredPermission ? [registered.requiredPermission] : undefined} requireAll>
+                                <ProtectedRoute
+                                    requiredPermission={resolveMenuPermission(m.url, m.requiredPermission)}
+                                    requiredPermissions={
+                                        registered.requiredPermissions ??
+                                        (registered.requiredPermission ? [registered.requiredPermission] : undefined)
+                                    }
+                                    requireAll={registered.requireAll ?? true}
+                                >
                                     <Component />
                                 </ProtectedRoute>
                             }
