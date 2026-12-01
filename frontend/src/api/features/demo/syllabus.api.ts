@@ -223,6 +223,15 @@ export const syllabusApi = {
     // EXCEL IMPORT
     // --------------------------------------
 
+    validateImport: async (file: File): Promise<SyllabusImportSummary> => {
+        const data = new FormData();
+        data.append("file", file);
+        return (await api.post<SyllabusImportSummary>(`${root}/import/validate`, data, {
+            headers: { "Content-Type": "multipart/form-data" },
+            timeout: 180_000,
+        })).data;
+    },
+
     importExcel: async (
         file: File
     ): Promise<SyllabusImportSummary> => {
@@ -237,6 +246,7 @@ export const syllabusApi = {
                 headers: {
                     "Content-Type": "multipart/form-data",
                 },
+                timeout: 180_000,
             }
         );
 

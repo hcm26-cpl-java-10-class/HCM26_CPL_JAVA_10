@@ -119,3 +119,11 @@ describe("AI expanded lessons", () => {
         expect(result.map((r) => r.lessonId)).toEqual([21, 22]);
     });
 });
+
+ it("uses confirmed per-Syllabus mapping independently of generated source IDs", () => {
+    const outline = course(4, [{ id: 10, title: "Different section", lessons: [{ id: 101, title: "Different title" }, { id: 102, title: "Other lesson" }] }]);
+    const mapped = [{ id: 4, name: "Course 4", mappings: [{ topicId: 55, lessonId: 101 }, { topicId: 55, lessonId: 102 }] }];
+    expect(resolveTopicCourseReferences("Topic", "Section", mapped, [outline], 55).map(r => r.lessonId)).toEqual([101,102]);
+    expect(resolveTopicCourseReferences("Topic", "Section", mapped, [outline], 56)).toEqual([]);
+    expect(resolveTopicCourseReferences("Different title", "Different section", [{ id: 4, name: "Course 4", mappings: [] }], [outline], 55)).toEqual([]);
+ });

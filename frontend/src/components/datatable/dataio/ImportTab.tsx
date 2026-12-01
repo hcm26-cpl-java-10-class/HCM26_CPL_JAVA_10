@@ -32,6 +32,7 @@ interface ImportTabProps {
   /** @deprecated Use `maxFileSizeBytes` instead. Kept for existing call sites. */
   maxFileSize?: number;
   onDownloadTemplate?: () => Promise<void>;
+  onValidate?: (file: File) => Promise<string>;
 }
 
 export function ImportTab({
@@ -42,8 +43,10 @@ export function ImportTab({
                             maxFileSizeBytes,
                             maxFileSize,
                             onDownloadTemplate,
+                            onValidate,
                           }: ImportTabProps) {
   const [file, setFile] = useState<File | null>(null);
+  const [validation, setValidation] = useState<{ file: File; message: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState<"xlsx" | "csv" | null>(null);
@@ -66,12 +69,14 @@ export function ImportTab({
   }
 
   function clearFile() {
+    setValidation(null);
     setFile(null);
     setError(null);
     resetFileInput();
   }
 
   function rejectFile(message: string) {
+    setValidation(null);
     setFile(null);
     setError(message);
     resetFileInput();
@@ -104,6 +109,7 @@ export function ImportTab({
       return;
     }
 
+    setValidation(null);
     setFile(selected);
     setError(null);
   }
@@ -112,7 +118,7 @@ export function ImportTab({
   // IMPORT
   // =========================================
   async function handleImport() {
-    if (!file || loading) {
+    if (!file || loading || (onValidate && validation?.file !== file)) {
       return;
     }
 
@@ -132,6 +138,14 @@ export function ImportTab({
   // =========================================
   // TEMPLATE DOWNLOAD
   // =========================================
+  async function handleValidate() {
+    if (!file || loading || !onValidate) return;
+    setValidation(null);
+    setError(null);
+    try { setValidation({ file, message: await onValidate(file) }); }
+    catch (err) { setError(err instanceof Error ? err.message : "Validation failed."); }
+  }
+
   async function handleDownloadTemplate(format: "xlsx" | "csv" = "xlsx") {
     if (downloadingFormat !== null || loading) {
       return;
@@ -187,7 +201,7 @@ export function ImportTab({
                   Excel Template (.xlsx)
                 </Button>
 
-                <Button
+                {extensions.includes(".csv") && <Button
                     type="button"
                     variant="outline"
                     size="sm"
@@ -201,7 +215,7 @@ export function ImportTab({
                       <FileText className="size-3.5 text-blue-500" />
                   )}
                   CSV Template (.csv)
-                </Button>
+                </Button>}
               </div>
             </div>
         )}
@@ -309,21 +323,25 @@ export function ImportTab({
                   </Button>
                 </div>
 
+                {onValidate && <>
+                  {validation?.file === file && <p role="status" className="rounded-md border p-3 text-sm">{validation.message}</p>}
+                  <Button type="button" variant="outline" disabled={loading} onClick={() => void handleValidate()}>Validate File</Button>
+                </>}
                 <Button
                     type="button"
                     className="mt-auto w-full"
-                    disabled={loading}
+                    disabled={loading || Boolean(onValidate && validation?.file !== file)}
                     onClick={() => void handleImport()}
                 >
                   {loading ? (
                       <>
                         <Loader2 className="mr-2 size-4 animate-spin" />
-                        Importing...
+                        Processing...
                       </>
                   ) : (
                       <>
                         <Upload className="mr-2 size-4" />
-                        Import File
+                        {onValidate ? "Confirm & Import" : "Import File"}
                       </>
                   )}
                 </Button>

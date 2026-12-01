@@ -29,10 +29,13 @@ export default function CourseUsagePage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["syllabus-course-usage"] });
       await queryClient.invalidateQueries({ queryKey: ["syllabus-link-candidates"] });
-      toast.success("Course unlinked. Course content has not been deleted.");
+      await queryClient.invalidateQueries({ queryKey: ["student-syllabus-related-courses"] });
+      await queryClient.invalidateQueries({ queryKey: ["syllabus-course-mapping"] });
+      await queryClient.invalidateQueries({ queryKey: ["course-detail"] });
+      toast.success("Course unlinked.");
       setUnlinkTarget(null);
     },
-    onError: () => toast.error("Unable to unlink Course. Published Courses must be unpublished first."),
+    onError: () => toast.error("Unable to unlink this Course. The primary or source link may be protected."),
   });
   const [search, setSearch] = useState("");
   const [usage, setUsage] = useState("all");
@@ -188,8 +191,8 @@ export default function CourseUsagePage() {
                             <Link to={`/courses/${course.id}`} title={`${course.status}${course.active ? "" : " · Inactive"}`}
                               className="inline-block max-w-48 truncate text-sm text-primary hover:underline">{course.name}</Link>
                             {canLinkCourses && <Button type="button" size="icon-sm" variant="ghost" className="size-6 shrink-0"
-                              title={course.status === "PUBLISHED" ? "Unpublish Course before unlinking" : `Unlink ${course.name}`}
-                              aria-label={`Unlink ${course.name}`} disabled={course.status === "PUBLISHED"}
+                              title={course.canUnlink === false ? "Primary or source link is protected" : `Unlink ${course.name}`}
+                              aria-label={`Unlink ${course.name}`} disabled={!(course.canUnlink ?? (course.status !== "PUBLISHED"))}
                               onClick={() => setUnlinkTarget({ syllabusId: item.syllabusId, course })}>
                               <Unlink2 className="size-3.5" />
                             </Button>}
@@ -240,8 +243,8 @@ export default function CourseUsagePage() {
                     {item.courses.map((course) => <div key={course.id} className="flex items-center gap-1">
                       <Link className="min-w-0 flex-1 truncate text-primary hover:underline" to={`/courses/${course.id}`}>{course.name} · {course.status === "PUBLISHED" ? "Published" : course.status}{!course.active ? " · Inactive" : ""}</Link>
                       {canLinkCourses && <Button type="button" size="icon-sm" variant="ghost" className="size-6 shrink-0"
-                        aria-label={`Unlink ${course.name}`} title={course.status === "PUBLISHED" ? "Unpublish Course before unlinking" : `Unlink ${course.name}`}
-                        disabled={course.status === "PUBLISHED"} onClick={() => setUnlinkTarget({ syllabusId: item.syllabusId, course })}>
+                        aria-label={`Unlink ${course.name}`} title={course.canUnlink === false ? "Primary or source link is protected" : `Unlink ${course.name}`}
+                        disabled={!(course.canUnlink ?? (course.status !== "PUBLISHED"))} onClick={() => setUnlinkTarget({ syllabusId: item.syllabusId, course })}>
                         <Unlink2 className="size-3.5" />
                       </Button>}
                     </div>)}

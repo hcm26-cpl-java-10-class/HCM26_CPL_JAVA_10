@@ -31,13 +31,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusSection;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusSectionRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusTopic;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusTopicRepository;
+import com.example.starter_project_2025.system.syllabus.entity.Syllabus;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusRepository;
+import com.example.starter_project_2025.system.syllabus.entity.SyllabusSection;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusSectionRepository;
+import com.example.starter_project_2025.system.syllabus.enums.SyllabusStatus;
+import com.example.starter_project_2025.system.syllabus.entity.SyllabusTopic;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusTopicRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -151,7 +151,17 @@ public class CourseFromSyllabusService {
         List<Long> selected = payload.selectedTopicIds() == null ? List.of()
                 : validateTopicScope(source.getId(), payload.selectedTopicIds());
         if (payload.selectedTopicIds() != null) validateMappedLessons(outline, selected);
-        return persistCourse(request, outline, selected, payload.resources());
+        boolean publish = Boolean.TRUE.equals(payload.publish());
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (publish && (authentication == null || authentication.getAuthorities().stream()
+                .noneMatch(a -> "COURSE_UPDATE".equals(a.getAuthority())))) {
+            throw new AccessDeniedException("Course update permission is required to publish");
+        }
+        CourseDTO created = persistCourse(request, outline, selected, payload.resources());
+        if (!publish) return created;
+        // Native Course publish validation runs after all Lessons and Exams exist, in the same transaction.
+        courses.flush();
+        return courseService.update(created.getId(), CourseDTO.builder().status(CourseStatus.PUBLISHED).build());
     }
 
     /** ID-based scope: Full and Focused-with-all-topics yield the same key. */
