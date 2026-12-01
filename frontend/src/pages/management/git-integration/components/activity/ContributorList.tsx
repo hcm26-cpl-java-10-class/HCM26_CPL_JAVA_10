@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import type { GitContributorStat } from "@/types/features/git-integration";
 import { formatDateTime, formatRelative } from "../../git-integration.format";
 import { contributorBar } from "../git-integration.styles";
@@ -15,9 +16,14 @@ function plural(count: number, word: string) {
  * assigned e-mails together); an unmapped one carries an amber dot and, for a PM, opens the
  * Members view to be assigned.
  */
-export function ContributorList({ contributors, others, onSelect, onOpenContributor }: {
+export function ContributorList({ contributors, others, onSelect, onOpenContributor, fill = false }: {
   contributors: GitContributorStat[];
   others: number;
+  /**
+   * The list fills its panel (a flex column) from `lg` up and scrolls inside it, so a panel stretched by its
+   * grid neighbour has no blank space below the list; its own length never makes the row taller.
+   */
+  fill?: boolean;
   onSelect: (author: string) => void;
   onOpenContributor?: (contributorId: number) => void;
 }) {
@@ -26,7 +32,8 @@ export function ContributorList({ contributors, others, onSelect, onOpenContribu
   const total = (person: GitContributorStat) => person.commits + (person.mergeCommits ?? 0);
   const max = Math.max(...contributors.map(total));
   // Every contributor of the period is listed; a long team scrolls inside the panel instead of stretching the page.
-  return <ul className="max-h-[28rem] divide-y overflow-y-auto" aria-label={`${contributors.length} contributors`}>
+  const list = <ul className={cn("max-h-[28rem] divide-y overflow-y-auto", fill && "lg:absolute lg:inset-0 lg:max-h-none")}
+    aria-label={`${contributors.length} contributors`}>
     {contributors.map(person => {
       const author = person.login ?? person.name ?? "";
       const tone = contributorBar(author);
@@ -62,4 +69,5 @@ export function ContributorList({ contributors, others, onSelect, onOpenContribu
     })}
     {others > 0 && <li className="px-4 py-2 text-[11px] text-muted-foreground">+{plural(others, "more contributor")}</li>}
   </ul>;
+  return fill ? <div className="relative min-h-0 flex-1 lg:min-h-[28rem]">{list}</div> : list;
 }
