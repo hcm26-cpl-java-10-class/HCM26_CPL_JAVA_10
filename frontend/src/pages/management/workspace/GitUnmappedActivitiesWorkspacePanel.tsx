@@ -1,7 +1,7 @@
 import { useGitActivityParam } from "./git-activity-url-context";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, GitCommitHorizontal, GitPullRequest, Link2, PanelRightOpen } from "lucide-react";
+import { ArrowUpRight, CalendarRange, GitCommitHorizontal, GitPullRequest, Link2, PanelRightOpen } from "lucide-react";
 import { workspaceGitApi, type GitUnmappedActivity, type GitUnmappedActivityType } from "@/api/features/workspace-git.api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,14 +12,18 @@ import type { GitInsightsPeriod } from "@/types/features/git-integration";
 import { Segmented } from "@/pages/management/git-integration/components/activity/ActivityControls";
 import { InsightsPeriodPicker } from "@/pages/management/git-integration/components/activity/InsightsPeriodPicker";
 import { periodBounds, periodLabel } from "@/pages/management/git-integration/insights.utils";
-import { InsightError, InsightPager, InsightPanel, KpiStrip, SummaryChip, ToolbarSearch } from "./InsightPanel";
+import { cn } from "@/lib/utils";
+import { ContributorAvatar } from "@/pages/management/git-integration/components/activity/ContributorAvatar";
+import { InsightError, InsightPager, InsightPanel, KpiStrip, SummaryChip, ToneIcon, ToolbarSearch } from "./InsightPanel";
 import { LinkTaskDialog, type LinkableActivity } from "./LinkTaskDialog";
 import { errorMessage, REASON_CLASS } from "./validation-status";
 import { WorkspaceEmptyState } from "./workspace.shared";
 
 const ALL = "ALL";
-const TYPES: Array<{ id: GitUnmappedActivityType; label: string }> = [
-  { id: "ALL", label: "All" }, { id: "COMMIT", label: "Commits" }, { id: "PULL_REQUEST", label: "Pull requests" },
+const TYPES: Array<{ id: GitUnmappedActivityType; label: ReactNode }> = [
+  { id: "ALL", label: "All" },
+  { id: "COMMIT", label: <><span className="size-1.5 rounded-full bg-sky-500" aria-hidden="true" />Commits</> },
+  { id: "PULL_REQUEST", label: <><span className="size-1.5 rounded-full bg-violet-500" aria-hidden="true" />Pull requests</> },
 ];
 
 function formatDate(value: string) {
@@ -75,7 +79,7 @@ export function GitUnmappedActivitiesWorkspacePanel({ workspaceId, initialProjec
   const canManage = query.data?.canManage ?? false;
   const pickType = (value: GitUnmappedActivityType) => { setType(value); setPage(0); };
 
-  return <InsightPanel icon={Link2} title="Unmapped" description="Commits and pull requests without a task link, and why they did not match."
+  return <InsightPanel icon={Link2} tone="amber" title="Unmapped" description="Commits and pull requests without a task link, and why they did not match."
     summary={data && <SummaryChip>{data.totalElements} {data.totalElements === 1 ? "activity" : "activities"}</SummaryChip>}
     toolbar={<>
       <ToolbarSearch value={search} onChange={value => { setSearch(value); setPage(0); }} placeholder="Search title, SHA or author" label="Search unmapped activities" />
@@ -83,9 +87,9 @@ export function GitUnmappedActivitiesWorkspacePanel({ workspaceId, initialProjec
       <InsightsPeriodPicker period={period} onChange={next => { onPeriod(next); setPage(0); }} />
     </>}>
     <KpiStrip items={[
-      { label: "Unmapped commits", value: totals.data?.commits ?? "—", tone: totals.data?.commits ? "warning" : "default", onClick: () => pickType("COMMIT") },
-      { label: "Unmapped pull requests", value: totals.data?.pulls ?? "—", tone: totals.data?.pulls ? "warning" : "default", onClick: () => pickType("PULL_REQUEST") },
-      { label: "Period", value: <span className="text-sm">{from && to ? periodLabel(from, to) : "All time"}</span> },
+      { label: "Unmapped commits", value: totals.data?.commits ?? "—", icon: GitCommitHorizontal, tone: "sky", onClick: () => pickType("COMMIT") },
+      { label: "Unmapped pull requests", value: totals.data?.pulls ?? "—", icon: GitPullRequest, tone: "violet", onClick: () => pickType("PULL_REQUEST") },
+      { label: "Period", value: <span className="text-sm">{from && to ? periodLabel(from, to) : "All time"}</span>, icon: CalendarRange, tone: "teal" },
     ]} />
     {query.isPending ? <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-44 w-full" /></div>
       : query.isError ? <InsightError message={errorMessage(query.error, "Unmapped activities could not be loaded.")}
@@ -96,17 +100,19 @@ export function GitUnmappedActivitiesWorkspacePanel({ workspaceId, initialProjec
         <TableHeader><TableRow><TableHead>Activity</TableHead><TableHead>Author</TableHead>
           <TableHead>Why it is unmapped</TableHead><TableHead>Date</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
         <TableBody>{activities.map(item => <TableRow key={item.type + "-" + item.id}>
-          <TableCell className="max-w-[24rem]">
-            <div className="flex items-start gap-2">
-              {item.type === "COMMIT"
-                ? <GitCommitHorizontal className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-400" aria-label="Commit" />
-                : <GitPullRequest className="mt-0.5 size-4 shrink-0 text-violet-600 dark:text-violet-400" aria-label="Pull request" />}
+          <TableCell className={cn("max-w-[24rem] border-l-2", item.type === "COMMIT" ? "border-l-sky-500 dark:border-l-sky-400" : "border-l-violet-500 dark:border-l-violet-400")}>
+            <div className="flex items-start gap-2.5">
+              <span className="sr-only">{item.type === "COMMIT" ? "Commit" : "Pull request"}</span>
+              <ToneIcon icon={item.type === "COMMIT" ? GitCommitHorizontal : GitPullRequest} tone={item.type === "COMMIT" ? "sky" : "violet"} size="sm" />
               <div className="min-w-0"><p className="truncate font-medium" title={item.title}>{item.title}</p>
                 <p className="mt-0.5 font-mono text-xs text-muted-foreground">{linkable(item).reference}{item.state && <span className="font-sans"> · {item.state}</span>}</p></div>
             </div>
           </TableCell>
-          <TableCell><span>{item.authorName}</span>{item.authorLogin && <span className="block text-xs text-muted-foreground">@{item.authorLogin}</span>}</TableCell>
-          <TableCell><Badge variant="outline" className={REASON_CLASS}>{item.reason}</Badge></TableCell>
+          <TableCell><div className="flex items-center gap-2">
+            <ContributorAvatar login={item.authorLogin ?? item.authorName} className="size-6" />
+            <div className="min-w-0"><span>{item.authorName}</span>{item.authorLogin && <span className="block text-xs text-muted-foreground">@{item.authorLogin}</span>}</div>
+          </div></TableCell>
+          <TableCell><Badge variant="outline" className={cn("gap-1.5 whitespace-normal", REASON_CLASS)}><span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />{item.reason}</Badge></TableCell>
           <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(item.occurredAt)}</TableCell>
           <TableCell className="text-right"><div className="flex justify-end gap-1">
             {(item.type === "COMMIT" ? item.sha : item.number) != null && <Button size="sm" variant="ghost"

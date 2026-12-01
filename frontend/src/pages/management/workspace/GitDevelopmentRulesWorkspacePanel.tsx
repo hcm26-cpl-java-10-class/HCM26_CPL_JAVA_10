@@ -10,8 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { usePermissions } from "@/hooks/usePermissions";
-import { InsightError, InsightPanel, SummaryChip } from "./InsightPanel";
-import { errorMessage, RULE_LABEL } from "./validation-status";
+import { cn } from "@/lib/utils";
+import { InsightError, InsightPanel, SummaryChip, ToneIcon } from "./InsightPanel";
+import { INSIGHT_TONES, rateTone, type InsightTone } from "./insight-tones";
+import { errorMessage, RULE_LABEL, RULE_TONE } from "./validation-status";
 
 type RuleInput = Pick<GitDevelopmentRule, "type" | "enabled" | "allowedCommitTypes" | "scopeRequired" | "taskKeyPattern">;
 
@@ -60,10 +62,10 @@ export function GitDevelopmentRulesWorkspacePanel({ workspaceId, onOpenComplianc
   });
   const canManage = query.data?.some(rule => rule.canManage) ?? false;
 
-  return <InsightPanel icon={Settings2} title="Rules"
+  return <InsightPanel icon={Settings2} tone="indigo" title="Rules"
     description="How commit messages are checked. Rules only feed the compliance results: they never block a push or a merge on GitHub, and merge commits are not checked."
     summary={<SummaryChip>Shared by the master project and its modules</SummaryChip>}>
-    {query.data && !canManage && <p className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+    {query.data && !canManage && <p className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-xs", INSIGHT_TONES.sky.soft)}>
       <Info className="size-4 shrink-0" aria-hidden="true" />Only the master project manager can edit these rules.
     </p>}
     {query.isPending ? <div className="grid gap-4 xl:grid-cols-2"><Skeleton className="h-72" /><Skeleton className="h-72" /></div>
@@ -81,6 +83,13 @@ export function GitDevelopmentRulesWorkspacePanel({ workspaceId, onOpenComplianc
 }
 
 const TYPE_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** 2px top accent of a rule card in its hue while the rule is on (literal classes for Tailwind). */
+const RULE_TOP_ACCENT: Partial<Record<InsightTone, string>> & { slate: string } = {
+  sky: "border-t-sky-500 dark:border-t-sky-400",
+  indigo: "border-t-indigo-500 dark:border-t-indigo-400",
+  slate: "border-t-slate-200 dark:border-t-slate-700",
+};
 
 function RuleEditor({ rule, saving, error, passRate, onViewResults, onSave }: {
   rule: GitDevelopmentRule;
@@ -100,6 +109,8 @@ function RuleEditor({ rule, saving, error, passRate, onViewResults, onSave }: {
   const example = rule.taskKeyExample ?? "FA-123";
   const conventional = rule.type === "CONVENTIONAL_COMMIT";
   const Icon = conventional ? GitCommitHorizontal : Tags;
+  const tone = RULE_TONE[rule.type as GitDevelopmentRuleType];
+  const rate = passRate ? passRate.passed / passRate.evaluated : undefined;
   const locked = !rule.canManage || saving;
   const dirty = enabled !== rule.enabled || scopeRequired !== rule.scopeRequired
     || pattern !== rule.taskKeyPattern || types.join(",") !== rule.allowedCommitTypes.join(",");
@@ -118,34 +129,42 @@ function RuleEditor({ rule, saving, error, passRate, onViewResults, onSave }: {
     setPattern(rule.taskKeyPattern); setNewType(""); setTypeError(null);
   };
 
-  return <section aria-label={`${RULE_LABEL[rule.type as GitDevelopmentRuleType]} rule`} className="flex min-w-0 flex-col rounded-xl border">
+  return <section aria-label={`${RULE_LABEL[rule.type as GitDevelopmentRuleType]} rule`} className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border border-t-2", enabled ? RULE_TOP_ACCENT[tone] ?? RULE_TOP_ACCENT.slate : RULE_TOP_ACCENT.slate)}>
     <header className="flex items-start justify-between gap-3 border-b px-4 py-3">
       <div className="flex min-w-0 items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4" /></span>
+        <ToneIcon icon={Icon} tone={enabled ? tone : "slate"} className="size-9" />
         <div className="min-w-0">
           <h4 className="text-sm font-semibold">{conventional ? "Conventional commit" : "Task ID in commits"}</h4>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {rule.version ? `Version ${rule.version}` : "Not saved yet"}
             {dirty && <span className="ml-2 font-medium text-amber-700 dark:text-amber-300">Unsaved changes</span>}
           </p>
-          {passRate && <button type="button" onClick={onViewResults}
-            className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline">
-            <span className="font-semibold tabular-nums text-foreground">{Math.round(passRate.passed / passRate.evaluated * 100)}%</span>
-            passed ({passRate.passed} of {passRate.evaluated}) · View results<ArrowRight className="size-3" />
+          {passRate && rate !== undefined && <button type="button" onClick={onViewResults}
+            className="group mt-1.5 block w-full max-w-64 space-y-1 text-left text-xs text-muted-foreground">
+            <span className="flex items-center gap-1 group-hover:text-foreground group-hover:underline">
+              <span className={cn("font-semibold tabular-nums", INSIGHT_TONES[rateTone(rate)].text)}>{Math.round(rate * 100)}%</span>
+              passed ({passRate.passed} of {passRate.evaluated}) · View results<ArrowRight className="size-3" />
+            </span>
+            <span className={cn("block h-1 overflow-hidden rounded-full", INSIGHT_TONES[rateTone(rate)].track)}>
+              <span className={cn("block h-full rounded-full", INSIGHT_TONES[rateTone(rate)].bar)} style={{ width: `${rate * 100}%` }} />
+            </span>
           </button>}
         </div>
       </div>
       <label className="flex shrink-0 items-center gap-2 text-xs font-medium">
         <Switch checked={enabled} disabled={locked} onCheckedChange={setEnabled}
           aria-label={conventional ? "Check conventional commits" : "Check task IDs"} />
-        {enabled ? "On" : "Off"}
+        <span className={enabled ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}>{enabled ? "On" : "Off"}</span>
       </label>
     </header>
 
     <div className="flex-1 space-y-4 p-4">
       <div className="rounded-lg border bg-muted/30 px-3 py-2">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Example</p>
-        <code className="mt-1 block break-words text-sm">{conventional ? "feat(auth): add sign-in" : `feat(auth): add sign-in ${example}`}</code>
+        <code className="mt-1 block break-words text-sm">
+          <span className="font-semibold text-sky-700 dark:text-sky-300">feat</span>(<span className="text-violet-700 dark:text-violet-300">auth</span>): add sign-in
+          {!conventional && <> <span className="rounded bg-indigo-100 px-1 font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">{example}</span></>}
+        </code>
         <p className="mt-1 text-xs text-muted-foreground">{conventional
           ? "A commit message starts with an allowed type, an optional scope in parentheses, a colon and a summary."
           : <>Replace <span className="font-mono font-semibold text-foreground">{example}</span> with the ID shown on the task in the backlog or board.</>}</p>
@@ -154,10 +173,10 @@ function RuleEditor({ rule, saving, error, passRate, onViewResults, onSave }: {
       {conventional ? <>
         <div className="space-y-2">
           <p className="text-xs font-medium">Allowed commit types</p>
-          <div className="flex flex-wrap gap-1.5">{types.map(type => <Badge key={type} variant="outline" className="gap-1.5 py-1 font-mono">
+          <div className="flex flex-wrap gap-1.5">{types.map(type => <Badge key={type} variant="outline" className={cn("gap-1.5 py-1 font-mono", INSIGHT_TONES.sky.soft)}>
             {type}<button type="button" aria-label={`Remove commit type ${type}`} disabled={locked}
               onClick={() => { setTypes(current => current.filter(item => item !== type)); setTypeError(null); }}
-              className="rounded-full p-0.5 hover:bg-muted disabled:opacity-50"><X className="size-3" /></button>
+              className="rounded-full p-0.5 hover:bg-sky-100 disabled:opacity-50 dark:hover:bg-sky-900"><X className="size-3" /></button>
           </Badge>)}</div>
           {!locked && <div className="flex gap-2">
             <Input aria-label="New commit type" placeholder="e.g. build, ci, perf" value={newType}

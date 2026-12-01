@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, Eye, GitCommitHorizontal, GitMerge, GitPullRequest, Link2, RefreshCw } from "lucide-react";
+import { ChevronRight, CircleCheck, Eye, GitCommitHorizontal, GitCommitVertical, GitMerge, GitPullRequest, Link2, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -110,10 +110,13 @@ export function RepositoryInsights({ projectId, activity, repositoryName, defaul
   const go = (target: GitHubTabTarget) => onNavigate({ repo: repositoryId, ...target, ...period });
 
   return <div className="min-w-0 space-y-4">
-    <div className={cn("grid grid-cols-2 gap-2.5 sm:grid-cols-3", SHOW_AWAITING_REVIEW_TILE ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
+    <div className={cn("grid grid-cols-2 gap-2.5 sm:grid-cols-3", SHOW_AWAITING_REVIEW_TILE ? "lg:grid-cols-6" : "lg:grid-cols-5")}>
       <StatTile icon={<GitCommitHorizontal className="size-3.5" />} tone={STAT_TONES.commit} label="Commits · excl. merges" value={regularCommits}
         hint={`${regularCommits} commits and ${mergeCommitCount} merge commits`}
         onClick={() => go({ view: "commits", merge: "hide" })} />
+      <StatTile icon={<GitCommitVertical className="size-3.5" />} tone={STAT_TONES.mergeCommit} label="Merge commits" value={mergeCommitCount}
+        hint={`${mergeCommitCount} of ${commitCount} commits are merge commits`}
+        onClick={() => go({ view: "commits", merge: "only" })} />
       <StatTile icon={<Link2 className="size-3.5" />} tone={STAT_TONES.linked} label="Linked to tasks"
         value={commitCount > 0 ? `${Math.round((linkedCommitCount / commitCount) * 100)}%` : <span className="text-base text-muted-foreground">—</span>}
         hint={`${linkedCommitCount} of ${commitCount} commits mention a Task ID of this project`}

@@ -109,7 +109,7 @@ function RepositoryFilter({ activity, value, onChange }: {
  * so they stay available after an unlink; `repo` narrows them to one.
  * WS-GH-03: the former Git Activity tab lives here too — Code review, Unmapped, Rules, Compliance and Reports
  * read the development insights, so they also work without a synchronized repository (mock data); Members
- * shows each person's contributions above the GitHub account mapping.
+ * lists each person once, with their contributions next to their GitHub account.
  */
 export function WorkspaceGitHubPanel({ workspaceId, projectId, assignedProjectIds, projectScope }: {
   workspaceId: number;
@@ -223,26 +223,17 @@ export function WorkspaceGitHubPanel({ workspaceId, projectId, assignedProjectId
   const repo = inHistory ? state.repo : data?.repositories?.some(item => item.id === state.repo) ? state.repo : undefined;
   const filters = { ...state, repo };
 
-  // WS-GH-03: "Assign to member" in the contributions table highlights the account in the section below.
-  const assignContributor = (contributor: number) => {
-    update({ contributor });
-    window.requestAnimationFrame(() => document.getElementById("github-accounts")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  };
-
   let content: ReactNode = null;
   if (view === "members" && (canViewInsights || hasData)) {
-    // WS-GH-03: one Members view — contributions (former Contributors) above the GitHub account mapping.
-    content = <div className="min-w-0 space-y-6">
-      {canViewInsights && <GitContributorsView workspaceId={workspaceId} projectId={insightProjectId} period={periodOf(state)} repositoryId={repo}
-        onPeriod={period => update({ range: period.range, since: period.since, until: period.until })}
-        onOpenCommits={author => navigate({ view: "commits", author, ...periodOf(state), repo })}
-        onAssign={hasData && overview?.viewer.canManage ? assignContributor : undefined} />}
-      {hasData && <section id="github-accounts" aria-label="GitHub accounts" className="scroll-mt-24 space-y-2">
-        {canViewInsights && <h3 className="border-b pb-2 text-sm font-semibold">GitHub accounts</h3>}
-        <MembersView projectId={projectId} overview={overview} loading={accounts.isPending} error={accounts.isError}
-          onRetry={() => void accounts.refetch()} highlight={state.contributor} />
-      </section>}
-    </div>;
+    // WS-GH-03: one Members list — each person once, with their period contributions next to their GitHub account.
+    // The accounts request runs only while a repository is linked (a disabled query would stay pending).
+    const accountState = linked ? { loading: accounts.isPending, error: accounts.isError, onRetry: () => void accounts.refetch() } : undefined;
+    const openCommits = hasData ? (author: string) => navigate({ view: "commits", author, ...periodOf(state), repo }) : undefined;
+    content = canViewInsights
+      ? <GitContributorsView workspaceId={workspaceId} projectId={insightProjectId} accountProjectId={projectId} period={periodOf(state)}
+        repositoryId={repo} onPeriod={setPeriod} onOpenCommits={openCommits}
+        overview={linked ? overview : undefined} accounts={accountState} highlight={state.contributor} />
+      : <MembersView projectId={projectId} overview={overview} accounts={accountState} highlight={state.contributor} />;
   } else if (view === "reviews" && canViewInsights) {
     content = <CodeReviewView workspaceId={workspaceId} projectId={insightProjectId} repositoryId={repo}
       reviewer={state.reviewer} from={state.from} to={state.to} onChange={update}

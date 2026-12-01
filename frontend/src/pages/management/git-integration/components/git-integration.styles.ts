@@ -148,5 +148,7 @@ export const STAT_TONES = {
   open: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300",
   review: "bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300",
   merged: "bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-300",
+  /** Orange, like merge commits in the activity charts. */
+  mergeCommit: "bg-orange-50 text-orange-600 dark:bg-orange-950 dark:text-orange-300",
   neutral: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
 } as const;

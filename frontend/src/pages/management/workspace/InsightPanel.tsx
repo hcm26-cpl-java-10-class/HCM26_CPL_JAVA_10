@@ -3,15 +3,39 @@ import { RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { INSIGHT_TONES, type InsightTone } from "./insight-tones";
+
+/** Small coloured square holding an icon (panel titles, figures, rule cards). */
+export function ToneIcon({ icon: Icon, tone, size = "md", className }: {
+  icon: ComponentType<{ className?: string }>; tone: InsightTone; size?: "sm" | "md"; className?: string;
+}) {
+  return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-lg", INSIGHT_TONES[tone].chip,
+    size === "sm" ? "size-7" : "size-8", className)}>
+    <Icon className={size === "sm" ? "size-3.5" : "size-4"} />
+  </span>;
+}
+
+/** Thin ratio bar; `segments` are drawn left to right on a neutral track. */
+export function RatioBar({ segments, label, className }: {
+  segments: Array<{ value: number; tone: InsightTone; label: string }>; label: string; className?: string;
+}) {
+  const total = segments.reduce((sum, segment) => sum + segment.value, 0);
+  return <div role="img" aria-label={`${label}: ${segments.map(segment => `${segment.value} ${segment.label}`).join(", ")}`}
+    className={cn("flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800", className)}>
+    {total > 0 && segments.filter(segment => segment.value > 0).map(segment => <span key={segment.label} title={`${segment.value} ${segment.label}`}
+      className={cn("h-full", INSIGHT_TONES[segment.tone].bar)} style={{ width: `${segment.value / total * 100}%` }} />)}
+  </div>;
+}
 
 /**
  * WS-GH-03: the frame of the development-insight views (Unmapped, Rules, Compliance, Reports), matching the
  * repository views of the GitHub tab: a title named like the tab with one line of description, a summary
- * chip and the primary actions on the right, then a filter toolbar and the content. No accent colours —
- * colour is kept for state.
+ * chip and the primary actions on the right, then a filter toolbar and the content. The title icon carries
+ * the view's hue; the card itself stays neutral.
  */
-export function InsightPanel({ icon: Icon, title, description, summary, actions, toolbar, children, id }: {
+export function InsightPanel({ icon, tone = "slate", title, description, summary, actions, toolbar, children, id }: {
   icon: ComponentType<{ className?: string }>;
+  tone?: InsightTone;
   title: string;
   description: ReactNode;
   summary?: ReactNode;
@@ -22,13 +46,16 @@ export function InsightPanel({ icon: Icon, title, description, summary, actions,
 }) {
   return <section id={id} aria-label={title} className="min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-card dark:border-border">
     <header className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
-      <div className="min-w-0 space-y-0.5">
-        <h3 className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 text-muted-foreground" />{title}</h3>
-        <p className="text-xs text-muted-foreground">{description}</p>
+      <div className="flex min-w-0 items-start gap-3">
+        <ToneIcon icon={icon} tone={tone} />
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <p className="text-xs text-muted-foreground">{description}</p>
+        </div>
       </div>
       {(summary || actions) && <div className="flex flex-wrap items-center gap-2">{summary}{actions}</div>}
     </header>
-    {toolbar && <div role="group" aria-label={`${title} filters`} className="flex flex-wrap items-center gap-2 border-b px-4 py-2 sm:px-5">{toolbar}</div>}
+    {toolbar && <div role="group" aria-label={`${title} filters`} className="flex flex-wrap items-center gap-2 border-b bg-slate-50/50 px-4 py-2 dark:bg-muted/10 sm:px-5">{toolbar}</div>}
     <div className="space-y-4 p-4 sm:p-5">{children}</div>
   </section>;
 }
@@ -48,23 +75,44 @@ export function ToolbarSearch({ value, onChange, placeholder, label }: {
   </div>;
 }
 
+export interface KpiItem {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  /** Hue of the icon chip (and of the ratio bar). */
+  tone?: InsightTone;
+  icon?: ComponentType<{ className?: string }>;
+  /** The value itself takes the tone (a count that needs attention). */
+  emphasis?: boolean;
+  /** 0–1: a thin bar under the value (a rate). */
+  progress?: number;
+  onClick?: () => void;
+}
+
 /** Headline numbers of a view; a figure with `onClick` opens the matching list. */
-export function KpiStrip({ items }: {
-  items: Array<{ label: string; value: ReactNode; hint?: string; tone?: "default" | "warning"; onClick?: () => void }>;
-}) {
-  return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-    {items.map(item => {
-      const body = <>
-        <span className="block text-[11px] text-muted-foreground">{item.label}</span>
-        <span className={cn("mt-0.5 block text-lg font-semibold tabular-nums",
-          item.tone === "warning" && "text-amber-700 dark:text-amber-300")}>{item.value}</span>
-      </>;
-      return item.onClick
-        ? <button key={item.label} type="button" onClick={item.onClick} title={item.hint}
-          className="min-w-0 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{body}</button>
-        : <div key={item.label} title={item.hint} className="min-w-0 rounded-lg border px-3 py-2">{body}</div>;
-    })}
+export function KpiStrip({ items, className }: { items: KpiItem[]; className?: string }) {
+  return <div className={cn("grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5", className)}>
+    {items.map(item => <Kpi key={item.label} item={item} />)}
   </div>;
+}
+
+export function Kpi({ item }: { item: KpiItem }) {
+  const tone = item.tone ?? "slate";
+  const body = <>
+    <span className="flex items-center justify-between gap-2">
+      <span className="truncate text-[11px] text-muted-foreground">{item.label}</span>
+      {item.icon && <ToneIcon icon={item.icon} tone={tone} size="sm" className="size-6 rounded-md" />}
+    </span>
+    <span className={cn("mt-0.5 block text-lg font-semibold tabular-nums", item.emphasis && INSIGHT_TONES[tone].text)}>{item.value}</span>
+    {item.progress !== undefined && <span className={cn("mt-1.5 block h-1 overflow-hidden rounded-full", INSIGHT_TONES[tone].track)}>
+      <span className={cn("block h-full rounded-full", INSIGHT_TONES[tone].bar)} style={{ width: `${Math.max(0, Math.min(1, item.progress)) * 100}%` }} />
+    </span>}
+  </>;
+  const frame = "min-w-0 rounded-lg border bg-card px-3 py-2";
+  return item.onClick
+    ? <button type="button" onClick={item.onClick} title={item.hint}
+      className={cn(frame, "text-left transition-colors hover:border-slate-300 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:border-slate-600")}>{body}</button>
+    : <div title={item.hint} className={frame}>{body}</div>;
 }
 
 /** Server-paged list footer, same look as the client-paged `GitListPagination`. */

@@ -1,7 +1,7 @@
 import { useGitActivityParam } from "./git-activity-url-context";
 import { useDeferredValue, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardCheck, Link2, LoaderCircle, Play, ShieldCheck } from "lucide-react";
+import { CircleCheck, ClipboardCheck, GitCommitHorizontal, Link2, LoaderCircle, Play, ShieldCheck, Tags } from "lucide-react";
 import { toast } from "sonner";
 import { workspaceGitApi, type GitCommitValidationStatus, type GitDevelopmentRuleType } from "@/api/features/workspace-git.api";
 import { Badge } from "@/components/ui/badge";
@@ -15,9 +15,12 @@ import { Segmented } from "@/pages/management/git-integration/components/activit
 import { InsightsPeriodPicker } from "@/pages/management/git-integration/components/activity/InsightsPeriodPicker";
 import { periodBounds } from "@/pages/management/git-integration/insights.utils";
 import { GitDeveloperSelect } from "./GitDeveloperSelect";
+import { cn } from "@/lib/utils";
+import { ContributorAvatar } from "@/pages/management/git-integration/components/activity/ContributorAvatar";
 import { InsightError, InsightPager, InsightPanel, KpiStrip, SummaryChip, ToolbarSearch } from "./InsightPanel";
+import { INSIGHT_TONES, rateTone } from "./insight-tones";
 import { LinkTaskDialog, type LinkableActivity } from "./LinkTaskDialog";
-import { errorMessage, LINKABLE_STATUSES, RULE_LABEL, VALIDATION_STATUS } from "./validation-status";
+import { errorMessage, LINKABLE_STATUSES, RULE_LABEL, RULE_TONE, VALIDATION_STATUS } from "./validation-status";
 import { WorkspaceEmptyState } from "./workspace.shared";
 
 const ALL = "__all";
@@ -102,7 +105,7 @@ export function GitDevelopmentComplianceWorkspacePanel({ workspaceId, initialPro
   const passed = Object.values(report?.byRule ?? {}).reduce((sum, stats) => sum + stats.passed, 0);
   const showViolations = (type: GitDevelopmentRuleType) => reset(() => { setRuleType(type); setFailedOnly(true); setStatus(undefined); });
 
-  return <InsightPanel icon={ShieldCheck} title="Compliance"
+  return <InsightPanel icon={ShieldCheck} tone="emerald" title="Compliance"
     description="The latest result of each enabled rule for every commit of the period. Disabled rules are not counted as passed."
     summary={report && <SummaryChip>{report.evaluatedCommits} evaluated commits</SummaryChip>}
     actions={enabledRules.length > 0 && canValidate && <Button size="sm" variant="outline" disabled={validate.isPending} onClick={() => validate.mutate()}>
@@ -122,7 +125,7 @@ export function GitDevelopmentComplianceWorkspacePanel({ workspaceId, initialPro
       <Select value={status ?? ALL} onValueChange={value => reset(() => setStatus(value === ALL ? undefined : value as GitCommitValidationStatus))}>
         <SelectTrigger size="sm" aria-label="Filter by result" className="h-8 w-44 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value={ALL}>All results</SelectItem>{(Object.keys(VALIDATION_STATUS) as GitCommitValidationStatus[]).map(key =>
-          <SelectItem key={key} value={key}>{VALIDATION_STATUS[key].label}</SelectItem>)}</SelectContent>
+          <SelectItem key={key} value={key}><span className={cn("size-2 rounded-full", INSIGHT_TONES[VALIDATION_STATUS[key].tone].dot)} aria-hidden="true" />{VALIDATION_STATUS[key].label}</SelectItem>)}</SelectContent>
       </Select>
       <Segmented label="Results shown" value={failedOnly ? "violations" : "all"} onChange={value => reset(() => setFailedOnly(value === "violations"))}
         options={[{ id: "all", label: "All" }, { id: "violations", label: <>Violations{report ? ` (${report.violationCount})` : ""}</> }]} />
@@ -133,13 +136,16 @@ export function GitDevelopmentComplianceWorkspacePanel({ workspaceId, initialPro
       action={<Button variant="outline" size="sm" onClick={onConfigureRules}>Configure rules</Button>} compact />
       : <>
         <KpiStrip items={[
-          { label: "Evaluated commits", value: report?.evaluatedCommits ?? "—" },
-          { label: "Pass rate", value: evaluated > 0 ? `${Math.round(passed / evaluated * 100)}%` : "—", hint: `${passed} of ${evaluated} results passed` },
+          { label: "Evaluated commits", value: report?.evaluatedCommits ?? "—", icon: GitCommitHorizontal, tone: "sky" },
+          { label: "Pass rate", value: evaluated > 0 ? `${Math.round(passed / evaluated * 100)}%` : "—", hint: `${passed} of ${evaluated} results passed`,
+            icon: CircleCheck, tone: evaluated > 0 ? rateTone(passed / evaluated) : "slate", emphasis: evaluated > 0,
+            progress: evaluated > 0 ? passed / evaluated : undefined },
           ...(Object.keys(RULE_LABEL) as GitDevelopmentRuleType[]).map(type => {
             const active = enabledRules.some(rule => rule.type === type);
             const count = violationsOf(type);
             return { label: `${RULE_LABEL[type]} violations`, value: active ? count : <span className="text-sm text-muted-foreground">Off</span>,
-              tone: count > 0 ? "warning" as const : "default" as const, onClick: active ? () => showViolations(type) : undefined };
+              icon: type === "CONVENTIONAL_COMMIT" ? GitCommitHorizontal : Tags, tone: !active ? "slate" as const : count > 0 ? "rose" as const : "emerald" as const,
+              emphasis: active && count > 0, onClick: active ? () => showViolations(type) : undefined };
           }),
         ]} />
         {query.isPending ? <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-40 w-full" /></div>
@@ -153,15 +159,26 @@ export function GitDevelopmentComplianceWorkspacePanel({ workspaceId, initialPro
               {canLink && <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>}</TableRow></TableHeader>
             <TableBody>{rows.map((row, index) => {
               const linkableRow = canLink && row.ruleType === "TASK_ID" && LINKABLE_STATUSES.includes(row.status);
+              const result = VALIDATION_STATUS[row.status];
               return <TableRow key={`${row.commitId}-${row.ruleType}-${index}`}>
-                <TableCell className="max-w-[22rem]">
+                <TableCell className={cn("max-w-[22rem] border-l-2", INSIGHT_TONES[result.tone].accent)}>
                   <button type="button" onClick={() => onOpenCommit(row.sha)} className="block max-w-full truncate text-left font-medium hover:underline"
                     aria-label={`Details of commit ${row.sha.slice(0, 7)}`}>{row.message.split("\n")[0] || "(no message)"}</button>
                   <p className="mt-0.5 font-mono text-xs text-muted-foreground">{row.sha.slice(0, 7)}</p>
                 </TableCell>
-                <TableCell>{row.developerName}</TableCell>
-                <TableCell className="whitespace-nowrap text-xs">{RULE_LABEL[row.ruleType]} · v{row.ruleVersion}</TableCell>
-                <TableCell><Badge variant="outline" className={VALIDATION_STATUS[row.status].className}>{VALIDATION_STATUS[row.status].label}</Badge></TableCell>
+                <TableCell><div className="flex items-center gap-2">
+                  <ContributorAvatar login={row.developerName} className="size-6" /><span>{row.developerName}</span>
+                </div></TableCell>
+                <TableCell className="whitespace-nowrap text-xs">
+                  <span className={cn("inline-flex items-center gap-1.5 font-medium", INSIGHT_TONES[RULE_TONE[row.ruleType]].text)}>
+                    {row.ruleType === "CONVENTIONAL_COMMIT" ? <GitCommitHorizontal className="size-3.5" aria-hidden="true" /> : <Tags className="size-3.5" aria-hidden="true" />}
+                    {RULE_LABEL[row.ruleType]}
+                  </span>
+                  <span className="text-muted-foreground"> · v{row.ruleVersion}</span>
+                </TableCell>
+                <TableCell><Badge variant="outline" className={cn("gap-1.5", result.className)}>
+                  <span className={cn("size-1.5 rounded-full", INSIGHT_TONES[result.tone].dot)} aria-hidden="true" />{result.label}
+                </Badge></TableCell>
                 <TableCell className="min-w-56 text-sm">{row.reason}{row.details && <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{row.details}</p>}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(row.evaluatedAt)}</TableCell>
                 {canLink && <TableCell className="text-right">{linkableRow && <Button size="sm" variant="outline"
