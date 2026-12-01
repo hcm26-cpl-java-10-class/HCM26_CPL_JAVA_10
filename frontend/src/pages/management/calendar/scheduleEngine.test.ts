@@ -7,6 +7,7 @@ import {
     generateSchedule,
     insertEntryAndShift,
     moveEntry,
+    packSyllabusSessions,
     recomputeOrder,
     removeEntry,
     reorderCourses,
@@ -99,6 +100,42 @@ describe("scheduleEngine — generateSchedule (Section 3.3)", () => {
                 [{ ...COURSE_A, durationHours: 0 }],
             ),
         ).toThrow(/durationHours/);
+    });
+
+    it("packs short syllabus sessions (1h, 2h, 1.5h, 2.5h) into 4h slots and splits >4h sessions", () => {
+        const packed = packSyllabusSessions(
+            [
+                { sessionNumber: 1, title: "Intro", durationHours: 1 },
+                { sessionNumber: 2, title: "Basics", durationHours: 2 },
+                { sessionNumber: 3, title: "Quiz", durationHours: 1 },
+                { sessionNumber: 4, title: "Workshop", durationHours: 6 },
+                { sessionNumber: 5, title: "Review", durationHours: 2 },
+            ],
+            4,
+        );
+        expect(packed).toHaveLength(3);
+        expect(packed[0].totalHours).toBe(4);
+        expect(packed[0].summary).toContain("S1: Intro (1h) + S2: Basics (2h) + S3: Quiz (1h) [4h]");
+        expect(packed[1].totalHours).toBe(4);
+        expect(packed[1].summary).toContain("[Part 1]");
+        expect(packed[2].totalHours).toBe(4);
+        expect(packed[2].summary).toContain("[Part 2]");
+        expect(packed[2].summary).toContain("S5: Review (2h)");
+
+        const courseWithSyllabus: ScheduleCourse = {
+            ...COURSE_A,
+            durationHours: 12,
+            syllabusSessions: [
+                { sessionNumber: 1, title: "S1", durationHours: 2 },
+                { sessionNumber: 2, title: "S2", durationHours: 2 },
+                { sessionNumber: 3, title: "S3", durationHours: 3 },
+            ],
+        };
+        const entries = generateSchedule({ id: 1, startDate: "2026-10-05" }, PROGRAM, [courseWithSyllabus]);
+        expect(entries).toHaveLength(2);
+        expect(entries[0].note).toContain("S1: S1 (2h) + S2: S2 (2h) [4h]");
+        expect(entries[1].note).toContain("S3: S3 (3h)");
+        expect(validateSchedule(entries, { id: 1, startDate: "2026-10-05" }, PROGRAM, [courseWithSyllabus])).toEqual([]);
     });
 });
 

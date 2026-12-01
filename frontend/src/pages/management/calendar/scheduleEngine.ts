@@ -8,6 +8,7 @@ import {
     type ScheduleValidationIssue,
     type SlotDefinition,
     type SlotNumber,
+    type SyllabusSessionItem,
 } from "./schedule.config";
 
 export class ScheduleDomainError extends Error {
@@ -123,6 +124,99 @@ export function calculateSlotsNeeded(durationHours: number, slotHours = 4): numb
     return Math.ceil(durationHours / Math.max(1, slotHours));
 }
 
+export interface PackedSlot {
+    totalHours: number;
+    summary: string;
+}
+
+function formatHoursShort(hours: number): string {
+    return Math.abs(hours - Math.round(hours)) < 1e-4 ? `${Math.round(hours)}h` : `${hours.toFixed(1)}h`;
+}
+
+function sealPackedBucket(labels: string[], hours: number): PackedSlot {
+    const joined = labels.join(" + ");
+    let summary = labels.length > 1 ? `${joined} [${formatHoursShort(hours)}]` : joined;
+    if (summary.length > 250) {
+        summary = `${summary.slice(0, 247)}...`;
+    }
+    return { totalHours: hours, summary };
+}
+
+/**
+ * Sequentially packs syllabus sessions into slots of capacity `slotHours` (default 4h).
+ * Combines short consecutive sessions (e.g. 1h + 2h + 1h, or 2h + 2h) into one 4h slot.
+ */
+export function packSyllabusSessions(
+    sessions?: readonly SyllabusSessionItem[],
+    slotHours = 4,
+): PackedSlot[] {
+    if (!sessions || sessions.length === 0) return [];
+    const capacity = Math.max(1, slotHours);
+    const eps = 1e-6;
+    const packed: PackedSlot[] = [];
+    let currentLabels: string[] = [];
+    let currentHours = 0;
+
+    for (const s of sessions) {
+        if (!s || s.durationHours <= 0) continue;
+        let remaining = s.durationHours;
+        const title = (s.title || "").trim();
+        const baseLabel = title ? `S${s.sessionNumber}: ${title}` : `S${s.sessionNumber}`;
+
+        if (remaining > capacity + eps) {
+            if (currentLabels.length > 0) {
+                packed.push(sealPackedBucket(currentLabels, currentHours));
+                currentLabels = [];
+                currentHours = 0;
+            }
+            let part = 1;
+            while (remaining > capacity + eps) {
+                packed.push(sealPackedBucket([`${baseLabel} [Part ${part}] (${formatHoursShort(capacity)})`], capacity));
+                remaining -= capacity;
+                part += 1;
+            }
+            if (remaining > eps) {
+                currentLabels.push(`${baseLabel} [Part ${part}] (${formatHoursShort(remaining)})`);
+                currentHours = remaining;
+            }
+            continue;
+        }
+
+        if (currentLabels.length > 0 && currentHours + remaining > capacity + eps) {
+            packed.push(sealPackedBucket(currentLabels, currentHours));
+            currentLabels = [];
+            currentHours = 0;
+        }
+
+        currentLabels.push(`${baseLabel} (${formatHoursShort(remaining)})`);
+        currentHours += remaining;
+
+        if (currentHours >= capacity - eps) {
+            packed.push(sealPackedBucket(currentLabels, currentHours));
+            currentLabels = [];
+            currentHours = 0;
+        }
+    }
+
+    if (currentLabels.length > 0) {
+        packed.push(sealPackedBucket(currentLabels, currentHours));
+    }
+    return packed;
+}
+
+export function calculateCourseSlotsNeeded(course: ScheduleCourse, slotHours = 4): number {
+    const safeSlotHours = Math.max(1, slotHours);
+    if (course.syllabusSessions && course.syllabusSessions.length > 0) {
+        const packed = packSyllabusSessions(course.syllabusSessions, safeSlotHours);
+        if (packed.length > 0) return packed.length;
+    }
+    if (course.slotsNeeded && course.slotsNeeded > 0 && (!course.durationHours || course.durationHours <= 0)) {
+        return course.slotsNeeded;
+    }
+    if (!course.durationHours || course.durationHours <= 0) return 0;
+    return calculateSlotsNeeded(course.durationHours, safeSlotHours);
+}
+
 function makeEntryId(prefix: string, classId: number, courseId: number, date: string, slot: number): string {
     const rand = Math.random().toString(36).slice(2, 7);
     return `${prefix}-${classId}-${courseId}-${date}-s${slot}-${rand}`;
@@ -169,7 +263,9 @@ export function generateSchedule(
     }
 
     for (const course of courses) {
-        if (course.durationHours === undefined || course.durationHours === null || course.durationHours <= 0) {
+        const hasSyllabus = Boolean(course.syllabusSessions && course.syllabusSessions.length > 0);
+        const hasHours = course.durationHours !== undefined && course.durationHours !== null && course.durationHours > 0;
+        if (!hasSyllabus && !hasHours) {
             throw new ScheduleDomainError(
                 "INVALID_DURATION",
                 `Course "${course.code || course.name || `#${course.id}`}" is missing durationHours or <= 0.`,
@@ -190,7 +286,10 @@ export function generateSchedule(
     let slotIdx = 0;
 
     for (const course of orderedCourses) {
-        const slotsNeeded = calculateSlotsNeeded(course.durationHours, config.slotHours);
+        const packedSlots = packSyllabusSessions(course.syllabusSessions, config.slotHours);
+        const slotsNeeded = packedSlots.length > 0
+            ? packedSlots.length
+            : calculateSlotsNeeded(course.durationHours, config.slotHours);
         for (let order = 1; order <= slotsNeeded; order++) {
             const slotDef = sortedSlots[slotIdx];
             entries.push({
@@ -205,6 +304,7 @@ export function generateSchedule(
                 endTime: slotDef.end,
                 order,
                 isManual: false,
+                note: packedSlots.length > 0 ? packedSlots[order - 1]?.summary : undefined,
             });
 
             slotIdx += 1;
@@ -651,8 +751,12 @@ export function reorderCourses(
 
     for (const cId of affectedIds) {
         const course = courseMap.get(cId);
-        if (!course || !course.durationHours || course.durationHours <= 0) continue;
-        const slotsNeeded = calculateSlotsNeeded(course.durationHours, config.slotHours);
+        if (!course) continue;
+        const packedSlots = packSyllabusSessions(course.syllabusSessions, config.slotHours);
+        const slotsNeeded = packedSlots.length > 0
+            ? packedSlots.length
+            : (course.durationHours && course.durationHours > 0 ? calculateSlotsNeeded(course.durationHours, config.slotHours) : 0);
+        if (slotsNeeded <= 0) continue;
         for (let order = 1; order <= slotsNeeded; order++) {
             while (occupied.has(slotKey(cursor.date, cursor.slot))) {
                 cursor = nextWorkingSlot(cursor.date, cursor.slot, config, false);
@@ -671,6 +775,7 @@ export function reorderCourses(
                 endTime: def.end,
                 order,
                 isManual: false,
+                note: packedSlots.length > 0 ? packedSlots[order - 1]?.summary : undefined,
             });
             cursor = nextWorkingSlot(cursor.date, cursor.slot, config, false);
         }
@@ -778,13 +883,16 @@ export function validateSchedule(
         : [...courses].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
 
     for (const course of orderedCourses) {
-        if (!course.durationHours || course.durationHours <= 0) continue;
-        const needed = calculateSlotsNeeded(course.durationHours, config.slotHours);
+        const needed = calculateCourseSlotsNeeded(course, config.slotHours);
+        if (needed <= 0) continue;
         const list = entriesByCourse.get(course.id) ?? [];
         if (list.length !== needed) {
             const anchor = list[list.length - 1];
             const diff = Math.abs(needed - list.length);
             const fallbackDate = cls?.startDate && isValidIsoDate(cls.startDate) ? cls.startDate : sorted[0]?.date;
+            const basis = course.syllabusSessions?.length
+                ? `${course.syllabusSessions.length} syllabus sessions`
+                : `${course.durationHours}h`;
             issues.push({
                 id: `slot-count-${course.id}`,
                 type: "SLOT_COUNT_MISMATCH",
@@ -795,8 +903,8 @@ export function validateSchedule(
                 slot: anchor?.slot ?? 1,
                 message:
                     list.length < needed
-                        ? `Course ${course.code} (${course.name}) is short by ${diff} slot(s) (${list.length}/${needed} slots for ${course.durationHours}h).`
-                        : `Course ${course.code} (${course.name}) has ${diff} extra slot(s) (${list.length}/${needed} slots for ${course.durationHours}h).`,
+                        ? `Course ${course.code} (${course.name}) is short by ${diff} slot(s) (${list.length}/${needed} slots for ${basis}).`
+                        : `Course ${course.code} (${course.name}) has ${diff} extra slot(s) (${list.length}/${needed} slots for ${basis}).`,
             });
         }
     }
