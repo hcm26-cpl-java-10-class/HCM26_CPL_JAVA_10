@@ -851,6 +851,15 @@ export default function AuditLogPage() {
     const [search, setSearch] = useState("");
     const [filters, setFilters] = useState<Record<string, unknown>>({});
     const [selectedLog, setSelectedLog] = useState<AuditLogDTO | null>(null)
+
+    useEffect(() => {
+        if (!selectedLog) return;
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setSelectedLog(null);
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [selectedLog]);
     const [historyTarget, setHistoryTarget] = useState<AuditHistoryScope | null>(null);
 
     const metaQuery = useQuery({
@@ -1339,13 +1348,7 @@ export default function AuditLogPage() {
                     )}
 
                     {view === "logs" && (
-                        <div
-                            className={
-                                selectedLog
-                                    ? "xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start xl:gap-4"
-                                    : ""
-                            }
-                        >
+                        <div>
                             <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
 
                                 <div className="flex flex-wrap items-center gap-3 border-b border-border p-4 md:px-5">
@@ -1603,50 +1606,6 @@ export default function AuditLogPage() {
                                     )}
                                 </div>
                             </section>
-
-                            {selectedLog && (
-                                <aside
-                                    aria-label="Event inspector"
-                                    className="sticky top-4 hidden max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-border bg-card shadow-sm xl:block"
-                                >
-                                    <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-5 py-3">
-                                        <h2 className="text-sm font-semibold text-foreground">
-                                            Event inspector
-                                        </h2>
-
-                                        <button
-                                            type="button"
-                                            aria-label="Close inspector"
-                                            onClick={() => setSelectedLog(null)}
-                                            className="rounded-md border border-border p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                                        >
-                                            <svg
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="1.8"
-                                                className="h-4 w-4"
-                                                aria-hidden="true"
-                                            >
-                                                <path
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                    d="M6 6l12 12M18 6L6 18"
-                                                />
-                                            </svg>
-                                        </button>
-                                    </div>
-
-                                    <div className="px-5">
-                                        <AuditLogInspector
-                                            key={selectedLog.id}
-                                            log={selectedLog}
-                                            onViewHistory={() => openHistory(selectedLog)}
-                                            onViewType={() => openObjectType(selectedLog)}
-                                        />
-                                    </div>
-                                </aside>
-                            )}
                         </div>
                     )}
                 </div>
@@ -1658,7 +1617,7 @@ export default function AuditLogPage() {
                         <motion.button
                             type="button"
                             aria-label="Close details"
-                            className="fixed inset-0 z-[110] cursor-default bg-black/40 backdrop-blur-sm xl:hidden"
+                            className="fixed inset-0 z-[110] cursor-default bg-black/30"
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
@@ -1671,7 +1630,7 @@ export default function AuditLogPage() {
                             role="dialog"
                             aria-modal="true"
                             aria-labelledby="audit-detail-title"
-                            className="fixed inset-y-0 right-0 z-[120] flex w-full flex-col border-l border-border bg-card shadow-2xl sm:w-[560px] xl:hidden"
+                            className="fixed inset-y-0 right-0 z-[120] flex w-full flex-col border-l border-border bg-card shadow-2xl sm:w-[560px]"
                             initial={{ x: "100%" }}
                             animate={{ x: 0 }}
                             exit={{ x: "100%" }}
@@ -1686,7 +1645,7 @@ export default function AuditLogPage() {
                                     id="audit-detail-title"
                                     className="text-base font-semibold text-foreground"
                                 >
-                                    Detail
+                                    Event details
                                 </h2>
 
                                 <button
