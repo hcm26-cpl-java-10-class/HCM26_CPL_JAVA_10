@@ -8,6 +8,8 @@ import type {
     InterviewInviteUsersRequest,
     InterviewJoinResolveDTO,
     InterviewJoinResponseDTO,
+    InterviewParticipantDTO,
+    InterviewRoomStateDTO,
     InterviewSessionDTO,
     InterviewSessionSummaryDTO,
     JoinInterviewByCodeRequest,
@@ -177,6 +179,63 @@ export const interviewSessionApi = {
     async rejectInvitation(invitationId: number): Promise<InterviewInvitationDTO> {
         const res = await axiosInstance.patch<InterviewInvitationDTO>(
             `/interviews/invitations/${invitationId}/reject`,
+        );
+        return res.data;
+    },
+
+    // --- Phase E: 1-1 Live Interview Room & Call Lifecycle ---
+
+    async listParticipants(sessionId: number): Promise<InterviewParticipantDTO[]> {
+        const res = await axiosInstance.get<InterviewParticipantDTO[]>(
+            `/interviews/${sessionId}/participants`,
+        );
+        return res.data;
+    },
+
+    async getRoomState(sessionId: number): Promise<InterviewRoomStateDTO> {
+        const res = await axiosInstance.get<InterviewRoomStateDTO>(
+            `/interviews/${sessionId}/room-state`,
+        );
+        return res.data;
+    },
+
+    async callParticipant(
+        sessionId: number,
+        participantId: number,
+    ): Promise<InterviewParticipantDTO> {
+        const res = await axiosInstance.post<InterviewParticipantDTO>(
+            `/interviews/${sessionId}/participants/${participantId}/call`,
+        );
+        return res.data;
+    },
+
+    async completeParticipant(
+        sessionId: number,
+        participantId: number,
+    ): Promise<InterviewParticipantDTO> {
+        const res = await axiosInstance.post<InterviewParticipantDTO>(
+            `/interviews/${sessionId}/participants/${participantId}/complete`,
+        );
+        return res.data;
+    },
+
+    async endSession(sessionId: number): Promise<InterviewRoomStateDTO> {
+        const res = await axiosInstance.post<InterviewRoomStateDTO>(
+            `/interviews/${sessionId}/end`,
+        );
+        return res.data;
+    },
+
+    async enterLiveCall(sessionId: number): Promise<InterviewParticipantDTO> {
+        const res = await axiosInstance.post<InterviewParticipantDTO>(
+            `/interviews/${sessionId}/my-participation/enter-call`,
+        );
+        return res.data;
+    },
+
+    async leaveLiveCall(sessionId: number): Promise<InterviewParticipantDTO> {
+        const res = await axiosInstance.post<InterviewParticipantDTO>(
+            `/interviews/${sessionId}/my-participation/leave-call`,
         );
         return res.data;
     },

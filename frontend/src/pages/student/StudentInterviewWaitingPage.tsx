@@ -1,20 +1,38 @@
-import React from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertCircle,
     ArrowLeft,
+    Camera,
+    CameraOff,
+    CheckCircle2,
     Clock,
     Hash,
     LogOut,
     MessageSquare,
+    Mic,
+    MicOff,
+    PhoneCall,
+    PhoneOff,
+    Radio,
     RefreshCw,
     User,
     Users,
+    Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { interviewSessionApi } from "@/api/features/interview-session.api";
+import { useLiveInterviewRtc, type LiveInterviewRtcStatus } from "@/hooks/useLiveInterviewRtc";
 import type { InterviewJoinResponseDTO } from "@/types/features/interview-session";
+
+const RTC_STATUS_LABEL: Record<LiveInterviewRtcStatus, string> = {
+    off: "Disconnected",
+    connecting: "Connecting...",
+    waiting: "Waiting for teacher",
+    live: "Live 1-1",
+    error: "Connection denied",
+};
 
 export const StudentInterviewWaitingPage: React.FC = () => {
     const { sessionId } = useParams<{ sessionId: string }>();
@@ -23,11 +41,97 @@ export const StudentInterviewWaitingPage: React.FC = () => {
     const numericSessionId = Number(sessionId);
     const isValidSessionId = Number.isInteger(numericSessionId) && numericSessionId > 0;
 
+    const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+    const localVideoRef = useRef<HTMLVideoElement | null>(null);
+
     const participationQuery = useQuery<InterviewJoinResponseDTO>({
         queryKey: ["student-interview-participation", numericSessionId],
         queryFn: () => interviewSessionApi.getMyParticipation(numericSessionId),
         enabled: isValidSessionId,
         retry: false,
+        refetchInterval: (query) => {
+            const d = query.state.data;
+            if (!d) return false;
+            if (
+                d.sessionStatus === "COMPLETED" ||
+                d.sessionStatus === "CANCELLED" ||
+                d.participantStatus === "COMPLETED" ||
+                d.participantStatus === "CANCELLED"
+            ) {
+                return false;
+            }
+            return 3000;
+        },
+    });
+
+    const data = participationQuery.data;
+    const isSessionEnded =
+        data?.sessionStatus === "COMPLETED" || data?.sessionStatus === "CANCELLED";
+    const isInLiveCall = Boolean(
+        data &&
+        !isSessionEnded &&
+        data.participantStatus === "IN_INTERVIEW",
+    );
+
+    const rtc = useLiveInterviewRtc({
+        sessionId: data?.sessionId,
+        participantId: data?.participantId,
+        role: "STUDENT",
+        enabled: isInLiveCall,
+        initialCamEnabled: true,
+        initialMicEnabled: true,
+        onCallEnded: () => {
+            void queryClient.invalidateQueries({
+                queryKey: ["student-interview-participation", numericSessionId],
+            });
+            toast.info("The live interview call ended.");
+        },
+    });
+
+    useEffect(() => {
+        if (rtc.mediaError) {
+            toast.warning(rtc.mediaError);
+        }
+    }, [rtc.mediaError]);
+
+    useEffect(() => {
+        const el = remoteVideoRef.current;
+        if (!el) return;
+        el.srcObject = rtc.remoteStream;
+        if (rtc.remoteStream) void el.play().catch(() => undefined);
+    }, [rtc.remoteStream, isInLiveCall]);
+
+    useEffect(() => {
+        const el = localVideoRef.current;
+        if (!el) return;
+        el.srcObject = rtc.localStream;
+        if (rtc.localStream) void el.play().catch(() => undefined);
+    }, [rtc.localStream, rtc.camEnabled, isInLiveCall]);
+
+    const enterCallMutation = useMutation({
+        mutationFn: () => interviewSessionApi.enterLiveCall(numericSessionId),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({
+                queryKey: ["student-interview-participation", numericSessionId],
+            });
+            toast.success("Joined live 1-1 interview call");
+        },
+        onError: () => {
+            toast.error("Unable to join the live call right now.");
+        },
+    });
+
+    const leaveCallMutation = useMutation({
+        mutationFn: () => interviewSessionApi.leaveLiveCall(numericSessionId),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({
+                queryKey: ["student-interview-participation", numericSessionId],
+            });
+            toast.info("Left the live call and returned to the waiting room.");
+        },
+        onError: () => {
+            toast.error("Unable to leave the live call right now.");
+        },
     });
 
     const leaveMutation = useMutation({
@@ -42,6 +146,16 @@ export const StudentInterviewWaitingPage: React.FC = () => {
             toast.error("Unable to leave the interview room right now.");
         },
     });
+
+    const hasRemoteVideo = useMemo(
+        () =>
+            Boolean(
+                rtc.remoteStream &&
+                rtc.remoteStream.getVideoTracks().some((t) => t.readyState === "live") &&
+                rtc.remoteMediaState.camEnabled,
+            ),
+        [rtc.remoteStream, rtc.remoteMediaState.camEnabled],
+    );
 
     if (!isValidSessionId) {
         return (
@@ -111,7 +225,9 @@ export const StudentInterviewWaitingPage: React.FC = () => {
         );
     }
 
-    const data = participationQuery.data;
+    if (!data) {
+        return null;
+    }
 
     return (
         <div className="max-w-4xl mx-auto p-6 space-y-6">
@@ -215,6 +331,160 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Phase E: Incoming 1-1 Call Notification */}
+            {!isSessionEnded && data.participantStatus === "CALLED" && (
+                <div className="rounded-xl border-2 border-slate-900 dark:border-slate-100 bg-white dark:bg-slate-900 p-6 flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+                            <PhoneCall className="w-3.5 h-3.5" />
+                            Incoming 1-1 Interview Call
+                        </span>
+                        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                            The teacher is calling you into the live interview room
+                        </h2>
+                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                            Click below to enable your camera and microphone and start the 2-way WebRTC call.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => enterCallMutation.mutate()}
+                        disabled={enterCallMutation.isPending}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 text-sm font-semibold disabled:opacity-50"
+                    >
+                        <Video className="w-4 h-4" />
+                        {enterCallMutation.isPending ? "Joining Call..." : "Join Live Call"}
+                    </button>
+                </div>
+            )}
+
+            {/* Phase E: Active 2-Way WebRTC 1-1 Call Stage */}
+            {isInLiveCall && (
+                <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 text-white">
+                    <div className="relative aspect-video w-full">
+                        <video
+                            ref={remoteVideoRef}
+                            autoPlay
+                            playsInline
+                            className="h-full w-full object-cover"
+                        />
+
+                        {!hasRemoteVideo && (
+                            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/85 p-6 text-center">
+                                <Video className="w-9 h-9 text-slate-400" />
+                                <p className="text-sm font-semibold text-slate-100">
+                                    {data.ownerName} —{" "}
+                                    {rtc.status === "live"
+                                        ? "Teacher Camera Off"
+                                        : RTC_STATUS_LABEL[rtc.status]}
+                                </p>
+                                <p className="max-w-sm text-xs text-slate-400">
+                                    Connected to 1-1 interview room. Audio/video will stream automatically when both peers are ready.
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded bg-black/65 px-2.5 py-1 text-[11px] font-medium">
+                                <Radio className="w-3 h-3" />
+                                {RTC_STATUS_LABEL[rtc.status]}
+                            </span>
+                            {rtc.status === "live" && !rtc.remoteMediaState.micEnabled && (
+                                <span className="inline-flex items-center gap-1 rounded bg-black/65 px-2 py-1 text-[11px]">
+                                    <MicOff className="w-3 h-3" />
+                                    Teacher Muted
+                                </span>
+                            )}
+                        </div>
+
+                        {/* Student Self PiP */}
+                        <div className="absolute bottom-3 right-3 h-28 w-44 overflow-hidden rounded-lg border border-white/20 bg-slate-900 shadow-lg">
+                            {rtc.camEnabled && rtc.localStream ? (
+                                <video
+                                    ref={localVideoRef}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                    className="h-full w-full object-cover"
+                                />
+                            ) : (
+                                <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs text-slate-400">
+                                    <CameraOff className="w-4 h-4" />
+                                    <span>Your Cam Off</span>
+                                </div>
+                            )}
+                            <span className="absolute left-1.5 top-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[10px]">
+                                You
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-slate-900 px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={rtc.toggleCam}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+                            >
+                                {rtc.camEnabled ? (
+                                    <Camera className="w-3.5 h-3.5" />
+                                ) : (
+                                    <CameraOff className="w-3.5 h-3.5" />
+                                )}
+                                {rtc.camEnabled ? "Cam On" : "Cam Off"}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={rtc.toggleMic}
+                                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                                    rtc.micEnabled
+                                        ? "border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                        : "bg-red-600 text-white hover:bg-red-700"
+                                }`}
+                            >
+                                {rtc.micEnabled ? (
+                                    <Mic className="w-3.5 h-3.5" />
+                                ) : (
+                                    <MicOff className="w-3.5 h-3.5" />
+                                )}
+                                {rtc.micEnabled ? "Mic On" : "Muted"}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={rtc.reconnect}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-transparent px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+                            >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                Reconnect
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => leaveCallMutation.mutate()}
+                            disabled={leaveCallMutation.isPending}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                            <PhoneOff className="w-3.5 h-3.5" />
+                            {leaveCallMutation.isPending ? "Leaving Call..." : "Leave Call"}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Phase E: Completed State */}
+            {(data.participantStatus === "COMPLETED" || data.sessionStatus === "COMPLETED") && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-2">
+                    <CheckCircle2 className="w-7 h-7 mx-auto text-slate-900 dark:text-slate-100" />
+                    <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        Interview Completed
+                    </h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                        Your live interview call has finished and WebRTC connections have been closed.
+                    </p>
+                </div>
+            )}
 
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">

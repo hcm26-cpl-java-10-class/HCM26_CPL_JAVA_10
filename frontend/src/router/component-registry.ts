@@ -37,6 +37,7 @@ import ExamManagementPage from "@/pages/management/exam";
 import ExamDetailPage from "@/pages/management/exam/ExamDetailPage";
 import ExamInterviewStandalonePage from "@/pages/management/exam/interview/ExamInterviewStandalonePage";
 import LiveInterviewLandingPage from "@/pages/management/exam/interview/LiveInterviewLandingPage";
+import TeacherInterviewRoomPage from "@/pages/management/exam/interview/TeacherInterviewRoomPage";
 import ExamTemplatesPage from "@/pages/management/exam/templates";
 import EssayAttemptDetailPage from "@/pages/management/exam/grading/EssayAttemptDetailPage";
 import ExamSimilarityPage from "@/pages/management/exam/similarity/ExamSimilarityPage";
@@ -307,6 +308,11 @@ export const routes: RouteConfig[] = [
     component: LiveInterviewLandingPage,
     requiredPermission: "EXAM_UPDATE",
     isModuleDriven: true,
+  },
+  {
+    path: "/interviews/:sessionId/room",
+    component: TeacherInterviewRoomPage,
+    requiredPermission: "EXAM_UPDATE",
   },
   {
     path: "/exams/interview-legacy",

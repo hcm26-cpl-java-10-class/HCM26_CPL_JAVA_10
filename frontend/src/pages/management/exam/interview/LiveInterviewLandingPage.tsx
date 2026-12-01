@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import {
     AlertCircle,
     Ban,
@@ -51,6 +52,7 @@ import {
 
 export default function LiveInterviewLandingPage() {
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
     const { activeRole, hasPermission } = usePermissions();
 
     // Respect Role Switch Preview: if previewing Student or missing management permission, show Student view only.
@@ -433,21 +435,34 @@ export default function LiveInterviewLandingPage() {
                                             )}
 
                                             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="h-7 text-xs"
-                                                    onClick={() =>
-                                                        setInviteTarget({
-                                                            id: session.id,
-                                                            title: session.title,
-                                                        })
-                                                    }
-                                                >
-                                                    <Mail className="mr-1 size-3.5" />
-                                                    Invite / Manage
-                                                </Button>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {session.status !== "CANCELLED" && session.status !== "DRAFT" && (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            className="h-7 text-xs"
+                                                            onClick={() => navigate(`/interviews/${session.id}/room`)}
+                                                        >
+                                                            <Video className="mr-1 size-3.5" />
+                                                            Open Live Room
+                                                        </Button>
+                                                    )}
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 text-xs"
+                                                        onClick={() =>
+                                                            setInviteTarget({
+                                                                id: session.id,
+                                                                title: session.title,
+                                                            })
+                                                        }
+                                                    >
+                                                        <Mail className="mr-1 size-3.5" />
+                                                        Invite / Manage
+                                                    </Button>
+                                                </div>
                                                 {canCancel && (
                                                     <Button
                                                         type="button"

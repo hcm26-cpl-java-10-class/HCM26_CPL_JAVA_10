@@ -218,3 +218,33 @@ export interface InterviewBatchInviteResponseDTO {
     failedCount: number;
     items: InterviewBatchInviteItemDTO[];
 }
+
+export interface InterviewParticipantDTO {
+    id: number;
+    sessionId: number;
+    studentId: number | null;
+    studentName: string;
+    studentEmail: string | null;
+    status: InterviewParticipantStatus;
+    queueOrder: number;
+    joinedAt: string | null;
+    calledAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+}
+
+export interface InterviewRoomStateDTO {
+    sessionId: number;
+    title: string;
+    description: string | null;
+    ownerName: string;
+    roomCode: string | null;
+    joinPath: string | null;
+    sessionStatus: InterviewSessionStatus;
+    isOwner: boolean;
+    allowQuestionNavigation: boolean;
+    activeParticipant: InterviewParticipantDTO | null;
+    myParticipant: InterviewParticipantDTO | null;
+    participants: InterviewParticipantDTO[];
+}
+
