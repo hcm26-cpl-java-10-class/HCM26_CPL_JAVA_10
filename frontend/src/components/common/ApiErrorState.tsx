@@ -13,6 +13,7 @@ interface ApiErrorStateProps {
     onRetry?: () => void;
     backTo?: { to: string; label: string };
     className?: string;
+    locale?: "vi";
 }
 
 interface Presentation {
@@ -46,31 +47,42 @@ function present(kind: ApiErrorKind, resource: string): Presentation {
     }
 }
 
+const vietnameseErrors: Partial<Record<ApiErrorKind, [title: string, message: string]>> = {
+    forbidden: ["Không có quyền truy cập", "Tài khoản của bạn không có quyền thực hiện thao tác này."],
+    unauthorized: ["Phiên đăng nhập đã hết hạn", "Vui lòng đăng nhập lại."],
+    network: ["Không thể kết nối tới máy chủ", "Kiểm tra kết nối rồi thử lại."],
+    upstream: ["Hệ thống đào tạo chưa phản hồi", "Vui lòng thử lại sau."],
+    server: ["Lỗi máy chủ", "Vui lòng thử lại sau."],
+};
+
 /**
  * One place that tells 401 / 403 / 404 / 5xx / network failures apart for a page or a panel,
  * so an error is never mistaken for "no data" and an empty list is never shown as an error.
  */
-export function ApiErrorState({ error, kind, resource = "item", onRetry, backTo, className }: ApiErrorStateProps) {
+export function ApiErrorState({ error, kind, resource = "item", onRetry, backTo, className, locale }: ApiErrorStateProps) {
     const info = describeApiError(error);
     const effectiveKind = kind ?? info.kind;
     const presentation = present(effectiveKind, resource);
     const Icon = presentation.icon;
+    const translated = locale !== "vi" ? undefined
+        : effectiveKind === "notFound" ? [`Không tìm thấy ${resource}`, "Kiểm tra đường dẫn hoặc quay lại danh sách."]
+        : vietnameseErrors[effectiveKind] ?? ["Không thể tải dữ liệu", "Vui lòng thử lại."];
 
     return (
         <div role="alert" className={cn("flex flex-col items-center gap-3 px-6 py-12 text-center", className)}>
             <Icon className="size-8 text-muted-foreground" aria-hidden />
-            <h2 className="text-base font-semibold">{presentation.title}</h2>
-            <p className="max-w-xl text-sm text-muted-foreground">{presentation.message ?? info.message}</p>
+            <h2 className="text-base font-semibold">{translated?.[0] ?? presentation.title}</h2>
+            <p className="max-w-xl text-sm text-muted-foreground">{translated?.[1] ?? presentation.message ?? info.message}</p>
             {info.status && !kind ? <p className="text-xs text-muted-foreground">HTTP {info.status}</p> : null}
             <div className="flex flex-wrap items-center justify-center gap-2">
                 {presentation.retryable && onRetry ? (
                     <Button variant="outline" onClick={onRetry}>
-                        <RefreshCw /> Try again
+                        <RefreshCw /> {locale === "vi" ? "Thử lại" : "Try again"}
                     </Button>
                 ) : null}
                 {effectiveKind === "unauthorized" ? (
                     <Button asChild>
-                        <Link to="/login">Sign in</Link>
+                        <Link to="/login">{locale === "vi" ? "Đăng nhập" : "Sign in"}</Link>
                     </Button>
                 ) : null}
                 {backTo ? (

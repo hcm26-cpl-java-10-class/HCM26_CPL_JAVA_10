@@ -26,6 +26,7 @@ import {
     type TraineeFormInput,
     traineeService,
 } from "@/api/features/trainee.api";
+import { enrollmentLabel } from "./class-display";
 import { ApiErrorState } from "@/components/common/ApiErrorState";
 import { NativeSelect } from "@/components/common/NativeSelect";
 import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
@@ -150,7 +151,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
     const [statusFilter, setStatusFilter] = useState("");
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
-    // Modal state for Create / Edit / View Profile
+    // Modal state for Create / Edit / Xem hồ sơ
     const [modalState, setModalState] = useState<{
         open: boolean;
         mode: TraineeModalMode;
@@ -161,7 +162,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
         trainee: null,
     });
 
-    // Confirmation dialog state for single row Delete & Bulk Delete
+    // Confirmation dialog state for single row Delete & Bulk Xóa
     const [searchParams, setSearchParams] = useSearchParams();
     const [deleteTarget, setDeleteTarget] = useState<Trainee | null>(null);
     const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -265,7 +266,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
             void queryClient.invalidateQueries({ queryKey: externalKeys.classes });
             setDraftTrainees(null);
             setSelectedIds(new Set());
-            toast.success("Trainee changes saved successfully!");
+            toast.success("Đã lưu thay đổi học viên.");
         },
         onError: (err: unknown) => {
             const message =
@@ -478,7 +479,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
             }
             return next;
         });
-        toast.info("Unsaved trainee changes discarded.");
+        toast.info("Đã hủy thay đổi chưa lưu.");
     };
 
     const handleSaveChanges = () => {
@@ -520,9 +521,9 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
         clearSubViewSearchParams();
     };
 
-    if (!canRead) return <p role="alert">You do not have permission to view trainee profiles.</p>;
+    if (!canRead) return <p role="alert">Bạn không có quyền xem hồ sơ học viên.</p>;
     if (isError) {
-        return <ApiErrorState error={error} resource="trainee list" onRetry={() => void refetch()} />;
+        return <ApiErrorState locale="vi" error={error} resource="danh sách học viên" onRetry={() => void refetch()} />;
     }
 
     if (isTopicMarkView) {
@@ -556,8 +557,8 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                             aria-hidden
                         />
                         <Input
-                            aria-label="Search trainees"
-                            placeholder="Search trainees"
+                            aria-label="Tìm học viên"
+                            placeholder="Tìm học viên"
                             value={search}
                             onChange={(event) => { setSearch(event.target.value); setPage(0); }}
                             className="h-8.5 pl-9"
@@ -566,15 +567,15 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
 
                     <div className="w-full sm:w-32">
                         <NativeSelect
-                            aria-label="Filter by Status"
+                            aria-label="Lọc trạng thái học viên"
                             value={statusFilter}
                             onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}
                             className="h-8.5"
                         >
-                            <option value="">All Statuses</option>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                            <option value="Dropped">Dropped</option>
+                            <option value="">Tất cả trạng thái</option>
+                            <option value="Active">Đang học</option>
+                            <option value="Inactive">Tạm ngừng</option>
+                            <option value="Dropped">Đã thôi học</option>
                         </NativeSelect>
                     </div>
 
@@ -583,7 +584,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                             variant="secondary"
                             className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
                         >
-                            {pendingChanges.total} unsaved {pendingChanges.total === 1 ? "change" : "changes"}
+                            {pendingChanges.total} thay đổi chưa lưu
                         </Badge>
                     ) : null}
 
@@ -592,7 +593,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                             variant="secondary"
                             className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
                         >
-                            {selectedCount} {selectedCount === 1 ? "Trainee" : "Trainees"} Selected
+                            Đã chọn {selectedCount} học viên
                         </Badge>
                     ) : null}
                 </div>
@@ -603,11 +604,11 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                             type="button"
                             size="sm"
                             disabled={isPending || saveMutation.isPending || hasUnsavedChanges || !canCreate}
-                            title={hasUnsavedChanges ? "Save or discard staged changes before importing." : undefined}
+                            title={hasUnsavedChanges ? "Lưu hoặc hủy thay đổi trước khi nhập Excel." : undefined}
                             onClick={() => setImportOpen(true)}
                             className="h-8.5 gap-1.5 px-2.5 whitespace-nowrap bg-[#283593] text-white hover:bg-[#1a237e] dark:bg-blue-600 dark:hover:bg-blue-500"
                         >
-                            Import Excel
+                            Nhập Excel
                         </Button>
                     )}
                     <Button
@@ -618,7 +619,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                         disabled={isPending || saveMutation.isPending || !canCreate || !canUpdate}
                         className="h-8.5 gap-1.5 px-2.5 whitespace-nowrap"
                     >
-                        + Add Trainee
+                        + Thêm học viên
                     </Button>
 
                     {/* Bulk Action: Change Status Dropdown */}
@@ -636,22 +637,22 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                 )}
                             >
                                 <UserCheck className="size-3.5" aria-hidden />
-                                <span>Change Status</span>
+                                <span>Đổi trạng thái</span>
                                 <ChevronDown className="size-3.5 opacity-60" aria-hidden />
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56">
                             <DropdownMenuItem onClick={() => handleBulkChangeStatus("Active")}>
                                 <span className="mr-2 inline-block size-2 rounded-full bg-emerald-500" />
-                                <span>Active</span>
+                                <span>Đang học</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleBulkChangeStatus("Inactive")}>
                                 <span className="mr-2 inline-block size-2 rounded-full bg-gray-400" />
-                                <span>Inactive</span>
+                                <span>Tạm ngừng</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleBulkChangeStatus("Dropped")}>
                                 <span className="mr-2 inline-block size-2 rounded-full bg-rose-500" />
-                                <span>Dropped</span>
+                                <span>Đã thôi học</span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -669,7 +670,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                         )}
                     >
                         <Download className="size-3.5" aria-hidden />
-                        <span>Export Selected</span>
+                        <span>Xuất mục đã chọn</span>
                         {selectedCount > 0 ? (
                             <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-100 px-1.5 text-[11px] font-semibold text-blue-800 dark:bg-blue-900 dark:text-blue-200">
                                 {selectedCount}
@@ -686,7 +687,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                         className="h-8.5 gap-1.5 px-2.5 whitespace-nowrap"
                     >
                         <Trash2 className="size-3.5" aria-hidden />
-                        <span>Delete Selected</span>
+                        <span>Xóa mục đã chọn</span>
                         {selectedCount > 0 ? (
                             <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-white/25 px-1.5 text-[11px] font-semibold">
                                 {selectedCount}
@@ -701,7 +702,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                         onClick={handleTopicMark}
                         className="h-8.5 px-2.5 whitespace-nowrap"
                     >
-                        Topic Mark
+                        Điểm chuyên đề
                     </Button>
                     <Button
                         type="button"
@@ -710,7 +711,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                         onClick={handleAttendance}
                         className="h-8.5 px-2.5 whitespace-nowrap"
                     >
-                        Attendance
+                        Điểm danh
                     </Button>
                 </div>
             </div>
@@ -718,28 +719,28 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
             {/* Trainee Table */}
             <div className="flex-1 min-h-[200px] w-full overflow-x-auto overflow-y-auto rounded-md border">
                 <table
-                    aria-label="Trainee List"
+                    aria-label="Danh sách học viên"
                     className="w-full min-w-[960px] caption-bottom border-separate border-spacing-0 text-sm [&_td]:border-r [&_td]:border-b [&_td:last-child]:border-r-0 [&_tbody_tr:last-child_td]:border-b-0 [&_th]:border-r [&_th:last-child]:border-r-0"
                 >
                     <TableHeader className="sticky top-0 z-20 bg-slate-50 dark:bg-slate-900">
                         <TableRow className="hover:bg-transparent">
                             <TableHead className={cn(STICKY_HEADER_CELL_CLASS, "w-11 text-center")}>
                                 <Checkbox
-                                    aria-label="Select all trainees"
+                                    aria-label="Chọn tất cả học viên"
                                     className={TRAINEE_CHECKBOX_CLASS}
                                     checked={selectAllState}
                                     disabled={isPending || filteredTrainees.length === 0}
                                     onCheckedChange={(checked) => handleToggleAll(checked === true)}
                                 />
                             </TableHead>
-                            <TableHead className={cn(STICKY_HEADER_CELL_CLASS, "w-12")}>No.</TableHead>
-                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Full Name</TableHead>
-                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Student ID</TableHead>
-                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Personal Email</TableHead>
-                            <TableHead className={STICKY_HEADER_CELL_CLASS}>DOB</TableHead>
-                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Gender</TableHead>
-                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Status</TableHead>
-                            <TableHead className={cn(STICKY_HEADER_CELL_CLASS, "w-16 text-center")}>Action</TableHead>
+                            <TableHead className={cn(STICKY_HEADER_CELL_CLASS, "w-12")}>STT</TableHead>
+                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Họ tên</TableHead>
+                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Mã học viên</TableHead>
+                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Email cá nhân</TableHead>
+                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Ngày sinh</TableHead>
+                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Giới tính</TableHead>
+                            <TableHead className={STICKY_HEADER_CELL_CLASS}>Trạng thái</TableHead>
+                            <TableHead className={cn(STICKY_HEADER_CELL_CLASS, "w-16 text-center")}>Thao tác</TableHead>
                         </TableRow>
                     </TableHeader>
 
@@ -761,8 +762,8 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                         <Users className="size-7 text-muted-foreground/70" aria-hidden />
                                         <p className="text-sm">
                                             {search.trim()
-                                                ? "No trainees match your search."
-                                                : "No trainees enrolled in this class yet."}
+                                                ? "Không có học viên phù hợp."
+                                                : "Lớp chưa có học viên."}
                                         </p>
                                     </div>
                                 </TableCell>
@@ -792,7 +793,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                     >
                                         <TableCell className="px-3 py-3 text-center">
                                             <Checkbox
-                                                aria-label={`Select ${trainee.fullName ?? studentId ?? trainee.id}`}
+                                                aria-label={`Chọn học viên ${trainee.fullName ?? studentId ?? trainee.id}`}
                                                 className={TRAINEE_CHECKBOX_CLASS}
                                                 checked={isSelected}
                                                 onCheckedChange={(checked) =>
@@ -804,7 +805,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                         <TableCell className="px-3 py-3 text-sm font-medium text-[#3b4cb8] dark:text-blue-300">
                                             <div className="flex items-center gap-2">
                                                 <TooltipWrapper
-                                                    content="View Profile"
+                                                    content="Xem hồ sơ"
                                                     side="bottom"
                                                     portal={false}
                                                     contentClassName="z-10"
@@ -813,18 +814,18 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                                         type="button"
                                                         onClick={() => handleOpenView(trainee)}
                                                         className="cursor-pointer text-left font-medium text-[#3b4cb8] transition-colors hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring dark:text-blue-300"
-                                                        title="View Profile"
+                                                        title="Xem hồ sơ"
                                                     >
                                                         {trainee.fullName || "—"}
                                                     </button>
                                                 </TooltipWrapper>
                                                 {isNewRow ? (
                                                     <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                                                        New
+                                                        Mới
                                                     </span>
                                                 ) : isEditedRow ? (
                                                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                                                        Edited
+                                                        Đã sửa
                                                     </span>
                                                 ) : null}
                                             </div>
@@ -849,7 +850,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                                     statusBadge.className,
                                                 )}
                                             >
-                                                {statusBadge.label}
+                                                {enrollmentLabel(statusBadge.label)}
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="px-3 py-3 text-center">
@@ -858,17 +859,17 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                                     <Button
                                                         variant="ghost"
                                                         size="icon-sm"
-                                                        aria-label={`Actions for ${trainee.fullName ?? studentId ?? trainee.id}`}
+                                                        aria-label={`Thao tác học viên ${trainee.fullName ?? studentId ?? trainee.id}`}
                                                     >
                                                         <MoreVertical className="size-4 text-muted-foreground" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end" className="w-44">
                                                     <DropdownMenuItem onClick={() => handleOpenView(trainee)}>
-                                                        <Eye className="size-4" /> View Profile
+                                                        <Eye className="size-4" /> Xem hồ sơ
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem disabled={!canUpdate} onClick={() => handleOpenEdit(trainee)}>
-                                                        <Pencil className="size-4" /> Edit
+                                                        <Pencil className="size-4" /> Sửa
                                                     </DropdownMenuItem>
                                                     <DropdownMenuSeparator />
                                                     <DropdownMenuItem
@@ -876,7 +877,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                                                         disabled={!canDelete || !canUpdate}
                                                         onClick={() => setDeleteTarget(trainee)}
                                                     >
-                                                        <Trash2 className="size-4" /> Delete
+                                                        <Trash2 className="size-4" /> Xóa
                                                     </DropdownMenuItem>
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
@@ -890,10 +891,10 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
             </div>
 
             {/* Bottom Actions Bar */}
-            <nav aria-label="Trainee pagination" className="flex shrink-0 flex-wrap items-center justify-between gap-3 text-sm">
-                <span>Showing {traineePage.from}–{traineePage.to} of {filteredTrainees.length} trainees</span>
-                <div className="flex gap-2"><Button variant="outline" size="sm" aria-label="Previous trainees" disabled={traineePage.page === 0} onClick={() => setPage(traineePage.page - 1)}>Previous</Button>
-                    <Button variant="outline" size="sm" aria-label="Next trainees" disabled={traineePage.page >= traineePage.totalPages - 1} onClick={() => setPage(traineePage.page + 1)}>Next</Button></div>
+            <nav aria-label="Phân trang học viên" className="flex shrink-0 flex-wrap items-center justify-between gap-3 text-sm">
+                <span>Hiển thị {traineePage.from}–{traineePage.to} trên {filteredTrainees.length} học viên</span>
+                <div className="flex gap-2"><Button variant="outline" size="sm" aria-label="Trang học viên trước" disabled={traineePage.page === 0} onClick={() => setPage(traineePage.page - 1)}>Trang trước</Button>
+                    <Button variant="outline" size="sm" aria-label="Trang học viên sau" disabled={traineePage.page >= traineePage.totalPages - 1} onClick={() => setPage(traineePage.page + 1)}>Trang sau</Button></div>
             </nav>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 pt-1">
                 {hasUnsavedChanges ? (
@@ -903,7 +904,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                         disabled={saveMutation.isPending}
                         onClick={handleDiscardChanges}
                     >
-                        <RotateCcw className="size-4" aria-hidden /> Discard
+                        <RotateCcw className="size-4" aria-hidden /> Hủy thay đổi
                     </Button>
                 ) : null}
 
@@ -919,7 +920,7 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                     )}
                 >
                     <Save className="size-4" aria-hidden />
-                    <span>{saveMutation.isPending ? "Saving..." : "Save Changes"}</span>
+                    <span>{saveMutation.isPending ? "Đang lưu..." : "Lưu thay đổi"}</span>
                     {hasUnsavedChanges ? (
                         <span className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-white/25 px-1.5 text-xs font-semibold">
                             {pendingChanges.total}
@@ -928,11 +929,12 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                 </Button>
             </div>
 
-            {/* Add / Edit / View Profile Modal */}
+            {/* Add / Edit / Xem hồ sơ Modal */}
             <TraineeModal
                 membershipOnly={internal}
                 open={modalState.open}
                 mode={modalState.mode}
+                classItem={classItem}
                 site={classSite}
                 trainee={modalState.trainee}
                 existingTrainees={activeTrainees}
@@ -943,6 +945,17 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
                         ? () => setModalState((prev) => ({ ...prev, mode: "edit" }))
                         : undefined
                 }
+                onSelectTrainee={(nextTrainee) =>
+                    setModalState((prev) => ({ ...prev, trainee: nextTrainee }))
+                }
+                onNavigateToAttendance={() => {
+                    setModalState((prev) => ({ ...prev, open: false }));
+                    handleAttendance();
+                }}
+                onNavigateToTopicMark={() => {
+                    setModalState((prev) => ({ ...prev, open: false }));
+                    handleTopicMark();
+                }}
             />
 
             {importOpen && <TraineeImportModal open classId={classItem.id} onOpenChange={setImportOpen} />}
@@ -950,9 +963,9 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
             <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Remove Trainee</DialogTitle>
+                        <DialogTitle>Gỡ học viên khỏi lớp</DialogTitle>
                         <DialogDescription>
-                            Are you sure you want to remove this trainee from class?
+                            Bạn có muốn gỡ học viên này khỏi lớp?
                         </DialogDescription>
                     </DialogHeader>
 
@@ -972,10 +985,10 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
 
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
-                            Cancel
+                            Hủy
                         </Button>
                         <Button type="button" variant="destructive" onClick={handleConfirmDelete}>
-                            Delete
+                            Xóa
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -985,10 +998,9 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
             <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Remove Selected Trainees</DialogTitle>
+                        <DialogTitle>Gỡ học viên đã chọn</DialogTitle>
                         <DialogDescription>
-                            Are you sure you want to remove {selectedCount} selected{" "}
-                            {selectedCount === 1 ? "trainee" : "trainees"} from class?
+                            Bạn có muốn gỡ {selectedCount} học viên đã chọn khỏi lớp?
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1013,10 +1025,10 @@ export function TraineeListTab({ classItem, onDirtyChange }: TraineeListTabProps
 
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setBulkDeleteOpen(false)}>
-                            Cancel
+                            Hủy
                         </Button>
                         <Button type="button" variant="destructive" onClick={handleConfirmBulkDelete}>
-                            Delete Selected ({selectedCount})
+                            Xóa mục đã chọn ({selectedCount})
                         </Button>
                     </DialogFooter>
                 </DialogContent>

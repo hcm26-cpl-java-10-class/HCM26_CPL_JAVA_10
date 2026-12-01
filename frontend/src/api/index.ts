@@ -30,7 +30,6 @@ export * from "./features/rbac/user.api";
 export * from "./features/rbac/location.api";
 export * from "./features/cls.api";
 export * from "./features/calendar.api";
-export * from "./features/demo/schedule_version.api";
 export * from "./features/workspace.api";
 export * from "./features/rubric.api";
 export * from "./features/team-allocation.api";
@@ -50,4 +49,5 @@ export * from "./features/ai-question-generator.api";
 export * from "./features/i18n.api";
 
 export * from "./features/exam-supervisor.api";
-export * from "./features/demo/certificate-insights.api"
+export * from "./features/demo/certificate-insights.api";
+export * from "./features/demo/certificate-forecast.api";

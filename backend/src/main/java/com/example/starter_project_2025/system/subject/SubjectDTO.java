@@ -52,4 +52,7 @@ public class SubjectDTO extends BaseDTO {
     @Min(value = 1, message = "Duration must be greater than 0")
     @Max(value = 1000, message = "Duration (Hours) cannot exceed 1000")
     Integer durationHours;
+
+    /** Read-only actual session count derived from configured syllabus outline (0 when unconfigured). */
+    Integer totalSessions;
 }

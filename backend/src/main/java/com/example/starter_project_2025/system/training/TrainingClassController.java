@@ -20,6 +20,50 @@ public class TrainingClassController {
     private final TrainingClassService service;
     private final ClassStatisticsService statistics;
     private final ClassReadinessService readiness;
+    private final ClassCodeService classCodes;
+    private final ClassHistoryService history;
+    private final ClassOpeningApprovalService approval;
+
+    @GetMapping("/{id}/approval")
+    @PreAuthorize("hasAuthority('CLASS_READ')")
+    public ClassOpeningApprovalService.View openingApproval(@PathVariable @Positive Long id) {
+        return approval.get(id);
+    }
+
+    @PostMapping("/{id}/approval/request")
+    @PreAuthorize("hasAuthority('CLASS_READ') and hasAuthority('CLASS_UPDATE')")
+    public ClassOpeningApprovalService.View requestOpening(@PathVariable @Positive Long id) {
+        return approval.request(id);
+    }
+
+    @PostMapping("/{id}/approval/decision")
+    @PreAuthorize("hasAuthority('CLASS_READ')")
+    public ClassOpeningApprovalService.View decideOpening(@PathVariable @Positive Long id,
+            @Valid @RequestBody ClassOpeningApprovalService.Decision decision) {
+        return approval.decide(id, decision);
+    }
+
+    @GetMapping("/{id}/history")
+    @PreAuthorize("hasAuthority('CLASS_READ')")
+    public org.springframework.data.domain.Page<ClassHistoryService.Entry> history(@PathVariable @Positive Long id,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "") String search, @RequestParam(required = false) ClassHistoryService.Action action) {
+        return history.list(id, page, size, search, action);
+    }
+
+    @GetMapping("/readiness-alerts")
+    @PreAuthorize("hasAuthority('CLASS_READ')")
+    public List<ClassReadinessService.Alert> readinessAlerts() { return readiness.alerts(); }
+
+    @GetMapping("/code-suggestion")
+    @PreAuthorize("hasAuthority('CLASS_CREATE') and hasAuthority('PROGRAM_READ')")
+    public ClassCodeService.Suggestion suggestCode(
+            @RequestParam @NotBlank String site,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @NotBlank String traineeType,
+            @RequestParam @Positive Long programId) {
+        return classCodes.suggest(site, startDate, traineeType, programId);
+    }
 
     @GetMapping("/{id}/readiness")
     @PreAuthorize("hasAuthority('CLASS_READ')")
@@ -40,8 +84,9 @@ public class TrainingClassController {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
         @RequestParam(defaultValue = "code") String sort,
-        @RequestParam(defaultValue = "asc") String direction) {
-        return service.list(page, size, search, status, program, from, to, sort, direction);
+        @RequestParam(defaultValue = "asc") String direction,
+        @RequestParam(defaultValue = "true") boolean active) {
+        return service.list(page, size, search, status, program, from, to, sort, direction, active);
     }
 
     @GetMapping("/{id}")
@@ -50,8 +95,10 @@ public class TrainingClassController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('CLASS_CREATE')")
-    public ResponseEntity<TrainingClassDTO> create(@Valid @RequestBody TrainingClassDTO input) {
-        TrainingClassDTO result = service.create(input);
+    public ResponseEntity<TrainingClassDTO> create(@Valid @RequestBody TrainingClassDTO input,
+            @RequestParam(defaultValue = "false") boolean autoGenerateCode,
+            @RequestParam(required = false) @Positive Long programId) {
+        TrainingClassDTO result = autoGenerateCode ? classCodes.create(input, programId) : service.create(input);
         return ResponseEntity.created(URI.create("/api/classes/" + result.getId())).body(result);
     }
 
@@ -73,4 +120,8 @@ public class TrainingClassController {
         service.deactivate(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/{id}/restore")
+    @PreAuthorize("hasAuthority('CLASS_UPDATE')")
+    public TrainingClassDTO restore(@PathVariable @Positive Long id) { return service.restore(id); }
 }

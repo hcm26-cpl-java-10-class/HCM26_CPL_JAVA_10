@@ -10,6 +10,9 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { toast } from "sonner";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { ProgramClassesPanel } from "./ProgramClassesPanel";
+import { ProgramVersionsPanel } from "./ProgramVersionsPanel";
 import { topicApi } from "@/api/features/topic.api";
 
 interface ProgramDetailViewProps {
@@ -17,6 +20,7 @@ interface ProgramDetailViewProps {
   onBack: () => void;
   onEdit: (program: TrainingProgramItem) => void;
   onSelectTopic?: (topicId: number, topicCode: string) => void;
+  onOpenProgram?: (programId: number) => void;
 }
 
 // Slices colors matching frame_009.jpg
@@ -86,6 +90,7 @@ export function ProgramDetailView({
   onBack,
   onEdit,
   onSelectTopic,
+  onOpenProgram,
 }: ProgramDetailViewProps) {
   const subjects = useMemo(
     () => [...(program.subjects || [])].sort((a, b) => a.orderIndex - b.orderIndex),
@@ -141,8 +146,8 @@ export function ProgramDetailView({
 
   return (
     <div className="space-y-4">
-      {/* Back button */}
-      <div>
+      {/* Back button (pinned) */}
+      <div className="sticky top-0 z-20 -mx-6 bg-white px-6 py-2 border-b border-gray-200">
         <button
           onClick={onBack}
           className="text-gray-500 hover:text-gray-800 text-xs flex items-center gap-1.5 font-medium transition-colors"
@@ -253,7 +258,7 @@ export function ProgramDetailView({
                       <th className="text-center px-3 py-3 font-semibold w-12">No.</th>
                       <th className="text-left px-3 py-3 font-semibold w-40">Topic Code - Version</th>
                       <th className="text-left px-3 py-3 font-semibold">Topic Name</th>
-                      <th className="text-center px-3 py-3 font-semibold w-28">Total Section/Day</th>
+                      <th className="text-center px-3 py-3 font-semibold w-28">Total Sessions</th>
                       <th className="text-center px-3 py-3 font-semibold w-24">Training Time</th>
                       <th className="text-center px-3 py-3 font-semibold w-14">Action</th>
                     </tr>
@@ -267,7 +272,7 @@ export function ProgramDetailView({
                       </tr>
                     ) : (
                       subjects.map((s, idx) => {
-                        const sessions = Math.max(1, Math.round((s.durationHours || 4) / 4));
+                        const sessions = s.totalSessions ?? 0;
                         const durationStr = formatDuration(s.durationHours);
 
                         return (
@@ -290,7 +295,12 @@ export function ProgramDetailView({
                                 {s.name}
                               </button>
                             </td>
-                            <td className="px-3 py-3 text-center text-gray-700">
+                            <td
+                              className={`px-3 py-3 text-center font-mono ${
+                                sessions > 0 ? "text-gray-700 font-medium" : "text-slate-400"
+                              }`}
+                              title={sessions > 0 ? `${sessions} configured sessions` : "No schedule matrix configured yet"}
+                            >
                               {sessions}
                             </td>
                             <td className="px-3 py-3 text-center text-gray-800 font-medium">
@@ -385,6 +395,22 @@ export function ProgramDetailView({
             </div>
           </div>
         </div>
+
+        {/* 3. Classes using this program / Version history */}
+        <section>
+          <Tabs defaultValue="classes" className="w-full">
+            <TabsList>
+              <TabsTrigger value="classes">3. Classes</TabsTrigger>
+              <TabsTrigger value="versions">4. Version History</TabsTrigger>
+            </TabsList>
+            <TabsContent value="classes" className="pt-3">
+              <ProgramClassesPanel programId={program.id} />
+            </TabsContent>
+            <TabsContent value="versions" className="pt-3">
+              <ProgramVersionsPanel programId={program.id} onOpenProgram={onOpenProgram} />
+            </TabsContent>
+          </Tabs>
+        </section>
       </div>
     </div>
   );

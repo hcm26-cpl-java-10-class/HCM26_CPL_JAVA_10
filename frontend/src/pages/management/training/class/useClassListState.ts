@@ -15,6 +15,8 @@ const SORT_KEYS: readonly ClassSortKey[] = ["code", "program", "trainees", "star
 const DEFAULT_SORT_KEY: ClassSortKey = "code";
 
 export interface ClassListState {
+    archived: boolean;
+    urgent: boolean;
     kpi: ClassKpi;
     filters: ClassFilters;
     sortKey: ClassSortKey;
@@ -44,6 +46,8 @@ export function useClassListState() {
         const size = positiveInt(params.get("size"));
 
         return {
+            archived: params.get("archived") === "true",
+            urgent: params.get("urgent") === "true",
             kpi: (["inProgress", "upcoming", "completed"].includes(params.get("kpi") ?? "") ? params.get("kpi") : "all") as ClassKpi,
             filters: {
                 search: params.get("q") ?? "",
@@ -91,7 +95,7 @@ export function useClassListState() {
     );
 
     const clearFilters = useCallback(
-        () => update({ q: undefined, status: undefined, program: undefined, from: undefined, to: undefined, kpi: undefined, page: undefined }),
+        () => update({ q: undefined, status: undefined, program: undefined, from: undefined, to: undefined, kpi: undefined, urgent: undefined, archived: undefined, page: undefined }),
         [update],
     );
 
@@ -114,6 +118,8 @@ export function useClassListState() {
     );
 
     return {
+        setArchived: (archived: boolean) => update({ archived: archived ? "true" : undefined, urgent: undefined, page: undefined }),
+        setUrgent: (urgent: boolean) => update({ urgent: urgent ? "true" : undefined, page: undefined }),
         setKpi: (kpi: ClassKpi) => update({ kpi: kpi === "all" ? undefined : kpi, page: undefined }),
         state,
         /** The raw query string, handed to the detail page so its "Back" link can restore this exact view. */

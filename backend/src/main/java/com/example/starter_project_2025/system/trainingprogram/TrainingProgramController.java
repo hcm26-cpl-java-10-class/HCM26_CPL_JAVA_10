@@ -33,6 +33,7 @@ public class TrainingProgramController {
 
     private final TrainingProgramService service;
     private final TrainingProgramImportService importService;
+    private final ProgramInsightService insightService;
 
     @GetMapping
     @PreAuthorize("hasAuthority('PROGRAM_READ')")
@@ -569,5 +570,25 @@ public class TrainingProgramController {
         }
 
         return value;
+    }
+
+    @GetMapping("/{id}/classes")
+    @PreAuthorize("hasAuthority('PROGRAM_READ')")
+    public ResponseEntity<List<ProgramInsightDtos.ClassInfo>> findClasses(@PathVariable Long id) {
+        return ResponseEntity.ok(insightService.findClasses(id));
+    }
+
+    @GetMapping("/{id}/versions")
+    @PreAuthorize("hasAuthority('PROGRAM_READ')")
+    public ResponseEntity<List<ProgramInsightDtos.VersionInfo>> findVersions(@PathVariable Long id) {
+        return ResponseEntity.ok(insightService.findVersions(id));
+    }
+
+    @GetMapping("/compare")
+    @PreAuthorize("hasAuthority('PROGRAM_READ')")
+    public ResponseEntity<ProgramInsightDtos.CompareResponse> compare(
+            @RequestParam Long baseId,
+            @RequestParam Long targetId) {
+        return ResponseEntity.ok(insightService.compare(baseId, targetId));
     }
 }
