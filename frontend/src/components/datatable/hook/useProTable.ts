@@ -25,10 +25,6 @@ import { toast } from "sonner";
 const DYNAMIC_FIELD_PREFIX = "__dynamic__";
 
 interface UseProTableOptions {
-  /** Filters applied from the very first request (e.g. a class chosen on another page). */
-  initialFilters?: Record<string, unknown>;
-  /** Extra query-key segment so the same schema can be cached per scope (e.g. per class). */
-  queryScope?: string | number;
   permissionOverrides?: Partial<{
     canRead: boolean;
     canCreate: boolean;
@@ -176,7 +172,7 @@ export function useProTable(api: any, schema: EntitySchema, options: UseProTable
 
   const [internalPagination, setInternalPagination] = useState<Pagination>(DefaultPagination);
   const [sortState, setSortState] = useState<SortEntry[]>([]);
-  const [internalFilters, setInternalFilters] = useState<any>(options.initialFilters ?? {});
+  const [internalFilters, setInternalFilters] = useState<any>({});
   const [internalSearch, setInternalSearch] = useState<string>("");
   const queryKeyRoot = options.queryKeyRoot ?? schema.entityName;
   const pagination = options.state?.pagination ?? internalPagination;
@@ -280,14 +276,21 @@ export function useProTable(api: any, schema: EntitySchema, options: UseProTable
   );
 
   const permissionKeys = useMemo(
-    () => ({
-      read: `${permissionResource}_READ`,
-      create: `${permissionResource}_CREATE`,
-      update: `${permissionResource}_UPDATE`,
-      delete: `${permissionResource}_DELETE`,
-      import: `${permissionResource}_CREATE`,
-      export: `${permissionResource}_READ`,
-    }),
+    () => {
+      const createPermission = `${permissionResource}_CREATE`;
+      const updatePermission = `${permissionResource}_UPDATE`;
+      return {
+        read: `${permissionResource}_READ`,
+        create: createPermission,
+        update: updatePermission,
+        delete: `${permissionResource}_DELETE`,
+        import: createPermission,
+        importPermissions: permissionResource === "USER"
+          ? [createPermission, updatePermission]
+          : [createPermission],
+        export: `${permissionResource}_READ`,
+      };
+    },
     [permissionResource],
   );
 
@@ -299,7 +302,8 @@ export function useProTable(api: any, schema: EntitySchema, options: UseProTable
       canCreate: options.permissionOverrides?.canCreate ?? hasPermission(permissionKeys.create),
       canUpdate: options.permissionOverrides?.canUpdate ?? hasPermission(permissionKeys.update),
       canDelete: options.permissionOverrides?.canDelete ?? hasPermission(permissionKeys.delete),
-      canImport: options.permissionOverrides?.canImport ?? hasPermission(permissionKeys.import),
+      canImport: options.permissionOverrides?.canImport
+        ?? permissionKeys.importPermissions.some(hasPermission),
       canExport: options.permissionOverrides?.canExport ?? hasPermission(permissionKeys.export),
     }),
     [hasPermission, options.permissionOverrides, permissionKeys, permissionResource],
@@ -360,7 +364,6 @@ export function useProTable(api: any, schema: EntitySchema, options: UseProTable
   const queryKey = [
     queryKeyRoot,
     ...(options.queryKeyParts ?? []),
-    ...(options.queryScope !== undefined ? [options.queryScope] : []),
     pagination.page,
     pagination.size,
     currentSort,

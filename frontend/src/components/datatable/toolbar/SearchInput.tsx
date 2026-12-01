@@ -6,9 +6,17 @@ interface SearchInputProps {
   search: string;
   onSearchChange: (value: string) => void;
   compact?: boolean;
+  placeholder?: string;
+  ariaLabel?: string;
 }
 
-export function SearchInput({ search, onSearchChange, compact = false }: SearchInputProps) {
+export function SearchInput({
+  search,
+  onSearchChange,
+  compact = false,
+  placeholder = "Search...",
+  ariaLabel = "Search",
+}: SearchInputProps) {
   return (
     <div
       className={
@@ -17,8 +25,8 @@ export function SearchInput({ search, onSearchChange, compact = false }: SearchI
     >
       <Search size={16} className="absolute text-gray-500 top-1/2 -translate-y-1/2 left-2" />
       <Input
-        placeholder="Search..."
-        aria-label="Search"
+        placeholder={placeholder}
+        aria-label={ariaLabel}
         className="pl-8 pr-8 w-full"
         value={search || ""}
         onChange={(e) => onSearchChange(e.target.value)}

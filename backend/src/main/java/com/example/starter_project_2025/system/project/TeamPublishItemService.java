@@ -1,13 +1,12 @@
 package com.example.starter_project_2025.system.project;
 
-import com.example.starter_project_2025.system.project.template.domain.ProjectTemplate;
 import com.example.starter_project_2025.web.CorrelationIdFilter;
 
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.system.project.domain.Project;
 import com.example.starter_project_2025.system.project.domain.ProjectStatus;
-import com.example.starter_project_2025.system.project.template.service.assignment.TemplateAssignmentProvisioningService;
-import com.example.starter_project_2025.system.project.template.service.assignment.ProjectAssignmentService;
+import com.example.starter_project_2025.system.project.template.assignment.TemplateAssignmentProvisioningService;
+import com.example.starter_project_2025.system.project.template.assignment.hierarchy.ProjectAssignmentService;
 import com.example.starter_project_2025.system.project.trainingclass.ClassMember;
 import com.example.starter_project_2025.system.project.trainingclass.ClassMemberRepository;
 import com.example.starter_project_2025.system.project.trainingclass.ClassMemberStatus;
@@ -59,7 +58,6 @@ public class TeamPublishItemService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "TeamAllocationSession", "id", sessionId));
         ProjectTeam team = teamRepository.findByIdAndAllocationSession_Id(teamId, sessionId)
-                .filter(value -> Boolean.TRUE.equals(value.getIsActive()))
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "ProjectTeam", "id", teamId));
 

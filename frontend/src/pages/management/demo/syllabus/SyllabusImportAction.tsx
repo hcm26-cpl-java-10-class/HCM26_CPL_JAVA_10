@@ -96,7 +96,8 @@ export function SyllabusImportAction() {
             summary.syllabuses +
             summary.clos +
             summary.sections +
-            summary.topics;
+            summary.topics +
+            summary.materials;
 
         // Adapt M3 summary to the shared Base ImportResult.
         return {
@@ -118,7 +119,8 @@ export function SyllabusImportAction() {
                     `Syllabuses: ${summary.syllabuses} · ` +
                     `CLOs: ${summary.clos} · ` +
                     `Sections: ${summary.sections} · ` +
-                    `Topics: ${summary.topics}`,
+                    `Topics: ${summary.topics} · ` +
+                    `Materials: ${summary.materials}`,
             });
         }
     }

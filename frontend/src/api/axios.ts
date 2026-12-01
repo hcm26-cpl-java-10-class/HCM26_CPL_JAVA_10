@@ -12,6 +12,7 @@ interface BackendAuthenticationResponse {
     roles?: string[];
     permissions?: string[];
     rolePermissions?: Record<string, string[]>;
+    mustChangePassword?: boolean;
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080/api";
@@ -33,6 +34,7 @@ const mapAuthResponse = (data: BackendAuthenticationResponse) => {
         roles: normalized.roles,
         permissions: normalized.permissions,
         rolePermissions: normalized.rolePermissions,
+        mustChangePassword: data.mustChangePassword === true,
     };
 };
 
@@ -44,24 +46,13 @@ const axiosInstance = axios.create({
     withCredentials: true,
 });
 
-const PUBLIC_AUTH_PATHS = [
-    "/auth/login",
-    "/auth/register",
-    "/auth/refresh",
-    "/auth/forgot-password",
-    "/auth/reset-password",
-    "/auth/resend-verification",
-];
-
-const isPublicAuthRequest = (requestUrl: string) =>
-    PUBLIC_AUTH_PATHS.some((path) => requestUrl.startsWith(path) || requestUrl.includes(path));
-
 axiosInstance.interceptors.request.use(
     (config) => {
-        const token = store.getState().auth.token;
+        const token = localStorage.getItem("token");
         const requestUrl = config.url ?? "";
+        const isAuthRequest = requestUrl.startsWith("/auth/") || requestUrl.includes("/auth/");
 
-        if (token && !isPublicAuthRequest(requestUrl)) {
+        if (token && !isAuthRequest) {
             config.headers.Authorization = `Bearer ${token}`;
         }
         return config;
@@ -83,7 +74,6 @@ axiosInstance.interceptors.response.use(
 
         if (
             error?.response?.status === 401 &&
-            store.getState().auth.isAuthenticated &&
             !originalReq._retry &&
             !requestUrl.includes("/auth/login") &&
             !requestUrl.includes("/auth/logout") &&

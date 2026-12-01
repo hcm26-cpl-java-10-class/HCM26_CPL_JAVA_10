@@ -12,7 +12,6 @@ import {
     ADMIN_ROLE,
     STUDENT_ROLE,
 } from "@/utils/rbac.utils";
-import { resolveMenuPermission } from "@/router/menu-permission.utils";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -49,6 +48,21 @@ const modulePagination: Pagination = {
     sort: ["displayOrder,asc", "title,asc"],
 };
 
+const isRemovedHistoryModule = (module: Pick<ModuleDTO, "title" | "url">) => {
+    const path = normalizeModulePath(module.url);
+    const title = (module.title ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+
+    return /(?:^|\/)(?:user-audit-logs?|account-history|import-jobs?|import-history)(?:\/|$)/.test(path)
+        || [
+            "account history",
+            "user audit log",
+            "user audit logs",
+            "import history",
+            "import job",
+            "import jobs",
+        ].includes(title);
+};
+
 export function useActiveModuleGroups(enabled = true) {
     const { activeRole, effectivePermissions, hasPermission } = usePermissions();
     const permissionCacheKey = useMemo(
@@ -73,25 +87,21 @@ export function useActiveModuleGroups(enabled = true) {
             ]);
 
             const groups = groupPage.content ?? groupPage.items ?? [];
-            const modules = (modulePage.content ?? modulePage.items ?? [])
-                .map((module) => ({
-                    ...module,
-                    requiredPermission: resolveMenuPermission(module.url, module.requiredPermission),
-                }))
-                .filter((module) => {
-                    const url = module.url ?? "";
-                    const isExcludedPath = [
-                        "/management/project-templates",
-                        "/management/project-teams",
-                    ].some((path) => url.startsWith(path));
+            const modules = (modulePage.content ?? modulePage.items ?? []).filter((module) => {
+                const url = module.url ?? "";
+                if (isRemovedHistoryModule(module)) return false;
+                const isExcludedPath = [
+                    "/management/project-templates",
+                    "/management/project-teams",
+                ].some((path) => url.startsWith(path));
 
-                    return (
-                        !isExcludedPath &&
-                        url !== "/tasks" && url !== "/management/tasks" &&
-                        url !== "/team-allocation" &&
-                        canAccessByPermission(module.requiredPermission, hasPermission)
-                    );
-                });
+                return (
+                    !isExcludedPath &&
+                    url !== "/tasks" && url !== "/management/tasks" &&
+                    url !== "/team-allocation" &&
+                    canAccessByPermission(module.requiredPermission, hasPermission)
+                );
+            });
 
             const groupedModules = modules.reduce<Record<string, SidebarModule[]>>((acc, module) => {
                 if (!module.moduleGroupId) return acc;

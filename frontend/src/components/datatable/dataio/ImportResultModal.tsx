@@ -18,9 +18,7 @@ interface ImportResultContentProps {
 
 export const ImportResultContent = ({ result }: ImportResultContentProps) => {
   const totalCount =
-    result.totalCount && result.totalCount > 0
-      ? result.totalCount
-      : result.successCount + result.failureCount;
+    result.totalCount ?? result.successCount + result.failureCount;
 
   return (
     <div className="space-y-4">
@@ -53,6 +51,16 @@ export const ImportResultContent = ({ result }: ImportResultContentProps) => {
           </p>
         </div>
       </div>
+
+      {result.rolledBack && (
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          The entire file was rolled back. No rows were saved. Correct the listed
+          issues and try again.
+        </div>
+      )}
 
       {result.errors.length > 0 && (
         <ScrollArea className="rounded-md border h-[250px]">

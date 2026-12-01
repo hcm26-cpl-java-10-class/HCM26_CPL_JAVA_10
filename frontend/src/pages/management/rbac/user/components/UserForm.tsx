@@ -14,11 +14,11 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { USER_STATUS_OPTIONS, type FieldSchema, type RelationConfig } from "@/types";
+import { USER_GENDER_OPTIONS, USER_STATUS_OPTIONS, type FieldSchema, type RelationConfig } from "@/types";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Save } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
-import type { FieldErrors, UserFormValues } from "../user-form.utils";
+import { buildRoleNameById, needsEmployeeCode, type FieldErrors, type UserFormValues } from "../user-form.utils";
 
 interface UserFormProps {
   mode: "create" | "edit";
@@ -76,6 +76,8 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
   const roles = roleQuery.data?.content ?? roleQuery.data?.items ?? [];
   const departments = deptQuery.data?.content ?? deptQuery.data?.items ?? [];
 
+  const employeeCodeRequired = needsEmployeeCode(values.roleIds, buildRoleNameById(roles));
+
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
@@ -93,7 +95,7 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
   );
 
   const generalHasError = (
-    ["firstName", "lastName", "username", "email", "employeeCode", "phone", "password", "confirmPassword", "departmentIds", "status", "description"] as const
+    ["firstName", "lastName", "username", "email", "employeeCode", "phone", "dateOfBirth", "gender", "password", "confirmPassword", "departmentIds", "status", "description"] as const
   ).some((k) => errors[k]?.length);
   const authHasError = !!errors.roleIds?.length;
 
@@ -120,7 +122,7 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
             <Field id="user-username" label="Username" required errors={errors.username}>
               {text("username", "user-username", "an.nv")}
             </Field>
-            <Field id="user-employeeCode" label="Mã nhân viên" required errors={errors.employeeCode}>
+            <Field id="user-employeeCode" label="Mã nhân viên" required={employeeCodeRequired} errors={errors.employeeCode}>
               {text("employeeCode", "user-employeeCode", "NV0001")}
             </Field>
             <Field id="user-email" label="Email" required errors={errors.email}>
@@ -128,6 +130,26 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
             </Field>
             <Field id="user-phone" label="Số điện thoại" errors={errors.phone}>
               {text("phone", "user-phone", "0901234567", "tel")}
+            </Field>
+            <Field id="user-dateOfBirth" label="Ngày sinh" required={mode === "create"} errors={errors.dateOfBirth}>
+              {text("dateOfBirth", "user-dateOfBirth", "2000-01-31")}
+            </Field>
+            <Field id="user-gender" label="Giới tính" required={mode === "create"} errors={errors.gender}>
+              <Select
+                value={values.gender || undefined}
+                onValueChange={(v) => onChange("gender", v as UserFormValues["gender"])}
+              >
+                <SelectTrigger id="user-gender" className="w-full">
+                  <SelectValue placeholder="Chọn giới tính" />
+                </SelectTrigger>
+                <SelectContent>
+                  {USER_GENDER_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
             <Field
               id="user-password"

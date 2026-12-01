@@ -18,6 +18,25 @@ function formatDate(value?: string): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString("vi-VN");
 }
 
+function formatBirthDate(value?: string | null): string {
+  if (!value) return "-";
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("vi-VN");
+}
+
+function formatGender(value?: string | null): string {
+  switch (value) {
+    case "MALE":
+      return "Nam";
+    case "FEMALE":
+      return "Nữ";
+    case "OTHER":
+      return "Khác";
+    default:
+      return value || "-";
+  }
+}
+
 const STATUS_VARIANT: Record<UserStatus, "default" | "secondary" | "destructive"> = {
   ACTIVE: "default",
   LOCKED: "destructive",
@@ -46,6 +65,8 @@ function BadgeGroup({ names }: { names: string[] }) {
   );
 }
 
+type NamedEntity = { id?: string | number; name?: string | null };
+
 export function UserDetailPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
@@ -66,7 +87,7 @@ export function UserDetailPage() {
   });
 
   const user = userQuery.data;
-  const nameOf = (list: any[] | undefined, ids?: Array<string | number>) =>
+  const nameOf = (list: NamedEntity[] | undefined, ids?: Array<string | number>) =>
     (ids ?? []).map((i) => list?.find((x) => String(x.id) === String(i))?.name ?? `#${i}`);
 
   const roleNames = nameOf(roleQuery.data?.content ?? roleQuery.data?.items, user?.roleIds);
@@ -112,6 +133,8 @@ export function UserDetailPage() {
                 <Item label="Mã nhân viên">{user?.employeeCode}</Item>
                 <Item label="Mã sinh viên">{user?.userCode || "Chưa được gán"}</Item>
                 <Item label="Số điện thoại">{user?.phone}</Item>
+                <Item label="Ngày sinh">{formatBirthDate(user?.dateOfBirth)}</Item>
+                <Item label="Giới tính">{formatGender(user?.gender)}</Item>
                 <Item label="Trạng thái">
                   <Badge variant={STATUS_VARIANT[status]}>{statusLabel}</Badge>
                 </Item>

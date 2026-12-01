@@ -428,6 +428,24 @@ export function FormModal({
           ) : (
             editableFields.map((field) => renderField(field))
           )}
+          {schema.formExtraContent?.({
+            values: form,
+            onChange: (values: Record<string, unknown>) => {
+              const nextForm = { ...form, ...values };
+              setForm(nextForm);
+              setClientErrors((previous) => {
+                const nextErrors = { ...previous };
+                Object.keys(values).forEach((fieldName) => {
+                  delete nextErrors[fieldName];
+                  const field = editableFieldMap.get(fieldName);
+                  if (!field) return;
+                  const errors = validateCurrentForm(nextForm, [field]);
+                  if (errors[fieldName]) nextErrors[fieldName] = errors[fieldName];
+                });
+                return nextErrors;
+              });
+            },
+          })}
         </div>
 
         <SheetFooter className="border-t sm:flex-row sm:justify-end">

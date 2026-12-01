@@ -1,7 +1,5 @@
 package com.example.starter_project_2025.system.demo.syllabus;
 
-import com.example.starter_project_2025.system.demo.syllabus.dto.SyllabusModels;
-
 import com.example.starter_project_2025.exception.BusinessValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,22 +14,6 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusClo;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusCloRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusMaterial;
-import com.example.starter_project_2025.system.demo.syllabus.storage.SyllabusMaterialFileService;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusMaterialRepository;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusSection;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusSectionRepository;
-import com.example.starter_project_2025.system.demo.syllabus.service.SyllabusService;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
-import com.example.starter_project_2025.system.demo.syllabus.service.SyllabusTemplateService;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusTopic;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusTopicCloLink;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusTopicCloLinkRepository;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusTopicRepository;
 
 @ExtendWith(MockitoExtension.class)
 class SyllabusTemplateServiceTest {
@@ -108,6 +90,9 @@ class SyllabusTemplateServiceTest {
         });
         when(sections.findBySyllabus_IdOrderByOrderIndexAsc(1L)).thenReturn(List.of(originalSection));
         when(topics.findBySection_IdOrderByOrderIndexAsc(10L)).thenReturn(List.of(originalTopic));
+        when(materials.findBySyllabus_IdOrderByIdAsc(1L)).thenReturn(List.of(originalMaterial));
+        when(materialFiles.copyForTemplate(1L, 2L, "https://example.org/reference"))
+                .thenReturn("https://example.org/reference");
         when(sections.saveAndFlush(any())).thenAnswer(invocation -> {
             SyllabusSection value = invocation.getArgument(0);
             value.setId(20L);
@@ -132,8 +117,11 @@ class SyllabusTemplateServiceTest {
         assertSame(destination, cloCaptor.getValue().getSyllabus());
         assertEquals("CLO1", cloCaptor.getValue().getCode());
 
-        // Copy remains an academic outline; legacy material rows are not copied.
-        verify(materials, never()).save(any());
+        ArgumentCaptor<SyllabusMaterial> materialCaptor = ArgumentCaptor.forClass(SyllabusMaterial.class);
+        verify(materials).save(materialCaptor.capture());
+        assertSame(destination, materialCaptor.getValue().getSyllabus());
+        assertEquals(200L, materialCaptor.getValue().getTopic().getId());
+        assertNotSame(originalTopic, materialCaptor.getValue().getTopic());
         assertSame(original, originalMaterial.getSyllabus());
 
         ArgumentCaptor<SyllabusTopicCloLink> linkCaptor =

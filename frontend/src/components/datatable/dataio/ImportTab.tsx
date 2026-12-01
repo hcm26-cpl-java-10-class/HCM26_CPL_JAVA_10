@@ -21,7 +21,7 @@ const DEFAULT_EXTENSIONS = [
   ".csv",
 ];
 
-const DEFAULT_MAX_SIZE = 50 * 1024 * 1024;
+const DEFAULT_MAX_SIZE = 30 * 1024 * 1024;
 
 interface ImportTabProps {
   loading: boolean;

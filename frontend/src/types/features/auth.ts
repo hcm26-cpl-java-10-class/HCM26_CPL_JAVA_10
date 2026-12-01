@@ -13,23 +13,13 @@ export interface LoginResponse {
   roles: string[];
   permissions: string[];
   rolePermissions: Record<string, string[]>;
+  /** True while the person must replace the first password they were given. */
+  mustChangePassword?: boolean;
 }
 
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
-  revokeOtherSessions?: boolean;
-}
-
-export interface UserSessionDTO {
-  sessionId: string;
-  ipAddress?: string | null;
-  userAgent?: string | null;
-  rememberMe: boolean;
-  current: boolean;
-  createdAt?: string | null;
-  lastUsedAt?: string | null;
-  expiresAt?: string | null;
 }
 
 export interface AuthContextType {
@@ -77,5 +67,5 @@ export interface AuthState {
   permissions: string[];
   rolePermissions: Record<string, string[]>;
   isAuthenticated: boolean;
-  isAuthInitialized: boolean;
+  mustChangePassword: boolean;
 }

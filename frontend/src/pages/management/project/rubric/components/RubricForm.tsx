@@ -12,7 +12,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 const LIMITS = {
-  rubricName: 250,
+  rubricName: 50,
   rubricDescription: 500,
   criterionCode: 30,
   criterionName: 100,

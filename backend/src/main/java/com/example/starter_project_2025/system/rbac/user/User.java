@@ -16,9 +16,9 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.ColumnDefault;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -61,12 +61,12 @@ public class User extends BaseEntity {
     String password;
 
     /**
-     * Import: the "Password" column is optional. When it is empty the account is created with a random
-     * password and the user receives an email to set their own. Passwords are never exported.
+     * The import accepts an empty Password cell and derives the initial password from the email and
+     * date of birth. The account is marked to change it at first sign-in. Passwords are never exported.
      */
     @Column(nullable = false)
     @ImportHash
-    @ImportField(name = "Password", required = true)
+    @ImportField(name = "Password", required = false)
     String passwordHash;
 
     @Column(nullable = false, length = 100)
@@ -75,6 +75,8 @@ public class User extends BaseEntity {
     String firstName;
 
     @Column(length = 100)
+    @ImportField(name = "Last Name")
+    @ExportField(name = "Last Name")
     String lastName;
 
     @Column(name = "tenant_id")
@@ -104,20 +106,57 @@ public class User extends BaseEntity {
     @ExportField(name = "Description")
     String description;
 
+    @Column(name = "date_of_birth")
+    @ImportField(name = "Date of Birth")
+    @ExportField(name = "Date of Birth")
+    LocalDate dateOfBirth;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    @ImportField(name = "Gender")
+    @ExportField(name = "Gender")
+    Gender gender;
+
+    @Column(name = "failed_login_attempts")
+    Integer failedLoginAttempts;
+
+    @Column(name = "failed_login_lockout_count")
+    Integer failedLoginLockoutCount;
+
+    @Column(name = "failed_login_lockout_total")
+    @Builder.Default
+    Integer failedLoginLockoutTotal = 0;
+
+    @Column(name = "failed_login_window_started_at")
+    Instant failedLoginWindowStartedAt;
+
+    @Column(name = "temporary_locked_until")
+    Instant temporaryLockedUntil;
+
     @Builder.Default
     @Column(nullable = false)
     Boolean locked = false;
 
-    @Column(name = "last_login_at")
-    LocalDateTime lastLoginAt;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lock_reason", length = 32)
+    UserLockReason lockReason;
 
     @Builder.Default
     @Column(name = "is_guest", nullable = false)
-    @ColumnDefault("false")
     Boolean isGuest = false;
+
+    /**
+     * True while the person still has a first password they did not choose (the generated password of an
+     * imported account): after signing in they are sent to change it. Null counts as false, so accounts
+     * that existed before this column was added are not affected.
+     */
+    @Column(name = "must_change_password")
+    Boolean mustChangePassword;
 
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
+    @ExportField(name = "Departments", relation = true, path = "code")
+    @ImportField(name = "Departments", lookupEntity = Department.class, lookupField = "code", separator = ",")
     @JoinTable(
             name = "user_departments",
             joinColumns = @JoinColumn(name = "user_id"),
@@ -147,6 +186,15 @@ public class User extends BaseEntity {
     @PreUpdate
     private void initializeTenantId() {
         if (tenantId == null && tenant != null) tenantId = tenant.getId();
+        if (getIsActive() == null) {
+            setIsActive(true);
+        }
+        if (locked == null) {
+            locked = false;
+        }
+        if (isGuest == null) {
+            isGuest = false;
+        }
     }
 
     public String getFullName() {

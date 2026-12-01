@@ -120,7 +120,7 @@ export function FormFieldRenderer({
               })}
             </SelectContent>
           </Select>
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );
@@ -174,7 +174,7 @@ export function FormFieldRenderer({
               ))}
             </SelectContent>
           </Select>
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );
@@ -208,7 +208,7 @@ export function FormFieldRenderer({
             }}
             placeholder={`Enter ${field.label.toLowerCase()}...`}
           />
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );
@@ -224,7 +224,7 @@ export function FormFieldRenderer({
             value={value || ""}
             onChange={(e) => onChange(field.name, e.target.value)}
           />
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );
@@ -240,7 +240,7 @@ export function FormFieldRenderer({
             value={value || ""}
             onChange={(e) => onChange(field.name, e.target.value)}
           />
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );
@@ -274,7 +274,7 @@ export function FormFieldRenderer({
             autoComplete="new-password"
             maxLength={rule.maxLength}
           />
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );
@@ -317,7 +317,7 @@ export function FormFieldRenderer({
               </span>
             ) : null}
           </div>
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );
@@ -336,7 +336,7 @@ export function FormFieldRenderer({
             maxLength={rule.maxLength}
             placeholder={field.name === "email" ? "name@gmail.com" : `Enter ${field.label.toLowerCase()}...`}
           />
-          <FieldHint field={field} rule={rule} />
+          <FieldHint field={field} rule={rule} value={value} />
           <FieldError errors={fieldErrors} />
         </div>
       );

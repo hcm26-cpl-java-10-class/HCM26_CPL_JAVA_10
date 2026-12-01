@@ -1,7 +1,5 @@
 package com.example.starter_project_2025.init;
 
-import com.example.starter_project_2025.config.startup.StartupMutation;
-
 import com.example.starter_project_2025.system.project.trainingclass.ClassMember;
 import com.example.starter_project_2025.system.project.trainingclass.ClassMemberRepository;
 import com.example.starter_project_2025.system.project.trainingclass.ClassMemberStatus;
@@ -42,7 +40,6 @@ import org.springframework.transaction.annotation.Transactional;
         havingValue = "true",
         matchIfMissing = true
 )
-@StartupMutation
 public class TeamAllocationDemoDataInitializer implements CommandLineRunner {
 
     private static final int MEMBERS_PER_CLASS = 35;
@@ -244,7 +241,7 @@ public class TeamAllocationDemoDataInitializer implements CommandLineRunner {
         } else {
             if(mentor.getTenantId()==null)mentor.setTenant(userRepository.findByEmail(adminEmail).orElseThrow().getTenant());
             mentor.setIsActive(true);
-            mentor.setLocked(true);
+            mentor.setLocked(false);
             mentor.getRoles().add(mentorRole);
             mentor = userRepository.saveAndFlush(mentor);
         }
@@ -256,7 +253,7 @@ public class TeamAllocationDemoDataInitializer implements CommandLineRunner {
                 .email(email)
                 .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .firstName(seed.fullName())
-                .locked(true)
+                .locked(false)
                 .build();
         mentor.setIsActive(true);
         mentor.getRoles().add(mentorRole);

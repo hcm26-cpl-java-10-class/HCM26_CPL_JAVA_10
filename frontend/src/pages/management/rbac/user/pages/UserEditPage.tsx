@@ -1,4 +1,4 @@
-import { userApi } from "@/api";
+import { roleApi, userApi } from "@/api";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { UserForm } from "../components/UserForm";
 import {
+  buildRoleNameById,
   emptyUserForm,
   extractServerErrors,
   toFormValues,
@@ -30,6 +31,11 @@ export function UserEditPage() {
     queryKey: ["user", "detail", id],
     queryFn: () => userApi.getById(id as string),
     enabled: !!id,
+  });
+
+  const roleQuery = useQuery({
+    queryKey: ["role", "options"],
+    queryFn: () => roleApi.getPage({ page: 0, size: 200 }),
   });
 
   useEffect(() => {
@@ -59,7 +65,11 @@ export function UserEditPage() {
   };
 
   const handleSubmit = () => {
-    const clientErrors = validateUserForm(values, "edit");
+    const clientErrors = validateUserForm(
+      values,
+      "edit",
+      buildRoleNameById(roleQuery.data?.content ?? roleQuery.data?.items ?? []),
+    );
     setErrors(clientErrors);
     if (Object.keys(clientErrors).length > 0) {
       toast.error("Vui lòng kiểm tra lại các trường bị lỗi.");

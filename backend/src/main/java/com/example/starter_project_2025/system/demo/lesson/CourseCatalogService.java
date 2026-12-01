@@ -9,8 +9,8 @@ import com.example.starter_project_2025.system.demo.course.CourseRepository;
 import com.example.starter_project_2025.system.demo.course.CourseStatus;
 import com.example.starter_project_2025.system.demo.course_review.CourseReviewRepository;
 import com.example.starter_project_2025.system.demo.course_review.dto.response.CourseReviewStats;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
+import com.example.starter_project_2025.system.demo.syllabus.Syllabus;
+import com.example.starter_project_2025.system.demo.syllabus.SyllabusStatus;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.demo.section.Section;
@@ -39,7 +39,7 @@ public class CourseCatalogService {
     private final CourseEnrollmentRepository enrollmentRepository;
     private final CourseContentAccessGuard contentAccessGuard;
     private final CourseReviewRepository courseReviewRepository;
-    private final com.example.starter_project_2025.system.exam.core.domain.ExamRepository examRepository;
+    private final com.example.starter_project_2025.system.exam.domain.ExamRepository examRepository;
 
     public Page<CatalogCourseDTO> search(String keyword, Long categoryId, CourseLevel level, Pageable pageable, Long userId) {
         Pageable safePageable = sanitize(pageable);
@@ -58,16 +58,6 @@ public class CourseCatalogService {
             return new PageImpl<>(List.of(), safePageable, page.getTotalElements());
         }
 
-        return mapCatalog(page, userId);
-    }
-
-    public List<CatalogCourseDTO> recommendationCatalog(Long userId) {
-        var courses = courseRepository.findRecommendationCatalog();
-        if (courses.isEmpty()) return List.of();
-        return mapCatalog(new PageImpl<>(courses), userId).getContent();
-    }
-
-    private Page<CatalogCourseDTO> mapCatalog(Page<Course> page, Long userId) {
         List<Long> courseIds = page.getContent().stream().map(Course::getId).toList();
         Map<Long, CourseLessonStats> stats = lessonRepository.findStatsByCourseIds(courseIds).stream()
                 .collect(Collectors.toMap(CourseLessonStats::courseId, s -> s));

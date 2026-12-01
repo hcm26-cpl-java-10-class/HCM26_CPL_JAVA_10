@@ -1,96 +1,16 @@
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from "@/components/ui/sidebar";
-import { NavMain, type NavItem } from "@/components/layout/NavMain";
+import { NavMain } from "@/components/layout/NavMain";
 import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, LoaderCircle, LogOutIcon, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertCircle, LoaderCircle, LogOutIcon, RefreshCw } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, type UIEvent } from "react";
 import { useDispatch } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
+import { authApi } from "@/api/features/auth.api";
 import { useActiveModuleGroups } from "@/hooks/useSidebarMenus";
 import { iconMap } from "@/components/datatable/iconMap";
+import { setLogout } from "@/store/slices/auth/authSlice";
 import { useQueryClient } from "@tanstack/react-query";
-import { usePermissions } from "@/hooks/usePermissions";
-import { ADMIN_ROLE, TEACHER_ROLE, normalizeRole } from "@/utils/rbac.utils";
-import { performAppLogout } from "@/utils/auth-logout";
-import { useRoleSwitch } from "@/contexts/RoleSwitchContext";
-
-/** Sidebar order of the entries that make up the "Class" section. */
-const CLASS_SECTION_URLS = ["/classes"];
-
-function organizeTrainingItems(items: NavItem[], pathname: string): NavItem[] {
-    const withoutSessions = items.filter(
-        (item) => item.url !== "/sessions" && item.title.toLowerCase() !== "sessions"
-    );
-    const hasClassAccess = withoutSessions.some((item) => item.url === "/classes");
-    const remaining = withoutSessions.filter((item) => !CLASS_SECTION_URLS.includes(item.url));
-    const activeSections: NavItem[] = [
-        {
-            title: "Class",
-            url: "/classes",
-            icon: iconMap["graduation-cap"],
-            disabled: !hasClassAccess,
-        },
-        { title: "Training Calendar", url: "/calendar/adjust", icon: iconMap.calendar },
-        { title: "Weekly Timetable", url: "/calendar/preview", icon: iconMap.calendar },
-        { title: "Topics & Syllabus", url: "/subjects", icon: iconMap["book-open"] },
-        { title: "Training Programs", url: "/programs", icon: iconMap.layers },
-    ];
-
-    const placeholders: NavItem[] = [
-        { title: "Audit", url: "/training/audit", icon: iconMap["clipboard-check"], disabled: true },
-        { title: "Trainee", url: "/training/trainee", icon: iconMap.users, disabled: true },
-        { title: "Log Work", url: "/training/log-work", icon: iconMap.briefcase, disabled: true },
-        { title: "Reports", url: "/training/reports", icon: iconMap["bar-chart"], disabled: true },
-    ];
-
-    const mappedActive = activeSections.map((section): NavItem => {
-        const existing = remaining.find(
-            (item) => item.title.toLowerCase() === section.title.toLowerCase() ||
-                (item.url && (item.url === section.url ||
-                    (section.url === "/subjects" && (item.url === "/subjects" || item.url === "/training/content" || item.url === "/training/topics")) ||
-                    (section.url === "/programs" && (item.url === "/programs" || item.url === "/training/programs"))
-                )),
-        );
-        if (existing) {
-            return {
-                ...existing,
-                title: section.title,
-                icon: section.icon,
-                url: section.url,
-                isActive: pathname === section.url || pathname.startsWith(`${section.url}/`) ||
-                    pathname === existing.url || pathname.startsWith(`${existing.url}/`),
-            };
-        }
-        return {
-            ...section,
-            disabled: section.disabled ?? (!section.url && !section.children?.length),
-            isActive:
-                section.children?.some((child) => child.isActive) ||
-                (!!section.url &&
-                    (pathname === section.url ||
-                        pathname.startsWith(`${section.url}/`) ||
-                        (section.url === "/classes" &&
-                            (pathname.startsWith("/training-operations/class-details/") ||
-                                pathname.startsWith("/class-details/"))))),
-        };
-    });
-
-    const otherRealModules = remaining.filter((item) =>
-        !activeSections.some(
-            (sec) => sec.title.toLowerCase() === item.title.toLowerCase() || (sec.url && sec.url === item.url),
-        ) &&
-        !placeholders.some(
-            (pl) => pl.title.toLowerCase() === item.title.toLowerCase() || (pl.url && pl.url === item.url),
-        ) &&
-        item.url !== "/content" &&
-        item.url !== "/training/content" &&
-        item.url !== "/class-setup" &&
-        item.title.toLowerCase() !== "content" &&
-        !item.title.toLowerCase().includes("kế hoạch môn học")
-    );
-
-    return [...mappedActive, ...otherRealModules];
-}
 
 const SIDEBAR_SCROLL_KEY = "sidebar_scroll_top";
 
@@ -102,19 +22,12 @@ function readStoredScroll(): number {
     }
 }
 
-export function SidebarMenu({
-    collapsible = "icon",
-}: {
-    collapsible?: "icon" | "offcanvas";
-} = {}) {
+export function SidebarMenu() {
     const location = useLocation();
     const navigate = useNavigate();
     const dispatch = useDispatch();
     const queryClient = useQueryClient();
     const { toggleSidebar, state } = useSidebar();
-    const { activeRole } = usePermissions();
-    // Exam Supervisor API chỉ cho phép ADMIN / TEACHER.
-    const canSupervise = [ADMIN_ROLE, TEACHER_ROLE].includes(normalizeRole(activeRole));
     const {
         data: moduleGroups = [],
         isPending: isMenuLoading,
@@ -131,72 +44,32 @@ export function SidebarMenu({
         }
     }, []);
 
-    const { setViewRole } = useRoleSwitch();
     const handleLogout = async () => {
-        await performAppLogout({
-            dispatch,
-            queryClient,
-            navigate,
-            clearViewRole: () => setViewRole(null),
-        });
+        try {
+            await authApi.logout();
+        } finally {
+            queryClient.removeQueries({ queryKey: ["sidebar-menu"] });
+            dispatch(setLogout());
+            navigate("/login", { replace: true });
+        }
     };
 
     const navGroups = useMemo(() => {
         const resolveIcon = (iconName?: string) => {
             const key: keyof typeof iconMap =
-                iconName && iconName in iconMap
-                    ? (iconName as keyof typeof iconMap)
-                    : "menu";
+                iconName && iconName in iconMap ? (iconName as keyof typeof iconMap) : "menu";
 
             return iconMap[key];
         };
 
-        // Consolidate any duplicate training groups into a single "Training Management" group
-        const consolidatedGroups: typeof moduleGroups = [];
-        let unifiedTrainingGroup: (typeof moduleGroups)[number] | null = null;
-
-        for (const group of moduleGroups) {
-            const groupNameLower = (group.name ?? "").toLowerCase();
-            const isTraining =
-                groupNameLower.includes("training") ||
-                groupNameLower.includes("lms") ||
-                group.modules.some((m) => m.url === "/subjects" || m.url === "/programs" || m.url === "/classes");
-
-            if (isTraining) {
-                if (!unifiedTrainingGroup) {
-                    unifiedTrainingGroup = {
-                        ...group,
-                        id: group.id ?? 99999,
-                        name: "Training Management",
-                        modules: [...group.modules],
-                    };
-                    consolidatedGroups.push(unifiedTrainingGroup);
-                } else {
-                    const existingUrls = new Set(unifiedTrainingGroup.modules.map((m) => m.url));
-                    for (const mod of group.modules) {
-                        if (!existingUrls.has(mod.url)) {
-                            unifiedTrainingGroup.modules.push(mod);
-                            existingUrls.add(mod.url);
-                        }
-                    }
-                }
-            } else {
-                consolidatedGroups.push(group);
-            }
-        }
-
-        return consolidatedGroups
+        return moduleGroups
             .map((group) => {
                 const groupNameLower = (group.name ?? "").toLowerCase();
                 const isAssessmentGroup =
                     groupNameLower.includes("assessment") ||
                     group.modules.some((m) => m.url === "/exams");
-                const isTrainingGroup =
-                    groupNameLower.includes("training") ||
-                    groupNameLower.includes("lms") ||
-                    group.modules.some((m) => m.url === "/subjects" || m.url === "/programs" || m.url === "/classes");
 
-                const baseItems: NavItem[] = group.modules
+                const baseItems = group.modules
                     .filter((module) => {
                         const url = module.url?.replace(/\/+$/, "") ?? "";
                         return (
@@ -204,8 +77,7 @@ export function SidebarMenu({
                             !module.hiddenInMenu &&
                             url !== "/project-board" &&
                             url !== "/project-template-versions" &&
-                            url !== "/enrollments" &&
-                            url !== "/class-setup"
+                            url !== "/enrollments"
                         );
                     })
                     .map((module) => {
@@ -216,12 +88,10 @@ export function SidebarMenu({
                                 (location.pathname.startsWith(`${module.url}/`) &&
                                     (!isExamsRoot ||
                                         (!location.pathname.startsWith("/exams/curriculum") &&
-                                            !location.pathname.startsWith("/exams/score-management") &&
-                                            !location.pathname.startsWith("/exams/supervisor")))));
+                                            !location.pathname.startsWith("/exams/score-management")))));
 
                         return {
-                            title: ["/management/workspaces", "/management/workspaces/candidates"].includes(module.url?.replace(/\/+$/, "") ?? "")
-                                ? "Workspaces" : module.title ?? "Untitled",
+                            title: module.title ?? "Untitled",
                             url: module.url ?? "#",
                             icon: resolveIcon(module.icon),
                             isActive: isMatch,
@@ -232,7 +102,7 @@ export function SidebarMenu({
                 if (isAssessmentGroup) {
                     const alreadyHas = items.some((i) => i.url === "/exams/curriculum");
                     if (!alreadyHas) {
-                        const curriculumItem: NavItem = {
+                        const curriculumItem = {
                             title: "Curriculum Mapping",
                             url: "/exams/curriculum",
                             icon: resolveIcon("book-open"),
@@ -253,10 +123,6 @@ export function SidebarMenu({
                     }
                 }
 
-                if (isTrainingGroup) {
-                    items = organizeTrainingItems(items, location.pathname);
-                }
-
                 if (isAssessmentGroup && !items.some((i) => i.url === "/exams/score-management")) {
                     items = [
                         ...items,
@@ -269,18 +135,6 @@ export function SidebarMenu({
                     ];
                 }
 
-                if (isAssessmentGroup && canSupervise && !items.some((i) => i.url === "/exams/supervisor")) {
-                    items = [
-                        ...items,
-                        {
-                            title: "Exam Supervisor",
-                            url: "/exams/supervisor",
-                            icon: resolveIcon("shield-check"),
-                            isActive: location.pathname.startsWith("/exams/supervisor"),
-                        },
-                    ];
-                }
-
                 return {
                     id: group.id ?? group.name ?? "group",
                     name: group.name ?? "Menu",
@@ -289,7 +143,7 @@ export function SidebarMenu({
                 };
             })
             .filter((group) => !group.hiddenInMenu && group.items.length > 0);
-    }, [location.pathname, moduleGroups, canSupervise]);
+    }, [location.pathname, moduleGroups]);
 
     // Restore the menu scroll position after remounts (each page renders its own layout),
     // then make sure the active item is visible.
@@ -303,7 +157,7 @@ export function SidebarMenu({
     }, [menuReady, location.pathname, state]);
 
     return (
-        <Sidebar variant="inset" collapsible={collapsible}>
+        <Sidebar variant="inset" collapsible="icon">
             <SidebarHeader className="py-3 px-0">
                 <Button
                     type="button"
@@ -320,9 +174,7 @@ export function SidebarMenu({
                     </div>
 
                     {state === "expanded" && (
-                        <span className="text-lg font-bold text-blue-800 truncate">
-                            RBAC System
-                        </span>
+                        <span className="text-lg font-bold text-blue-800 truncate">RBAC System</span>
                     )}
                 </Button>
             </SidebarHeader>
@@ -362,19 +214,7 @@ export function SidebarMenu({
             </SidebarContent>
 
             <SidebarFooter className="p-4 text-xs flex flex-row items-center gap-2 text-muted-foreground group-data-[collapsible=icon]:justify-center">
-                {state === "expanded" && (
-                    <span className="flex-1 truncate">RBAC System v1.0</span>
-                )}
-
-                <TooltipWrapper content="Security & Sessions">
-                    <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => navigate("/account/security")}
-                    >
-                        <ShieldCheck className="size-4" />
-                    </Button>
-                </TooltipWrapper>
+                {state === "expanded" && <span className="flex-1 truncate">RBAC System v1.0</span>}
 
                 <TooltipWrapper content="Logout">
                     <Button

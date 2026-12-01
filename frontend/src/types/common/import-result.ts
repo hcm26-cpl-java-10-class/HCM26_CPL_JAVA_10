@@ -14,5 +14,8 @@ export interface ImportResult {
 
   failureCount: number;
 
+  /** True when the whole file was rejected and no rows were saved. */
+  rolledBack?: boolean;
+
   errors: ImportError[];
 }

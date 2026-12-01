@@ -1,13 +1,12 @@
 import axiosInstance from "../axios";
 import { normalizeAuthRolePayload } from "@/utils/rbac.utils";
 import {
-    type ChangePasswordRequest,
     type ForgotPasswordEmailRequest,
+    type ChangePasswordRequest,
     type ForgotPasswordRequest,
     type LoginRequest,
     type LoginResponse,
     type RegisterRequest,
-    type UserSessionDTO,
 } from "../../types/features/auth";
 
 interface BackendAuthenticationResponse {
@@ -19,6 +18,7 @@ interface BackendAuthenticationResponse {
     roles?: string[];
     permissions?: string[];
     rolePermissions?: Record<string, string[]>;
+    mustChangePassword?: boolean;
 }
 
 const AUTH_STORAGE_KEYS = [
@@ -31,9 +31,10 @@ const AUTH_STORAGE_KEYS = [
     "permissions",
     "rolePermissions",
     "viewRole",
+    "mustChangePassword",
 ];
 
-export const mapAuthResponse = (data: BackendAuthenticationResponse): LoginResponse => {
+const mapAuthResponse = (data: BackendAuthenticationResponse): LoginResponse => {
     const normalized = normalizeAuthRolePayload({
         role: data.role,
         roles: data.roles,
@@ -50,10 +51,11 @@ export const mapAuthResponse = (data: BackendAuthenticationResponse): LoginRespo
         roles: normalized.roles,
         permissions: normalized.permissions,
         rolePermissions: normalized.rolePermissions,
+        mustChangePassword: data.mustChangePassword === true,
     };
 };
 
-export const clearAuthStorage = () => {
+const clearAuthStorage = () => {
     AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
 };
 
@@ -62,13 +64,7 @@ export const authApi = {
         const response = await axiosInstance.post<BackendAuthenticationResponse>("/auth/login", {
             email: credentials.email,
             password: credentials.password,
-            rememberMe: Boolean(credentials.isRememberedMe),
         });
-        return mapAuthResponse(response.data);
-    },
-
-    refreshSession: async (): Promise<LoginResponse> => {
-        const response = await axiosInstance.post<BackendAuthenticationResponse>("/auth/refresh", {});
         return mapAuthResponse(response.data);
     },
 
@@ -78,28 +74,6 @@ export const authApi = {
         } finally {
             clearAuthStorage();
         }
-    },
-
-    changePassword: async (payload: ChangePasswordRequest): Promise<void> => {
-        await axiosInstance.post("/auth/change-password", payload);
-    },
-
-    listSessions: async (): Promise<UserSessionDTO[]> => {
-        const response = await axiosInstance.get<UserSessionDTO[]>("/auth/sessions");
-        return response.data;
-    },
-
-    revokeSession: async (sessionId: string): Promise<void> => {
-        await axiosInstance.delete(`/auth/sessions/${encodeURIComponent(sessionId)}`);
-    },
-
-    revokeOtherSessions: async (): Promise<{ revokedCount: number }> => {
-        const response = await axiosInstance.post<{ revokedCount: number }>("/auth/sessions/revoke-others");
-        return response.data;
-    },
-
-    revokeUserSessions: async (userId: number): Promise<void> => {
-        await axiosInstance.post(`/users/${userId}/revoke-sessions`);
     },
 
     register: async (data: RegisterRequest): Promise<void> => {
@@ -114,6 +88,13 @@ export const authApi = {
 
     forgotPassword: async (data: ForgotPasswordEmailRequest): Promise<void> => {
         await axiosInstance.post("/auth/forgot-password", { email: data.email });
+    },
+
+    changePassword: async (data: ChangePasswordRequest): Promise<void> => {
+        await axiosInstance.patch("/account/password", {
+            currentPassword: data.currentPassword,
+            newPassword: data.newPassword,
+        });
     },
 
     resetPassword: async (data: ForgotPasswordRequest): Promise<void> => {

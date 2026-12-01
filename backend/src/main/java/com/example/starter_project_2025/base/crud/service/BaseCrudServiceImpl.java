@@ -197,7 +197,7 @@ public abstract class BaseCrudServiceImpl<
         }
     }
 
-    protected Specification<E> buildSearchSpec(String keyword) {
+    private Specification<E> buildSearchSpec(String keyword) {
 
         if (keyword == null || keyword.isBlank()) return null;
 

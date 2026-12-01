@@ -373,8 +373,8 @@ export function ProTable<TData = any>({
                                             style={{ width: ACTION_COLUMN_WIDTH }}
                                             className="sticky right-0 z-50 bg-background border-l border-border/70 shadow-[-8px_0_10px_-10px_rgba(0,0,0,0.45)]"
                                         >
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="whitespace-nowrap">Actions</span>
+                                            <div className="relative flex items-center justify-center">
+                                                <span className="w-full whitespace-nowrap text-center">Actions</span>
                                                 <ColumnToggle
                                                     schema={schema}
                                                     columnVisibility={table.columnVisibility}
@@ -382,6 +382,7 @@ export function ProTable<TData = any>({
                                                     compact
                                                     align="end"
                                                     tooltip="Column visibility"
+                                                    className="absolute right-0"
                                                 />
                                             </div>
                                         </TableHead>
@@ -489,7 +490,7 @@ export function ProTable<TData = any>({
                                                                 index % 2 === 0 ? "bg-accent" : "bg-background"
                                                             } group-hover:bg-muted shadow-[-8px_0_10px_-10px_rgba(0,0,0,0.35)]`}
                                                         >
-                                                            <div className="flex items-center gap-1 overflow-hidden">
+                                                            <div className="flex items-center justify-end gap-1 overflow-hidden">
                                                                 {finalRenderRowActions(row)}
                                                             </div>
                                                         </TableCell>

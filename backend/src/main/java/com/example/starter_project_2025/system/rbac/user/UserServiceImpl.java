@@ -12,6 +12,13 @@ import com.example.starter_project_2025.system.project.tenant.TenantRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.NonFinal;
+import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenRepository;
+import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenService;
+import com.example.starter_project_2025.system.auth.util.InitialPassword;
+import com.example.starter_project_2025.exception.BadRequestException;
+import org.springframework.beans.factory.annotation.Autowired;
+import java.time.Instant;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +42,19 @@ public class UserServiceImpl
     TenantRepository tenantRepository;
     DepartmentRepository departmentRepository;
     PasswordEncoder passwordEncoder;
+
+    /** Field injection keeps the constructor of this service unchanged. */
+    @NonFinal
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
+
+    @NonFinal
+    @Autowired
+    RefreshTokenService refreshTokenService;
+
+    @NonFinal
+    @Autowired
+    StudentUserCodeGenerator studentUserCodeGenerator;
 
     @Override
     protected BaseCrudRepository<User, Long> getRepository() {
@@ -62,6 +82,8 @@ public class UserServiceImpl
         validatePhone(request.getPhone(), ctx);
         validateRoles(request.getRoleIds(), ctx);
         validateTenant(request.getTenantId(), ctx);
+        UserAccountRules.validateBirthDate(request.getDateOfBirth(), ctx);
+        UserAccountRules.validatePassword(request.getPassword(), ctx);
 
         user.setUsername(request.getUsername());
         user.setEmployeeCode(request.getEmployeeCode());
@@ -75,6 +97,11 @@ public class UserServiceImpl
         user.setRoles(roles);
         assignDepartment(user, request, ctx);
         user.setRoles(getRoles(request.getRoleIds()));
+
+        UserAccountRules.validateEmployeeCode(roles, request.getEmployeeCode(), ctx);
+        if (!ctx.hasErrors() && UserAccountRules.hasStudentRole(roles)) {
+            studentUserCodeGenerator.assignIfMissing(user);
+        }
     }
 
     @Override
@@ -95,9 +122,17 @@ public class UserServiceImpl
         }
 
         validatePhone(request.getPhone(), ctx);
+        UserAccountRules.validateBirthDate(request.getDateOfBirth(), ctx);
+        UserAccountRules.validatePassword(request.getPassword(), ctx);
 
         if (request.getRoleIds() != null) {
             validateRoles(request.getRoleIds(), ctx);
+            if (!ctx.hasErrors()) {
+                String employeeCode = request.getEmployeeCode() != null
+                        ? request.getEmployeeCode()
+                        : user.getEmployeeCode();
+                UserAccountRules.validateEmployeeCode(getRoles(request.getRoleIds()), employeeCode, ctx);
+            }
         }
 
         if (request.getTenantId() != null) {
@@ -119,9 +154,25 @@ public class UserServiceImpl
         if (request.getRoleIds() != null) {
             user.getRoles().clear();
             user.getRoles().addAll(getRoles(request.getRoleIds()));
+            if (UserAccountRules.hasStudentRole(user.getRoles())) {
+                studentUserCodeGenerator.assignIfMissing(user);
+            }
         }
 
         assignDepartment(user, request, ctx);
+    }
+
+    /**
+     * A user who is signed in cannot be deleted (this also stops an admin from deleting their own account).
+     * Their sign-in ends when they sign out or when it expires.
+     */
+    @Override
+    protected void beforeDelete(User user) {
+        if (refreshTokenRepository.existsByUser_IdAndRevokedFalseAndExpiryDateAfter(user.getId(), Instant.now())) {
+            ValidationContext ctx = new ValidationContext();
+            ctx.add("id", "Cannot delete a user who is signed in. Ask them to sign out, or wait until their session ends");
+            ctx.throwIfErrors();
+        }
     }
 
     private void normalize(UserDTO request) {
@@ -251,26 +302,54 @@ public class UserServiceImpl
 
     @Override
     public void lockUser(Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() ->
                         new com.example.starter_project_2025.exception.ResourceNotFoundException(
                                 "User not found with id: " + userId
                         ));
 
         user.setLocked(true);
+        user.setLockReason(UserLockReason.ADMIN);
         userRepository.save(user);
     }
 
     @Override
     public void unlockUser(Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() ->
                         new com.example.starter_project_2025.exception.ResourceNotFoundException(
                                 "User not found with id: " + userId
                         ));
 
         user.setLocked(false);
+        user.setLockReason(null);
+        user.setFailedLoginAttempts(null);
+        user.setFailedLoginLockoutCount(null);
+        user.setFailedLoginWindowStartedAt(null);
+        user.setTemporaryLockedUntil(null);
         userRepository.save(user);
+    }
+
+    @Override
+    public void resetPassword(Long userId) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() ->
+                        new com.example.starter_project_2025.exception.ResourceNotFoundException(
+                                "User not found with id: " + userId
+                        ));
+
+        if (user.getDateOfBirth() == null) {
+            throw new BadRequestException("Không thể đặt lại mật khẩu vì tài khoản chưa có ngày sinh.");
+        }
+
+        String initialPassword = InitialPassword.from(user.getEmail(), user.getDateOfBirth());
+        user.setPasswordHash(passwordEncoder.encode(initialPassword));
+        user.setMustChangePassword(true);
+        user.setFailedLoginAttempts(null);
+        user.setFailedLoginWindowStartedAt(null);
+        user.setTemporaryLockedUntil(null);
+        userRepository.save(user);
+        refreshTokenService.revokeAllRefreshTokens(user.getId());
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.example.starter_project_2025.exception;
 
+import com.example.starter_project_2025.system.auth.authentication.TemporaryLoginLockException;
 import com.example.starter_project_2025.exception.error.ErrorResponse;
 import com.example.starter_project_2025.exception.error.ValidationErrorResponse;
 import com.example.starter_project_2025.system.project.StudentAlreadyAssignedException;
@@ -21,10 +22,8 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -246,16 +245,6 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
     }
 
-    @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ErrorResponse> handleConflictException(ConflictException ex) {
-        log.warn("[409] Conflict: {}", ex.getMessage());
-        ErrorResponse error = new ErrorResponse(
-                HttpStatus.CONFLICT.value(),
-                ex.getMessage(),
-                LocalDateTime.now());
-        return new ResponseEntity<>(error, HttpStatus.CONFLICT);
-    }
-
     @ExceptionHandler(InvalidMentorForClassException.class)
     public ResponseEntity<TeamErrorResponse> handleInvalidMentorForClass(
             InvalidMentorForClassException ex
@@ -267,7 +256,7 @@ public class GlobalExceptionHandler {
                 null,
                 null,
                 LocalDateTime.now()));
-    }
+        }
 
     /** Giữ đúng status (401/404/...) thay vì bị handler RuntimeException đổi hết thành 400. */
     @ExceptionHandler(ResponseStatusException.class)
@@ -280,37 +269,6 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, ex.getStatusCode());
     }
 
-    @ExceptionHandler(UnauthorizedException.class)
-    public ResponseEntity<ErrorResponse> handleUnauthorizedException(UnauthorizedException ex) {
-        log.warn("[401] Unauthorized: {}", ex.getMessage());
-        ErrorResponse error = new ErrorResponse(
-                HttpStatus.UNAUTHORIZED.value(),
-                ex.getMessage(),
-                LocalDateTime.now());
-        return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
-    }
-
-    @ExceptionHandler(DisabledException.class)
-    public ResponseEntity<ErrorResponse> handleDisabledException(DisabledException ex) {
-        ErrorResponse error = new ErrorResponse(
-                HttpStatus.FORBIDDEN.value(),
-                ex.getMessage() != null && !ex.getMessage().isBlank()
-                        ? ex.getMessage()
-                        : "Account is deactivated or not active",
-                LocalDateTime.now()
-        );
-        return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
-    }
-
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public ResponseEntity<ErrorResponse> handleOptimisticLockingFailure(ObjectOptimisticLockingFailureException ex) {
-        log.warn("[409] OptimisticLockingFailure: {}", ex.getMessage());
-        ErrorResponse error = new ErrorResponse(
-                HttpStatus.CONFLICT.value(),
-                "Data has been modified by another request. Please reload and try again.",
-                LocalDateTime.now());
-        return new ResponseEntity<>(error, HttpStatus.CONFLICT);
-    }
 
     @ExceptionHandler(LockedException.class)
     public ResponseEntity<ErrorResponse> handleLockedException(
@@ -318,10 +276,21 @@ public class GlobalExceptionHandler {
 
         ErrorResponse error = new ErrorResponse(
                 HttpStatus.FORBIDDEN.value(),
-                "Account is locked",
+                "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.",
                 LocalDateTime.now()
         );
 
+        return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
+    }
+
+    @ExceptionHandler(TemporaryLoginLockException.class)
+    public ResponseEntity<ErrorResponse> handleTemporaryLoginLockException(
+            TemporaryLoginLockException ex) {
+        ErrorResponse error = new ErrorResponse(
+                HttpStatus.FORBIDDEN.value(),
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
         return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
     }
 
@@ -329,7 +298,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleBadCredentialsException(BadCredentialsException ex) {
         ErrorResponse error = new ErrorResponse(
                 HttpStatus.UNAUTHORIZED.value(),
-                "Invalid email or password",
+                "Email hoặc mật khẩu không chính xác",
                 LocalDateTime.now());
         return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
     }
@@ -433,10 +402,6 @@ public class GlobalExceptionHandler {
         log.error("[ExternalAPI] {}", ex.getMessage());
 
         int status = ex.getStatusCode() > 0 ? ex.getStatusCode() : HttpStatus.SERVICE_UNAVAILABLE.value();
-        // An upstream auth failure is not the caller's own 401/403: forwarding it would make the SPA log the user out.
-        if (status == HttpStatus.UNAUTHORIZED.value() || status == HttpStatus.FORBIDDEN.value()) {
-            status = HttpStatus.BAD_GATEWAY.value();
-        }
         HttpStatus httpStatus = HttpStatus.resolve(status);
         if (httpStatus == null) {
             httpStatus = HttpStatus.SERVICE_UNAVAILABLE;

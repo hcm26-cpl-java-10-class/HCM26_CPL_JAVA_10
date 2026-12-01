@@ -14,5 +14,6 @@ public class ImportResult {
     int totalCount;
     int successCount;
     int failureCount;
+    boolean rolledBack;
     List<RowError> errors = new ArrayList<>();
 }

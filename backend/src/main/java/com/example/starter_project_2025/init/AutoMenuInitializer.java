@@ -1,7 +1,5 @@
 package com.example.starter_project_2025.init;
 
-import com.example.starter_project_2025.config.startup.StartupMutation;
-
 import com.example.starter_project_2025.init.annotation.ResourceMenu;
 import com.example.starter_project_2025.system.menu.module.Module;
 import com.example.starter_project_2025.system.menu.module.ModuleRepository;
@@ -24,7 +22,6 @@ import java.util.Set;
 @Order(10)
 @Component
 @RequiredArgsConstructor
-@StartupMutation
 public class AutoMenuInitializer implements CommandLineRunner {
 
     private final ModuleRepository moduleRepository;

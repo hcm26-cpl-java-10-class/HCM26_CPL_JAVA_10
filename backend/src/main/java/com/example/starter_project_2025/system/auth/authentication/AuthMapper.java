@@ -10,5 +10,7 @@ public interface AuthMapper {
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "tenantId", ignore = true)
+    @Mapping(target = "failedLoginLockoutTotal", ignore = true)
+    @Mapping(target = "lockReason", ignore = true)
     User toEntity(RegisterRequest request);
 }

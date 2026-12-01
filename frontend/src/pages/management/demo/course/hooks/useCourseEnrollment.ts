@@ -1,4 +1,3 @@
-import { useAuth } from "@/contexts/AuthContext";
 import { enrollmentApi } from "@/api";
 import { notificationQueryKey } from "@/api/features/notification.api";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -14,7 +13,6 @@ import { getErrorMessage } from "../utils/course.utils.ts";
  */
 export function useCourseEnrollment() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
   const { hasPermission } = usePermissions();
 
   const canEnroll = hasPermission("ENROLLMENT_CREATE");
@@ -22,10 +20,9 @@ export function useCourseEnrollment() {
   const canReadEnrollments = hasPermission("ENROLLMENT_READ");
 
   const enrollmentsQuery = useQuery({
-    queryKey: ["my-enrollments", user?.email],
+    queryKey: ["my-enrollments"],
     queryFn: enrollmentApi.getMyCourses,
-    enabled: !!user && canReadEnrollments,
-    gcTime: 0,
+    enabled: canReadEnrollments,
   });
 
   const enrollmentByCourseId = useMemo(
@@ -37,9 +34,8 @@ export function useCourseEnrollment() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["my-enrollments"] }),
       queryClient.invalidateQueries({ queryKey: ["course-catalog"] }),
-      queryClient.invalidateQueries({ queryKey: ["course-recommendations"] }),
       queryClient.invalidateQueries({ queryKey: ["course-detail"] }),
-      queryClient.invalidateQueries({ queryKey: notificationQueryKey(user?.email ?? "signed-out") }),
+      queryClient.invalidateQueries({ queryKey: notificationQueryKey }),
     ]);
 
   const enrollMutation = useMutation({

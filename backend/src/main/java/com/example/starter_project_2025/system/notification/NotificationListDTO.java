@@ -6,8 +6,10 @@ public record NotificationListDTO(
         List<NotificationDTO> items,
         long unreadCount,
         int page,
+        int size,
+        long totalItems,
         int totalPages,
-        long totalItems
+        boolean hasUnreadSuspiciousLoginAlert
 ) {
 }
 

@@ -21,6 +21,7 @@ public interface UserMapper extends BaseCrudMapper<User, UserDTO> {
     User toEntity(UserDTO request);
 
     @Override
+    @Mapping(target = "status", expression = "java(mapStatus(user))")
     @Mapping(target = "roleIds", expression = "java(mapRoleIds(user))")
     @Mapping(target = "departmentId", expression = "java(mapPrimaryDepartmentId(user))")
     @Mapping(target = "departmentName", expression = "java(mapPrimaryDepartmentName(user))")

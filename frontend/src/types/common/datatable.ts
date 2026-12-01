@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export type FieldType =
   | "text"
   | "textarea"
@@ -125,6 +127,9 @@ export interface FieldSchema {
   /** Gợi ý hiển thị dưới ô nhập (vd: "Ví dụ: Java Basics"). Tự động ghép thêm với các rule validation. */
   hint?: string;
 
+  /** Form: under the input show only the character counter (e.g. 12/100) instead of the hint/required/limits line. */
+  counterOnly?: boolean;
+
   /** Required input in the create/edit form. */
   required?: boolean;
 
@@ -160,6 +165,10 @@ export interface EntitySchema {
   entityName: string;
   idField: string;
   fields: FieldSchema[];
+  formExtraContent?: (context: {
+    values: Record<string, unknown>;
+    onChange: (values: Record<string, unknown>) => void;
+  }) => ReactNode;
 
   /**
    * Optional cross-field validation executed by the generic form modal before

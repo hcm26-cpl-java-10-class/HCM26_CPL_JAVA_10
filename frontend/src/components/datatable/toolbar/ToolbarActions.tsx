@@ -62,7 +62,9 @@ export function ToolbarActions({
       </PermissionGate>
 
       {table.permission?.canImport && (
-        <PermissionGate permission={table.permission?.keys?.import}>
+        <PermissionGate
+          permissions={table.permission?.keys?.importPermissions ?? [table.permission?.keys?.import]}
+        >
           <ActionButton
             onClick={() => setImportOpen(true)}
             tooltip="Import data"

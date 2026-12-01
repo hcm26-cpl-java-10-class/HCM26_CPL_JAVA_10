@@ -124,7 +124,7 @@ export default function StudentInvitationList() {
                     taking: true,
                 });
             } else {
-                navigate(`/student/exams/${updated.examId}/prepare`, {
+                navigate(`/student/exams/${updated.examId}/take`, {
                     state: { returnTo: "/invitations" },
                 });
             }
@@ -157,7 +157,7 @@ export default function StudentInvitationList() {
                 taking: true,
             });
         } else {
-            navigate(`/student/exams/${examId}/prepare`, {
+            navigate(`/student/exams/${examId}/take`, {
                 state: { returnTo: "/invitations" },
             });
         }
@@ -350,7 +350,7 @@ export default function StudentInvitationList() {
                 onSuccess={(examId, password) => {
                     sessionStorage.setItem(`exam_pass_${examId}`, password);
                     setPasswordPrompt(null);
-                    navigate(`/student/exams/${examId}/prepare`, {
+                    navigate(`/student/exams/${examId}/take`, {
                         state: { returnTo: "/invitations" },
                     });
                 }}

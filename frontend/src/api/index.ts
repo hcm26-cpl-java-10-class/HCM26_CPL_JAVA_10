@@ -25,9 +25,8 @@ export * from "./features/backlog-item.api";
 export * from "./features/rbac/permission.api";
 export * from "./features/rbac/role.api";
 export * from "./features/rbac/user.api";
-export * from "./features/cls.api";
-export * from "./features/calendar.api";
-export * from "./features/demo/schedule_version.api";
+export * from "./features/rbac/user-management-report.api";
+export * from "./features/rbac/user-anomaly-detection.api";
 export * from "./features/workspace.api";
 export * from "./features/rubric.api";
 export * from "./features/team-allocation.api";
@@ -39,7 +38,3 @@ export * from "./features/demo/qna.api";
 export * from "./features/score-appeal.api";
 export * from "./features/demo/lesson-report.api";
 export * from "./features/demo/course_review.api";
-export * from "./features/ai-question-generator.api";
-
-export * from "./features/exam-supervisor.api";
-export * from "./features/demo/certificate-insights.api"

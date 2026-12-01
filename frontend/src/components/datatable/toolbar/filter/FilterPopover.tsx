@@ -9,17 +9,31 @@ import { Filter, X } from "lucide-react";
 import { useState } from "react";
 import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
 import { Filters } from "./Filters";
+import type { FieldSchema } from "@/types";
+
+interface FilterTable {
+  schema: { fields: FieldSchema[] };
+  filters?: Record<string, unknown>;
+  setFilters: (
+    next: Record<string, unknown> | ((previous: Record<string, unknown>) => Record<string, unknown>)
+  ) => void;
+  clearFilters?: () => void;
+}
 
 interface FilterPopoverProps {
-  table: any;
+  table: FilterTable;
   hasFilters: boolean;
   activeFilterCount: number;
+  onApply?: () => void;
+  onClear?: () => void;
 }
 
 export function FilterPopover({
   table,
   hasFilters,
   activeFilterCount,
+  onApply,
+  onClear,
 }: FilterPopoverProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -57,7 +71,7 @@ export function FilterPopover({
                 )}
               </span>
               <div className="flex items-center gap-1">
-                {activeFilterCount > 0 && (
+                {activeFilterCount > 0 && !onApply && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -84,6 +98,36 @@ export function FilterPopover({
             <div className="p-3">
               <Filters table={table} />
             </div>
+            {onApply && (
+              <div className="flex justify-end gap-2 border-t p-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (onClear) {
+                      onClear();
+                    } else {
+                      table.setFilters({});
+                      table.clearFilters?.();
+                    }
+                    setFiltersOpen(false);
+                  }}
+                >
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    onApply();
+                    setFiltersOpen(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            )}
           </>
         ) : (
           <div className="p-6 flex flex-col items-center gap-2 text-muted-foreground">

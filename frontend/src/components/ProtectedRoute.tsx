@@ -1,5 +1,5 @@
 import React from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 
 import { useSelector } from "react-redux";
 import type { RootState } from "@/store/store";
@@ -18,17 +18,16 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   requiredPermissions,
   requireAll = false,
 }) => {
-  const { isAuthenticated } = useSelector((state: RootState) => state.auth);
-  const { activeRole, hasPermission, hasAnyPermission, hasAllPermissions } = usePermissions();
-
-  const { pathname } = useLocation();
+  const { isAuthenticated, mustChangePassword } = useSelector((state: RootState) => state.auth);
+  const { hasPermission, hasAnyPermission, hasAllPermissions } = usePermissions();
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
-  if (activeRole === "STUDENT" && (/^\/exams(?:\/|$)/.test(pathname) || /^\/management\/exam(?:\/|$)/.test(pathname))) {
-    return <Navigate to="/student/exams" replace />;
+  // A first password the person did not choose must be replaced before anything else is used.
+  if (mustChangePassword) {
+    return <Navigate to="/change-password" replace />;
   }
 
   if (requiredPermission && !hasPermission(requiredPermission)) {

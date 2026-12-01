@@ -4,6 +4,8 @@ import type { getEffectiveRule } from "./validateForm";
 interface FieldHintProps {
   field: FieldSchema;
   rule: ReturnType<typeof getEffectiveRule>;
+  /** Giá trị hiện tại của ô, dùng cho bộ đếm ký tự khi field.counterOnly. */
+  value?: unknown;
 }
 
 /** Dòng gợi ý dưới ô nhập: giá trị cần nhập + các giới hạn lấy từ rule validation. */
@@ -33,7 +35,19 @@ export function buildHintParts(field: FieldSchema, rule: FieldHintProps["rule"])
   return parts;
 }
 
-export function FieldHint({ field, rule }: FieldHintProps) {
+export function FieldHint({ field, rule, value }: FieldHintProps) {
+  if (field.counterOnly) {
+    // Chỉ hiện bộ đếm "đã nhập/tối đa"; textarea đã có bộ đếm nằm trong ô; ô chọn/ngày không có bộ đếm.
+    const isTyped = field.type === "text" || field.type === "password";
+    if (!isTyped || rule.maxLength === undefined) return null;
+    const length = typeof value === "string" ? value.length : 0;
+    return (
+      <p className="text-right text-xs tabular-nums text-muted-foreground">
+        {length}/{rule.maxLength}
+      </p>
+    );
+  }
+
   const parts = buildHintParts(field, rule);
   if (parts.length === 0) return null;
   return <p className="text-xs text-muted-foreground">{parts.join(" · ")}</p>;

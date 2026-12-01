@@ -8,6 +8,14 @@ export const USER_STATUS_OPTIONS: { value: UserStatus; label: string }[] = [
   { value: "INACTIVE", label: "Ngưng hoạt động" },
 ];
 
+export type UserGender = "MALE" | "FEMALE" | "OTHER";
+
+export const USER_GENDER_OPTIONS: { label: string; value: UserGender }[] = [
+  { label: "Nam", value: "MALE" },
+  { label: "Nữ", value: "FEMALE" },
+  { label: "Khác", value: "OTHER" },
+];
+
 export interface UserDTO extends BaseDTO {
   username?: string;
   email?: string;
@@ -17,8 +25,12 @@ export interface UserDTO extends BaseDTO {
   lastName?: string;
   employeeCode?: string;
   phone?: string;
+  /** yyyy-MM-dd */
+  dateOfBirth?: string | null;
+  gender?: UserGender | null;
   description?: string;
   status?: UserStatus;
+  temporaryLockedUntil?: string | null;
 
   roleIds?: Array<string | number>;
 

@@ -253,8 +253,7 @@ public class LessonProgressService {
                 items,
                 percentage==100 && assessments.canComplete(enrollment.getCourse().getId(),enrollment.getUser().getId()),
                 grade.status(),
-                grade.overallScore(),
-                assessments.assessmentOutcomes(enrollment.getCourse().getId(), enrollment.getUser().getId())
+                grade.overallScore()
         );
     }
 
@@ -273,8 +272,7 @@ public class LessonProgressService {
                 progress != null && progress.isCompleted(),
                 progress == null ? null : progress.getCompletedAt(),
                 progress == null ? null : progress.getLastAccessedAt(),
-                progress == null ? null : progress.getStudySeconds(),
-                Boolean.TRUE.equals(lesson.getAllowSeeking())
+                progress == null ? null : progress.getStudySeconds()
         );
     }
 }
