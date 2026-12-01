@@ -1166,8 +1166,8 @@ export default function AuditLogPage() {
 
     return (
         <MainLayout
+            ignorePaths={["admin"]}
             pathName={{
-                admin: "Administration",
                 "audit-log": "Audit Log",
             }}
         >

@@ -3,7 +3,7 @@ import { AuditSecurityPanel } from "@/components/audit/AuditSecurityPanel";
 
 export default function SecurityCenterPage() {
     return (
-        <MainLayout pathName={{ admin: "Administration", security: "Security" }}>
+        <MainLayout ignorePaths={["admin"]} pathName={{ security: "Security" }}>
             <div className="min-h-full bg-muted/50 dark:bg-transparent px-4 py-4 md:px-6 lg:px-7">
                 <div className="mx-auto max-w-none space-y-4">
                     <div>
