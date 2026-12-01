@@ -444,4 +444,147 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
         expect(screen.getByText("Explain CAP theorem.")).toBeInTheDocument();
         expect(interviewSessionApi.getMyParticipation).toHaveBeenCalledWith(88);
     });
+
+    it("StudentJoinInterviewPage routes owner to teacher room, auto-joins accepted student, and lets pending student accept & join", async () => {
+        // 1. Teacher opening join link routes straight to teacher room
+        vi.mocked(interviewSessionApi.resolveByCode).mockResolvedValueOnce({
+            sessionId: 77,
+            title: "Owner Interview",
+            description: null,
+            ownerName: "Teacher A",
+            roomCode: "OWN777",
+            scheduledStart: null,
+            scheduledEnd: null,
+            sessionStatus: "WAITING",
+            isOwner: true,
+            canJoin: true,
+            denyReason: null,
+            denyMessage: null,
+            myInvitationStatus: null,
+            myParticipantStatus: null,
+            participantId: null,
+        });
+
+        const ownerView = renderWithProviders(<StudentJoinInterviewPage />, {
+            initialEntries: ["/interviews/join?code=OWN777"],
+            isAuthenticated: true,
+        });
+
+        await waitFor(() => {
+            expect(mockNavigate).toHaveBeenCalledWith("/interviews/77/room", { replace: true });
+        });
+        ownerView.unmount();
+        mockNavigate.mockClear();
+
+        // 2. Accepted student auto-joins waiting room
+        vi.mocked(interviewSessionApi.resolveByCode).mockResolvedValueOnce({
+            sessionId: 78,
+            title: "Accepted Interview",
+            description: null,
+            ownerName: "Teacher A",
+            roomCode: "ACC789",
+            scheduledStart: null,
+            scheduledEnd: null,
+            sessionStatus: "WAITING",
+            isOwner: false,
+            canJoin: true,
+            denyReason: null,
+            denyMessage: null,
+            myInvitationStatus: "ACCEPTED",
+            myParticipantStatus: null,
+            participantId: null,
+        });
+        vi.mocked(interviewSessionApi.joinByCode).mockResolvedValueOnce({
+            sessionId: 78,
+            title: "Accepted Interview",
+            ownerName: "Teacher A",
+            roomCode: "ACC789",
+            sessionStatus: "WAITING",
+            participantId: 901,
+            participantStatus: "WAITING",
+            queueOrder: 1,
+            allowQuestionNavigation: false,
+            questions: [],
+        });
+
+        const studentView = renderWithProviders(<StudentJoinInterviewPage />, {
+            initialEntries: ["/interviews/join?code=ACC789"],
+            isAuthenticated: true,
+        });
+
+        await waitFor(() => {
+            expect(interviewSessionApi.joinByCode).toHaveBeenCalledWith({ roomCode: "ACC789" });
+            expect(mockNavigate).toHaveBeenCalledWith("/student/interviews/78", { replace: true });
+        });
+        studentView.unmount();
+        mockNavigate.mockClear();
+
+        // 3. Pending student can accept and join directly from the join link
+        vi.mocked(interviewSessionApi.resolveByCode).mockResolvedValueOnce({
+            sessionId: 79,
+            title: "Pending Interview",
+            description: null,
+            ownerName: "Teacher A",
+            roomCode: "PEN790",
+            scheduledStart: null,
+            scheduledEnd: null,
+            sessionStatus: "WAITING",
+            isOwner: false,
+            canJoin: false,
+            denyReason: "INVITATION_NOT_ACCEPTED",
+            denyMessage: "Please accept your interview invitation before joining.",
+            myInvitationStatus: "PENDING",
+            myParticipantStatus: null,
+            participantId: null,
+        });
+        vi.mocked(interviewSessionApi.listMyInvitations).mockResolvedValueOnce([
+            {
+                id: 501,
+                sessionId: 79,
+                sessionTitle: "Pending Interview",
+                ownerName: "Teacher A",
+                roomCode: null,
+                joinPath: null,
+                studentId: 12,
+                studentName: "Student A",
+                studentEmail: "student@example.com",
+                sourceType: "INDIVIDUAL",
+                status: "PENDING",
+                note: null,
+                invitedAt: "2026-12-01T10:00:00",
+                respondedAt: null,
+                expiresAt: null,
+                scheduledStart: null,
+                scheduledEnd: null,
+                sessionStatus: "WAITING",
+            },
+        ]);
+        vi.mocked(interviewSessionApi.acceptInvitation).mockResolvedValueOnce({} as never);
+        vi.mocked(interviewSessionApi.joinByCode).mockResolvedValueOnce({
+            sessionId: 79,
+            title: "Pending Interview",
+            ownerName: "Teacher A",
+            roomCode: "PEN790",
+            sessionStatus: "WAITING",
+            participantId: 902,
+            participantStatus: "WAITING",
+            queueOrder: 1,
+            allowQuestionNavigation: false,
+            questions: [],
+        });
+
+        const user = userEvent.setup();
+        renderWithProviders(<StudentJoinInterviewPage />, {
+            initialEntries: ["/interviews/join?code=PEN790"],
+            isAuthenticated: true,
+        });
+
+        await user.click(await screen.findByRole("button", { name: /Accept Invitation & Join/i }));
+
+        await waitFor(() => {
+            expect(interviewSessionApi.acceptInvitation).toHaveBeenCalledWith(501);
+            expect(interviewSessionApi.joinByCode).toHaveBeenCalledWith({ roomCode: "PEN790" });
+            expect(mockNavigate).toHaveBeenCalledWith("/student/interviews/79", { replace: true });
+        });
+    });
 });

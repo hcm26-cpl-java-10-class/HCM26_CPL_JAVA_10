@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { usePermissions } from "@/hooks/usePermissions";
 import type {
     CreateInterviewSessionRequest,
+    InterviewRoomMode,
     InterviewSessionDTO,
     InterviewSessionStatus,
 } from "@/types/features/interview-session";
@@ -73,6 +74,7 @@ export function CreateInterviewModal({
     const [durationMinutes, setDurationMinutes] = useState("");
     const [allowQuestionNavigation, setAllowQuestionNavigation] = useState(false);
     const [initialStatus, setInitialStatus] = useState<InterviewSessionStatus>("WAITING");
+    const [roomMode, setRoomMode] = useState<InterviewRoomMode>("ONE_TO_ONE");
     const [draftQuestions, setDraftQuestions] = useState<DraftInterviewQuestion[]>([]);
     const [formError, setFormError] = useState<string | null>(null);
     const [createdSession, setCreatedSession] = useState<InterviewSessionDTO | null>(null);
@@ -87,6 +89,7 @@ export function CreateInterviewModal({
         setDurationMinutes("");
         setAllowQuestionNavigation(false);
         setInitialStatus("WAITING");
+        setRoomMode("ONE_TO_ONE");
         setDraftQuestions([]);
         setFormError(null);
         setCreatedSession(null);
@@ -134,6 +137,7 @@ export function CreateInterviewModal({
                 durationMinutes: durationMinutes.trim() ? Number(durationMinutes) : undefined,
                 allowQuestionNavigation,
                 initialStatus,
+                roomMode,
                 initialQuestions: draftQuestions.map((q) => ({
                     sourceQuestionId: q.sourceQuestionId ?? undefined,
                     questionText: q.sourceQuestionId ? undefined : q.questionText,
@@ -197,8 +201,12 @@ export function CreateInterviewModal({
 
     return (
         <Dialog open={open} onOpenChange={handleClose}>
-            <DialogContent className="flex max-h-[90vh] max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
-                <DialogHeader className="shrink-0 border-b px-6 py-4">
+            <DialogContent
+                className={`flex max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,84rem)] ${
+                    step === "questions" ? "h-[92vh] max-h-[92vh]" : "max-h-[92vh]"
+                }`}
+            >
+                <DialogHeader className="shrink-0 border-b px-6 py-3">
                     <div className="flex items-center justify-between gap-4 pr-6">
                         <div className="flex items-center gap-2.5">
                             <div className="flex size-8 items-center justify-center rounded-md border bg-muted">
@@ -231,7 +239,13 @@ export function CreateInterviewModal({
                     </div>
                 </DialogHeader>
 
-                <div className="flex-1 overflow-y-auto px-6 py-5">
+                <div
+                    className={`min-h-0 flex-1 ${
+                        step === "questions"
+                            ? "overflow-y-auto px-5 py-3 lg:overflow-hidden"
+                            : "overflow-y-auto px-6 py-5"
+                    }`}
+                >
                     {formError && (
                         <div
                             role="alert"
@@ -320,6 +334,50 @@ export function CreateInterviewModal({
                                         <option value="SCHEDULED">Scheduled (opens at start time)</option>
                                         <option value="DRAFT">Draft (not open to candidates)</option>
                                     </select>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label>Room Call Mode</Label>
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <label
+                                        className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm ${
+                                            roomMode === "ONE_TO_ONE" ? "border-primary bg-primary/5" : ""
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="interview-room-mode"
+                                            checked={roomMode === "ONE_TO_ONE"}
+                                            onChange={() => setRoomMode("ONE_TO_ONE")}
+                                            className="mt-1 accent-primary"
+                                        />
+                                        <div>
+                                            <span className="font-medium">1-on-1 Queue Interview</span>
+                                            <p className="text-xs text-muted-foreground">
+                                                Call and interview one candidate at a time from the waiting room.
+                                            </p>
+                                        </div>
+                                    </label>
+                                    <label
+                                        className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm ${
+                                            roomMode === "GROUP" ? "border-primary bg-primary/5" : ""
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="interview-room-mode"
+                                            checked={roomMode === "GROUP"}
+                                            onChange={() => setRoomMode("GROUP")}
+                                            className="mt-1 accent-primary"
+                                        />
+                                        <div>
+                                            <span className="font-medium">Group / Class Meeting</span>
+                                            <p className="text-xs text-muted-foreground">
+                                                Call multiple students or an entire Course into the same live video room.
+                                            </p>
+                                        </div>
+                                    </label>
                                 </div>
                             </div>
 
@@ -480,9 +538,16 @@ export function CreateInterviewModal({
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div className="min-w-0 flex-1">
                                         <span className="block text-xs text-muted-foreground">Join Link</span>
-                                        <span className="block truncate font-mono text-xs text-foreground">
-                                            {joinUrl}
-                                        </span>
+                                        {joinUrl ? (
+                                            <a
+                                                href={joinUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="block truncate font-mono text-xs text-primary underline underline-offset-2 hover:opacity-80"
+                                            >
+                                                {joinUrl}
+                                            </a>
+                                        ) : null}
                                     </div>
                                     {joinUrl && (
                                         <Button
@@ -505,7 +570,7 @@ export function CreateInterviewModal({
                     )}
                 </div>
 
-                <DialogFooter className="shrink-0 border-t px-6 py-3.5">
+                <DialogFooter className="mx-0 mb-0 shrink-0 flex-row flex-wrap items-center justify-end gap-2.5 rounded-b-xl border-t bg-muted/30 px-6 py-3">
                     {step === "info" && (
                         <>
                             <Button
