@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHttp, httpError, pageOf } from "@/test/fake-http";
 import { renderAt } from "@/test/render";
 import { ClassModal } from "./ClassModal";
+import { chooseMasterTrainer } from "./classModalTestUtils";
 
 vi.mock("@/api/axios", () => import("@/test/mocks").then(m => m.axiosModule()));
 const programs = [
@@ -16,7 +17,7 @@ beforeEach(() => {
     fakeHttp.reset();
     fakeHttp.on("get", "/programs", pageOf(programs));
     fakeHttp.on("get", "/users", { content: [{ id: 1, name: "Admin", email: "admin@test.com" }] });
-    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
+    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
     fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
 });
 
@@ -40,7 +41,7 @@ const item = {
 describe("ClassModal", () => {
     it("saves user-entered delivery, blended format and exact room name to the internal class endpoint", async () => {
         fakeHttp.on("get", "/users", { content: [{ id: 1, name: "Admin", email: "admin@test.com" }] });
-        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
+        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
         fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
         fakeHttp.on("put", "/classes/42", item);
         const done = vi.fn();
@@ -68,29 +69,29 @@ describe("ClassModal", () => {
         expect(screen.queryByText(/Enter the exact|Create Class|Delivery Type|Master Trainer|Class Code|Class Name/)).not.toBeInTheDocument();
     });
 
-    it("renders Class Admin and Master Trainer as select dropdowns, not free text inputs (Yêu cầu 3)", async () => {
+    it("renders Class Admin as a select and Master Trainer as a combobox", async () => {
         renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={item} />, { route: "/classes/42" });
         const adminElement = document.querySelector("#class-admin");
         const trainerElement = document.querySelector("#class-trainer");
         expect(adminElement?.tagName.toLowerCase()).toBe("select");
-        expect(trainerElement?.tagName.toLowerCase()).toBe("select");
+        expect(trainerElement).toHaveAttribute("role", "combobox");
     });
 
     it("preserves saved Class Admin and Master Trainer in edit mode (Yêu cầu 3)", async () => {
         renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={item} />, { route: "/classes/42" });
         const adminSelect = document.querySelector<HTMLSelectElement>("#class-admin");
-        const trainerSelect = document.querySelector<HTMLSelectElement>("#class-trainer");
+        const trainerSelect = document.querySelector<HTMLInputElement>("#class-trainer");
         expect(adminSelect?.selectedOptions[0]?.textContent).toBe("Admin (Đã lưu)");
-        expect(trainerSelect?.value).toBe("legacy");
+        expect(trainerSelect?.value).toBe("Trainer (Đã lưu; chưa có mã nội bộ)");
     });
 
     it("displays a Vietnamese alert when the trainer directory is unverified", async () => {
         fakeHttp.on("get", "/users", { content: [{ id: 1, name: "Admin", email: "admin@test.com" }] });
-        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Sample Trainer", status: "ACTIVE", source: "INTERNAL" }]));
+        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Sample Trainer", status: "ACTIVE", source: "INTERNAL" }]));
         fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: true });
         renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
         expect(await screen.findByText("Danh sách giảng viên nội bộ chưa được xác minh. Không thể chọn giảng viên.")).toBeInTheDocument();
-        const trainerSelect = document.querySelector<HTMLSelectElement>("#class-trainer");
+        const trainerSelect = document.querySelector<HTMLInputElement>("#class-trainer");
         expect(trainerSelect).toBeDisabled();
     });
 
@@ -101,21 +102,19 @@ describe("ClassModal", () => {
             ],
         });
         fakeHttp.on("get", "/trainers/options", pageOf([
-            { id: 201, fullName: "Tran Van Trainer", status: "ACTIVE", email: "trainer@corp.com", source: "INTERNAL" },
+            { id: 201, trainerCode: "TR_201", fullName: "Tran Van Trainer", status: "ACTIVE", email: "trainer@corp.com", source: "INTERNAL" },
         ]));
         fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
 
-        renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
+        const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
 
         await waitFor(() => {
             const adminOption = screen.queryByRole("option", { name: /Nguyen Van Admin/i });
             expect(adminOption).toBeInTheDocument();
         });
 
-        await waitFor(() => {
-            const trainerOption = screen.queryByRole("option", { name: /Tran Van Trainer/i });
-            expect(trainerOption).toBeInTheDocument();
-        });
+        await chooseMasterTrainer(user, "TR_201 — Tran Van Trainer");
+        expect(screen.getByLabelText(/^Giảng viên chính/)).toHaveValue("TR_201 — Tran Van Trainer");
     });
 
     it("searches only the active catalog by code and name while keeping the select style", async () => {
@@ -201,7 +200,7 @@ describe("ClassModal", () => {
         await user.click(screen.getByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" }));
         fireEvent.change(screen.getByLabelText(/^Mã lớp học/), { target: { value: "NEW_CLASS" } });
         await user.selectOptions(screen.getByLabelText(/^Quản lý lớp/), "1");
-        await user.selectOptions(screen.getByLabelText(/^Giảng viên chính/), "10");
+        await chooseMasterTrainer(user, "TR_10 — Trainer");
         await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));
         await waitFor(() => expect(fakeHttp.callsTo("post", "/classes")).toHaveLength(1));
         expect(fakeHttp.callsTo("post", "/classes")[0].data).toMatchObject({

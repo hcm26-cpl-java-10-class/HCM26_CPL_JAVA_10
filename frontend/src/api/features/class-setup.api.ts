@@ -1,7 +1,6 @@
 import axiosInstance from "../axios";
 import { trainerApi } from "./trainer.api";
 import { programApi } from "./program.api";
-import type { ExternalTrainer } from "@/types";
 import type { TrainingProgramItem } from "@/types/features/content";
 import type { FileFormat, ImportResult } from "@/types";
 import { downloadBlob, getFilenameFromHeader } from "@/components/datatable/util/dataio.utils";
@@ -400,9 +399,9 @@ export const classSetupApi = {
       if (page + 1 >= response.totalPages) return result;
     }
   },
-  verifiedTrainers: async (): Promise<ExternalTrainer[]> => {
+  verifiedTrainers: async () => {
     const trainers = await trainerApi.verifiedOptions();
-    return trainers.map(t => ({ id: t.id, name: t.fullName, email: t.email, status: "active" }));
+    return trainers.map(t => ({ id: t.id, code: t.trainerCode, name: t.fullName, email: t.email, status: "active" }));
   },
   createAssignmentWithDetails: async (request: AssignmentCreationRequest) =>
     (await axiosInstance.post<TeachingAssignment>("/teaching-assignments/create-with-details", request)).data,

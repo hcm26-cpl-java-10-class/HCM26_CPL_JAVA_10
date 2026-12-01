@@ -5,12 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/common/NativeSelect";
-import type { ExternalClass, ExternalTrainer, UserDTO } from "@/types";
+import type { ExternalClass, UserDTO } from "@/types";
 import { clsApi } from "@/api/features/cls.api";
 import { userApi } from "@/api/features/rbac/user.api";
 import { classSetupApi } from "@/api/features/class-setup.api";
 import { AlertCircle, ChevronDown, X } from "lucide-react";
-import { TrainingProgramCombobox } from "./TrainingProgramCombobox";
+import { ClassCatalogCombobox } from "./ClassCatalogCombobox";
 
 // Keep the select styling local to the class form.
 function ClassSelect(props: ComponentProps<"select">) {
@@ -105,6 +105,7 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
     const trainerCandidates = useMemo(() => {
         return trainersQuery.isError ? [] : trainersQuery.data || [];
     }, [trainersQuery.data, trainersQuery.isError]);
+    const selectedTrainer = trainerCandidates.find(t => t.id === masterTrainerId);
 
     const programCandidates = programsQuery.isError ? [] : programsQuery.data || [];
     const isProgramLoading = programsQuery.isPending || programsQuery.isFetching;
@@ -141,15 +142,6 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
         if (fullName && u.email) return `${fullName} (${u.email})`;
         if (u.username && u.email) return `${u.username} (${u.email})`;
         return fullName || u.username || u.email || `Người dùng #${u.id}`;
-    };
-
-    const getTrainerValue = (t: ExternalTrainer): string => {
-        return String(t.id);
-    };
-
-    const getTrainerLabel = (t: ExternalTrainer): string => {
-        if (t.name && t.email) return `${t.name} (${t.email})`;
-        return t.name || t.email || `Giảng viên #${t.id}`;
     };
 
     // Diagnostics & errors
@@ -465,10 +457,13 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
                             <Label id="class-program-label" htmlFor="class-program" className="font-semibold text-xs">
                                 Chương trình đào tạo <span className="text-red-500">*</span>
                             </Label>
-                            <TrainingProgramCombobox
+                            <ClassCatalogCombobox
                                 id="class-program"
-                                programs={programCandidates}
+                                options={programCandidates}
                                 selected={selectedProgram}
+                                placeholder="-- Chọn Chương trình đào tạo --"
+                                toggleLabel="Hiển thị danh sách chương trình đào tạo"
+                                emptyMessage="Không tìm thấy chương trình đào tạo."
                                 unavailableLabel={program && !selectedProgram
                                     ? `${program} (Đã lưu${!isProgramLoading && !programsQuery.isError ? "; hiện không khả dụng" : ""})`
                                     : undefined}
@@ -642,38 +637,27 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
 
                         {/* Master Trainer */}
                         <div className="space-y-1.5">
-                            <Label htmlFor="class-trainer" className="font-semibold text-xs">
+                            <Label id="class-trainer-label" htmlFor="class-trainer" className="font-semibold text-xs">
                                 Giảng viên chính <span className="text-red-500">*</span>
                             </Label>
-                            <ClassSelect
+                            <ClassCatalogCombobox
                                 id="class-trainer"
-                                value={masterTrainerId != null ? String(masterTrainerId) : masterTrainer ? "legacy" : ""}
-                                onChange={(e) => {
-                                    const trainer = trainerCandidates.find(t => String(t.id) === e.target.value);
-                                    if (trainer) { setMasterTrainerId(trainer.id ?? null); setMasterTrainer(trainer.name ?? ""); }
+                                options={trainerCandidates}
+                                selected={selectedTrainer}
+                                unavailableLabel={masterTrainer && !selectedTrainer
+                                    ? `${masterTrainer} (Đã lưu${masterTrainerId == null ? "; chưa có mã nội bộ" : ""})`
+                                    : undefined}
+                                placeholder={isMasterTrainerBlocked ? "Không có giảng viên khả dụng" : "-- Chọn Giảng viên chính --"}
+                                toggleLabel="Hiển thị danh sách giảng viên"
+                                emptyMessage="Không tìm thấy giảng viên."
+                                onSelect={trainer => {
+                                    setMasterTrainerId(trainer.id);
+                                    setMasterTrainer(trainer.name);
                                 }}
                                 disabled={isTrainerDirectoryLoading || isMasterTrainerBlocked}
                                 aria-busy={isTrainerDirectoryLoading}
                                 aria-describedby={isTrainerDirectoryLoading || trainerErrorMessage ? "class-trainer-status" : undefined}
-                            >
-                                {masterTrainer && (masterTrainerId == null || !trainerCandidates.some(t => t.id === masterTrainerId)) && (
-                                    <option value={masterTrainerId != null ? String(masterTrainerId) : "legacy"}>{masterTrainer} (Đã lưu{masterTrainerId == null ? "; chưa có mã nội bộ" : ""})</option>
-                                )}
-                                {!masterTrainer && (
-                                    <option value="">
-                                        {isMasterTrainerBlocked ? "Không có giảng viên khả dụng" : "-- Chọn Giảng viên chính --"}
-                                    </option>
-                                )}
-                                {isTrainerDirectoryLoading && !masterTrainer && <option value="" disabled>Đang kiểm tra danh sách giảng viên...</option>}
-                                {trainerCandidates.map((t) => {
-                                    const val = getTrainerValue(t);
-                                    return (
-                                        <option key={t.id} value={val}>
-                                            {getTrainerLabel(t)}
-                                        </option>
-                                    );
-                                })}
-                            </ClassSelect>
+                            />
                             {isTrainerDirectoryLoading && (
                                 <p id="class-trainer-status" role="status" className="text-xs text-muted-foreground">
                                     Đang kiểm tra danh sách giảng viên...

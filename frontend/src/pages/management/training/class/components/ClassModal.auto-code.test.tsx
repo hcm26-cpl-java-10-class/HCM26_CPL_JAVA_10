@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHttp, httpError, pageOf, type RecordedCall } from "@/test/fake-http";
 import { renderAt } from "@/test/render";
 import { ClassModal } from "./ClassModal";
+import { chooseMasterTrainer } from "./classModalTestUtils";
 
 vi.mock("@/api/axios", () => import("@/test/mocks").then(module => module.axiosModule()));
 
@@ -19,7 +20,7 @@ beforeEach(() => {
         { id: 101, code: "PYTHON", name: "Đào tạo Python", status: "ACTIVE", isActive: true },
     ]));
     fakeHttp.on("get", "/users", pageOf([{ id: 1, name: "Quản lý lớp" }]));
-    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Giảng viên", status: "ACTIVE", source: "INTERNAL" }]));
+    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Giảng viên", status: "ACTIVE", source: "INTERNAL" }]));
     fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
     fakeHttp.on("get", "/classes/code-suggestion", { code: "HCM26_FR_JAVA_01" });
     fakeHttp.on("post", "/classes", { ...saved, code: "HCM26_FR_JAVA_02" });
@@ -43,7 +44,7 @@ async function selectProgram(user: ReturnType<typeof renderAt>["user"]) {
 
 async function selectPeople(user: ReturnType<typeof renderAt>["user"]) {
     await user.selectOptions(screen.getByLabelText(/^Quản lý lớp/), "1");
-    await user.selectOptions(screen.getByLabelText(/^Giảng viên chính/), "10");
+    await chooseMasterTrainer(user, "TR_10 — Giảng viên");
 }
 
 describe("ClassModal automatic class codes", () => {
