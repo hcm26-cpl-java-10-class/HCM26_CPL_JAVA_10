@@ -30,7 +30,7 @@ import java.util.Map;
 @ConditionalOnProperty(
         name = "app.seed.subject-syllabus.enabled",
         havingValue = "true",
-        matchIfMissing = false
+        matchIfMissing = true
 )
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
