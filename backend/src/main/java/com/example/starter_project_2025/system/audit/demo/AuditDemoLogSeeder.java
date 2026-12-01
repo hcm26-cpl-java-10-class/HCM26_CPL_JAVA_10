@@ -2,6 +2,7 @@ package com.example.starter_project_2025.system.audit.demo;
 
 import com.example.starter_project_2025.system.audit.demo.AuditDemoDataGenerator.Actor;
 import com.example.starter_project_2025.system.audit.demo.AuditDemoDataGenerator.Row;
+import com.example.starter_project_2025.config.startup.StartupMutation;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,7 @@ import java.util.List;
  * touches real audit rows. Rows are inserted with plain SQL because the entity stamps "now" on save.
  */
 @Component
+@StartupMutation
 @Order(Ordered.LOWEST_PRECEDENCE)
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.seed.audit-logs.enabled", havingValue = "true")

@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
-import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -17,8 +16,10 @@ import java.io.IOException;
  * Watches every API call. It runs before Spring Security (order -101 < -100) so that 401/403
  * answers produced by the security chain are counted too. It never blocks a request itself: it
  * only raises a {@link SecurityAlert}; blocking is an admin decision.
+ *
+ * Registered as a bean by {@link RequestAbuseFilterConfig}, not by component scanning, so that
+ * {@code @WebMvcTest} slices (which skip @Configuration classes) do not need its dependencies.
  */
-@Component
 @Order(-101)
 @RequiredArgsConstructor
 public class RequestAbuseFilter extends OncePerRequestFilter {

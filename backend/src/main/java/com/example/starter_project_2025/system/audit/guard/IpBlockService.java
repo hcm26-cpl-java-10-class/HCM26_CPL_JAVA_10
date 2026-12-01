@@ -4,7 +4,6 @@ import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.system.audit.AuditLogService;
 import com.example.starter_project_2025.system.audit.AuditSupport;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,11 +35,18 @@ public class IpBlockService {
 
     private final Map<String, LocalDateTime> active = new ConcurrentHashMap<>();
 
-    @PostConstruct
-    void load() {
+    /** Loaded on first use, not at startup, so this runtime service stays free of startup callbacks. */
+    private volatile boolean loaded;
+
+    private void ensureLoaded() {
+        if (loaded) {
+            return;
+        }
+
         try {
             repository.findByBlockedUntilAfterOrderByBlockedUntilAsc(LocalDateTime.now())
-                    .forEach(ip -> active.put(ip.getIpAddress(), ip.getBlockedUntil()));
+                    .forEach(ip -> active.putIfAbsent(ip.getIpAddress(), ip.getBlockedUntil()));
+            loaded = true;
         } catch (RuntimeException ex) {
             log.warn("Could not load blocked IP addresses: {}", ex.getMessage());
         }
@@ -50,6 +56,8 @@ public class IpBlockService {
         if (ip == null) {
             return false;
         }
+
+        ensureLoaded();
 
         LocalDateTime until = active.get(ip);
 
