@@ -44,13 +44,23 @@ public class LiveInterviewRoomController {
 
     @PostMapping("/{sessionId}/participants/{participantId}/call")
     @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
-    @Operation(summary = "Call a waiting candidate into the 1-1 live interview call")
+    @Operation(summary = "Call a waiting candidate into the live interview call")
     public ResponseEntity<InterviewParticipantDTO> callParticipant(
             @PathVariable Long sessionId,
             @PathVariable Long participantId,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         return ResponseEntity.ok(roomService.callParticipant(sessionId, participantId, principal));
+    }
+
+    @PostMapping("/{sessionId}/participants/call-all")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    @Operation(summary = "Call all waiting candidates into a GROUP live interview call")
+    public ResponseEntity<List<InterviewParticipantDTO>> callAllWaiting(
+            @PathVariable Long sessionId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(roomService.callAllWaitingParticipants(sessionId, principal));
     }
 
     @PostMapping("/{sessionId}/participants/{participantId}/complete")

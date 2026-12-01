@@ -1,6 +1,7 @@
 package com.example.starter_project_2025.system.exam.interview.dto;
 
 import com.example.starter_project_2025.system.exam.interview.domain.InterviewParticipantStatus;
+import com.example.starter_project_2025.system.exam.interview.domain.InterviewRoomMode;
 import com.example.starter_project_2025.system.exam.interview.domain.InterviewSessionStatus;
 
 import java.util.List;
@@ -14,10 +15,12 @@ public record InterviewJoinResponseDTO(
         String ownerName,
         String roomCode,
         InterviewSessionStatus sessionStatus,
+        InterviewRoomMode roomMode,
         Long participantId,
         InterviewParticipantStatus participantStatus,
         int queueOrder,
         boolean allowQuestionNavigation,
+        Long activeQuestionId,
         List<InterviewSessionQuestionDTO> questions
 ) {
 }

@@ -1,5 +1,6 @@
 package com.example.starter_project_2025.system.exam.interview.dto;
 
+import com.example.starter_project_2025.system.exam.interview.domain.InterviewRoomMode;
 import com.example.starter_project_2025.system.exam.interview.domain.InterviewSessionStatus;
 
 import java.time.LocalDateTime;
@@ -21,6 +22,7 @@ public record InterviewSessionDTO(
         LocalDateTime scheduledEnd,
         Integer durationMinutes,
         InterviewSessionStatus status,
+        InterviewRoomMode roomMode,
         boolean allowQuestionNavigation,
         long questionCount,
         long participantCount,

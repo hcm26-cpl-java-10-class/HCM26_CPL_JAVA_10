@@ -133,7 +133,7 @@ class InterviewSessionServiceTest {
         assertEquals("ORAL", dto.questions().get(0).questionType());
         assertEquals("Explain Spring Bean lifecycle", dto.questions().get(0).questionText());
         assertEquals(BigDecimal.valueOf(5), dto.questions().get(0).maxScore());
-        verifyNoInteractions(participantRepository);
+        verify(participantRepository, never()).save(any());
     }
 
     @Test
@@ -174,7 +174,7 @@ class InterviewSessionServiceTest {
     }
 
     @Test
-    void resolveByCodeDoesNotCreateParticipantAndEnforcesInvitation() {
+    void resolveByCodeDoesNotCreateParticipantAndAllowsValidCodeIntoWaitingRoom() {
         UserPrincipal teacher = userPrincipal(10L, "TEACHER");
         UserPrincipal student = userPrincipal(20L, "STUDENT");
         InterviewSession session = activeSession(5L, teacher.getUser(), "ABCD2345", InterviewSessionStatus.WAITING);
@@ -187,16 +187,25 @@ class InterviewSessionServiceTest {
                 .thenReturn(Optional.empty());
 
         var resolve = service.resolveByCode(" abcd2345 ", student);
-        assertFalse(resolve.canJoin());
-        assertEquals("INVITATION_REQUIRED", resolve.denyReason());
-        assertNull(resolve.roomCode());
+        assertTrue(resolve.canJoin());
+        assertNull(resolve.denyReason());
+        assertEquals("ABCD2345", resolve.roomCode());
         verify(participantRepository, never()).save(any());
 
-        assertThrows(AccessDeniedException.class, () -> service.joinByCode("ABCD2345", student));
+        when(participantRepository.findMaxQueueOrderBySessionId(5L)).thenReturn(0);
+        when(participantRepository.save(any())).thenAnswer(i -> {
+            InterviewParticipant p = i.getArgument(0);
+            p.setId(55L);
+            return p;
+        });
+
+        var joined = service.joinByCode("ABCD2345", student);
+        assertEquals(55L, joined.participantId());
+        assertEquals(InterviewParticipantStatus.WAITING, joined.participantStatus());
     }
 
     @Test
-    void joinByCodeRequiresAcceptedInvitationAndIsIdempotent() {
+    void joinByCodeAutoAcceptsPendingInvitationBlocksRevokedAndIsIdempotent() {
         UserPrincipal teacher = userPrincipal(10L, "TEACHER");
         UserPrincipal student = userPrincipal(20L, "STUDENT");
         InterviewSession session = activeSession(5L, teacher.getUser(), "ABCD2345", InterviewSessionStatus.WAITING);
@@ -205,7 +214,7 @@ class InterviewSessionServiceTest {
         inv.setId(30L);
         inv.setSession(session);
         inv.setStudent(student.getUser());
-        inv.setStatus(InterviewInvitationStatus.PENDING);
+        inv.setStatus(InterviewInvitationStatus.REVOKED);
 
         when(sessionRepository.findByRoomCodeIgnoreCaseAndIsActiveTrue("ABCD2345"))
                 .thenReturn(Optional.of(session));
@@ -216,7 +225,8 @@ class InterviewSessionServiceTest {
 
         assertThrows(AccessDeniedException.class, () -> service.joinByCode("ABCD2345", student));
 
-        inv.setStatus(InterviewInvitationStatus.ACCEPTED);
+        inv.setStatus(InterviewInvitationStatus.PENDING);
+        when(invitationRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(participantRepository.findMaxQueueOrderBySessionId(5L)).thenReturn(2);
         when(participantRepository.save(any())).thenAnswer(i -> {
             InterviewParticipant p = i.getArgument(0);
@@ -228,6 +238,7 @@ class InterviewSessionServiceTest {
         assertEquals(77L, joined.participantId());
         assertEquals(InterviewParticipantStatus.WAITING, joined.participantStatus());
         assertEquals(3, joined.queueOrder());
+        assertEquals(InterviewInvitationStatus.ACCEPTED, inv.getStatus());
 
         InterviewParticipant existing = new InterviewParticipant();
         existing.setId(77L);

@@ -7,6 +7,7 @@ import com.example.starter_project_2025.system.exam.core.service.ExamAccessGuard
 import com.example.starter_project_2025.system.exam.interview.domain.*;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewParticipantDTO;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewRoomStateDTO;
+import com.example.starter_project_2025.system.exam.interview.signaling.LiveInterviewGroupSignalingHandler;
 import com.example.starter_project_2025.system.exam.interview.signaling.LiveInterviewSignalingHandler;
 import com.example.starter_project_2025.system.rbac.user.User;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -26,6 +28,7 @@ public class LiveInterviewRoomService {
     private final InterviewParticipantRepository participantRepository;
     private final ExamAccessGuard examAccessGuard;
     private final LiveInterviewSignalingHandler signalingHandler;
+    private final LiveInterviewGroupSignalingHandler groupSignalingHandler;
 
     @Transactional(readOnly = true)
     public List<InterviewParticipantDTO> listParticipants(Long sessionId, UserPrincipal principal) {
@@ -41,6 +44,7 @@ public class LiveInterviewRoomService {
     public InterviewRoomStateDTO getRoomState(Long sessionId, UserPrincipal principal) {
         User user = requireAuthenticatedUser(principal);
         InterviewSession session = requireActiveSession(sessionId);
+        InterviewRoomMode roomMode = session.getEffectiveRoomMode();
 
         if (canManageSession(session, principal)) {
             List<InterviewParticipantDTO> all = participantRepository
@@ -49,11 +53,11 @@ public class LiveInterviewRoomService {
                     .map(p -> toParticipantDto(p, true))
                     .toList();
 
-            InterviewParticipantDTO active = all.stream()
+            List<InterviewParticipantDTO> activeList = all.stream()
                     .filter(p -> p.status() == InterviewParticipantStatus.IN_INTERVIEW
                             || p.status() == InterviewParticipantStatus.CALLED)
-                    .findFirst()
-                    .orElse(null);
+                    .toList();
+            InterviewParticipantDTO active = activeList.isEmpty() ? null : activeList.get(0);
 
             return new InterviewRoomStateDTO(
                     session.getId(),
@@ -63,9 +67,13 @@ public class LiveInterviewRoomService {
                     session.getRoomCode(),
                     "/interviews/join?code=" + session.getRoomCode(),
                     session.getStatus(),
+                    roomMode,
                     true,
                     Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
+                    session.getActiveQuestionId(),
+                    session.getEffectivePushedQuestionIds(),
                     active,
+                    activeList,
                     null,
                     all
             );
@@ -86,6 +94,23 @@ public class LiveInterviewRoomService {
                 && session.getStatus() != InterviewSessionStatus.COMPLETED
                 && participant.getStatus() != InterviewParticipantStatus.COMPLETED;
 
+        List<InterviewParticipantDTO> groupPeers = List.of();
+        if (roomMode == InterviewRoomMode.GROUP
+                && (participant.getStatus() == InterviewParticipantStatus.CALLED
+                || participant.getStatus() == InterviewParticipantStatus.IN_INTERVIEW)) {
+            groupPeers = participantRepository
+                    .findAllBySession_IdAndIsActiveTrueOrderByQueueOrderAscIdAsc(sessionId)
+                    .stream()
+                    .filter(p -> p.getStatus() == InterviewParticipantStatus.CALLED
+                            || p.getStatus() == InterviewParticipantStatus.IN_INTERVIEW)
+                    .map(p -> toParticipantDto(p, false))
+                    .toList();
+        }
+
+        boolean canExposeQuestions = participant.getStatus() == InterviewParticipantStatus.CALLED
+                || participant.getStatus() == InterviewParticipantStatus.IN_INTERVIEW
+                || participant.getStatus() == InterviewParticipantStatus.COMPLETED;
+
         return new InterviewRoomStateDTO(
                 session.getId(),
                 session.getTitle(),
@@ -94,9 +119,13 @@ public class LiveInterviewRoomService {
                 exposeCode ? session.getRoomCode() : null,
                 exposeCode ? "/interviews/join?code=" + session.getRoomCode() : null,
                 session.getStatus(),
+                roomMode,
                 false,
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
+                canExposeQuestions ? session.getActiveQuestionId() : null,
+                canExposeQuestions ? session.getEffectivePushedQuestionIds() : List.of(),
                 null,
+                groupPeers,
                 toParticipantDto(participant, false),
                 List.of()
         );
@@ -127,13 +156,15 @@ public class LiveInterviewRoomService {
             throw new BadRequestException("Cannot call a candidate whose interview status is " + target.getStatus().name());
         }
 
-        boolean anotherBusy = all.stream()
-                .filter(p -> !Objects.equals(p.getId(), participantId))
-                .anyMatch(p -> p.getStatus() == InterviewParticipantStatus.CALLED
-                        || p.getStatus() == InterviewParticipantStatus.IN_INTERVIEW);
+        if (session.getEffectiveRoomMode() == InterviewRoomMode.ONE_TO_ONE) {
+            boolean anotherBusy = all.stream()
+                    .filter(p -> !Objects.equals(p.getId(), participantId))
+                    .anyMatch(p -> p.getStatus() == InterviewParticipantStatus.CALLED
+                            || p.getStatus() == InterviewParticipantStatus.IN_INTERVIEW);
 
-        if (anotherBusy) {
-            throw new BadRequestException("Another candidate is already in an active 1-1 call. Complete the current call first.");
+            if (anotherBusy) {
+                throw new BadRequestException("Another candidate is already in an active 1-1 call. Complete the current call first.");
+            }
         }
 
         if (session.getStatus() == InterviewSessionStatus.WAITING
@@ -150,6 +181,45 @@ public class LiveInterviewRoomService {
         }
 
         return toParticipantDto(target, true);
+    }
+
+    @Transactional
+    public List<InterviewParticipantDTO> callAllWaitingParticipants(Long sessionId, UserPrincipal principal) {
+        InterviewSession session = requireManageableSession(sessionId, principal);
+
+        if (session.getEffectiveRoomMode() != InterviewRoomMode.GROUP) {
+            throw new BadRequestException("Call all waiting candidates is only allowed in GROUP room mode");
+        }
+        if (session.getStatus() == InterviewSessionStatus.DRAFT
+                || session.getStatus() == InterviewSessionStatus.CANCELLED
+                || session.getStatus() == InterviewSessionStatus.COMPLETED) {
+            throw new BadRequestException("Cannot call candidates on a " + session.getStatus().name().toLowerCase() + " session");
+        }
+
+        if (session.getStatus() == InterviewSessionStatus.WAITING
+                || session.getStatus() == InterviewSessionStatus.SCHEDULED) {
+            session.setStatus(InterviewSessionStatus.IN_PROGRESS);
+            sessionRepository.save(session);
+        }
+
+        List<InterviewParticipant> all = participantRepository
+                .findAllBySession_IdAndIsActiveTrueOrderByQueueOrderAscIdAsc(sessionId);
+        Instant now = Instant.now();
+        List<InterviewParticipantDTO> updated = new ArrayList<>();
+
+        for (InterviewParticipant p : all) {
+            if (p.getStatus() == InterviewParticipantStatus.WAITING
+                    || p.getStatus() == InterviewParticipantStatus.SKIPPED) {
+                p.setStatus(InterviewParticipantStatus.CALLED);
+                p.setCalledAt(now);
+                p = participantRepository.save(p);
+            }
+            if (p.getStatus() == InterviewParticipantStatus.CALLED
+                    || p.getStatus() == InterviewParticipantStatus.IN_INTERVIEW) {
+                updated.add(toParticipantDto(p, true));
+            }
+        }
+        return updated;
     }
 
     @Transactional
@@ -203,6 +273,7 @@ public class LiveInterviewRoomService {
             participant.setStatus(InterviewParticipantStatus.WAITING);
             participant = participantRepository.save(participant);
             signalingHandler.notifyCallEnded(sessionId, participant.getId(), "STUDENT_LEFT_CALL");
+            groupSignalingHandler.notifyParticipantCallEnded(sessionId, participant.getId(), "STUDENT_LEFT_CALL");
         }
 
         return toParticipantDto(participant, false);
@@ -227,6 +298,7 @@ public class LiveInterviewRoomService {
         }
 
         signalingHandler.notifyCallEnded(sessionId, participantId, "COMPLETED");
+        groupSignalingHandler.notifyParticipantCallEnded(sessionId, participantId, "COMPLETED");
         return toParticipantDto(participant, true);
     }
 
@@ -251,6 +323,7 @@ public class LiveInterviewRoomService {
                 signalingHandler.notifyCallEnded(sessionId, p.getId(), "SESSION_ENDED");
             }
         }
+        groupSignalingHandler.notifySessionEnded(sessionId, "SESSION_ENDED");
 
         if (session.getStatus() != InterviewSessionStatus.COMPLETED) {
             session.setStatus(InterviewSessionStatus.COMPLETED);

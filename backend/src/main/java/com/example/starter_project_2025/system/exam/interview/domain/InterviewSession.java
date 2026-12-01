@@ -8,6 +8,12 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Standalone live interview session owned by a teacher/admin, independent of Exam and ExamAttempt.
@@ -53,4 +59,62 @@ public class InterviewSession extends BaseEntity {
 
     @Column(name = "allow_question_navigation", nullable = false)
     private Boolean allowQuestionNavigation = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "room_mode", length = 20)
+    private InterviewRoomMode roomMode = InterviewRoomMode.ONE_TO_ONE;
+
+    @Column(name = "active_question_id")
+    private Long activeQuestionId;
+
+    @Column(name = "pushed_question_ids", length = 2000)
+    private String pushedQuestionIds;
+
+    public InterviewRoomMode getEffectiveRoomMode() {
+        return roomMode != null ? roomMode : InterviewRoomMode.ONE_TO_ONE;
+    }
+
+    public List<Long> getEffectivePushedQuestionIds() {
+        Set<Long> parsed = new LinkedHashSet<>();
+        if (pushedQuestionIds != null && !pushedQuestionIds.isBlank()) {
+            for (String token : pushedQuestionIds.split(",")) {
+                String trimmed = token.trim();
+                if (!trimmed.isEmpty()) {
+                    try {
+                        parsed.add(Long.parseLong(trimmed));
+                    } catch (NumberFormatException ignored) {
+                        // Ignore malformed tokens safely
+                    }
+                }
+            }
+        }
+        if (parsed.isEmpty() && activeQuestionId != null) {
+            parsed.add(activeQuestionId);
+        }
+        return new ArrayList<>(parsed);
+    }
+
+    public void setEffectivePushedQuestionIds(Collection<Long> ids) {
+        Set<Long> clean = new LinkedHashSet<>();
+        if (ids != null) {
+            for (Long id : ids) {
+                if (id != null && id > 0) {
+                    clean.add(id);
+                }
+            }
+        }
+        if (clean.isEmpty()) {
+            this.pushedQuestionIds = null;
+            this.activeQuestionId = null;
+            return;
+        }
+        this.pushedQuestionIds = clean.stream()
+                .map(String::valueOf)
+                .collect(Collectors.joining(","));
+        Long last = null;
+        for (Long id : clean) {
+            last = id;
+        }
+        this.activeQuestionId = last;
+    }
 }
