@@ -25,6 +25,8 @@ public class SessionDTO extends BaseDTO {
     @NotNull(groups = OnCreate.class, message = "Class ID is required")
     Long classId;
 
+    Session.ContextSource contextSource;
+
     @NotNull(groups = OnCreate.class, message = "Topic ID is required")
     @Positive(message = "Topic ID must be positive")
     Long topicId;

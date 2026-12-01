@@ -98,6 +98,8 @@ public class SecurityConfig {
                     auth.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-audio/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-documents/**").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/certificates/verify/**").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/certificates/qr/**").permitAll();
                     auth.anyRequest().authenticated();
                 })
                 .exceptionHandling(ex -> ex

@@ -319,13 +319,13 @@ export const LocationTree: React.FC<LocationTreeProps> = ({ onSelectLocation }) 
           <li key={node.id} className="text-xs select-none">
             <div
               onClick={() => handleNodeClick(node)}
-              className={`flex items-center justify-between px-2 py-1.5 rounded-md cursor-pointer transition-all group ${
+              className={`flex items-start justify-between px-2 py-1.5 rounded-md cursor-pointer transition-all group ${
                 isSelected
                   ? "bg-primary/15 text-primary font-semibold ring-1 ring-primary/30"
                   : "hover:bg-accent/70 text-foreground"
               }`}
             >
-              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <div className="flex items-start gap-1.5 min-w-0 flex-1">
                 {hasChildren || userList.length > 0 ? (
                   <button
                     type="button"
@@ -333,7 +333,7 @@ export const LocationTree: React.FC<LocationTreeProps> = ({ onSelectLocation }) 
                       e.stopPropagation();
                       setExpandedIds((p) => ({ ...p, [node.id]: !p[node.id] }));
                     }}
-                    className="p-0.5 hover:bg-background/80 rounded text-muted-foreground shrink-0"
+                    className="mt-0.5 p-0.5 hover:bg-background/80 rounded text-muted-foreground shrink-0"
                   >
                     <ChevronRight
                       className={`size-3.5 transition-transform duration-200 ${
@@ -347,21 +347,23 @@ export const LocationTree: React.FC<LocationTreeProps> = ({ onSelectLocation }) 
 
                 {hasChildren ? (
                   isExpanded ? (
-                    <FolderOpen className="size-4 text-amber-500 shrink-0" />
+                    <FolderOpen className="mt-0.5 size-4 text-amber-500 shrink-0" />
                   ) : (
-                    <Folder className="size-4 text-amber-500 shrink-0" />
+                    <Folder className="mt-0.5 size-4 text-amber-500 shrink-0" />
                   )
                 ) : (
-                  <MapPin className="size-4 text-emerald-500 shrink-0" />
+                  <MapPin className="mt-0.5 size-4 text-emerald-500 shrink-0" />
                 )}
 
-                <span className="truncate">{node.name}</span>
-                <span className="text-[10px] font-mono text-muted-foreground/80 shrink-0">
-                  ({node.code})
+                <span
+                  className="min-w-0 flex-1 whitespace-normal break-words leading-4"
+                  title={node.name}
+                >
+                  {node.name}
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0 ml-1">
+              <div className="mt-0.5 flex items-center gap-1.5 shrink-0 ml-1">
                 {userCount > 0 && (
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] bg-primary/10 text-primary border border-primary/20 font-medium">
                     <Users className="size-2.5" />
@@ -391,7 +393,9 @@ export const LocationTree: React.FC<LocationTreeProps> = ({ onSelectLocation }) 
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <UserIcon className="size-3 text-primary shrink-0" />
-                      <span className="font-medium text-foreground truncate">{usr.fullName}</span>
+                      <span className="font-medium text-foreground truncate" title={usr.fullName}>
+                        {usr.fullName}
+                      </span>
                     </div>
                     {usr.roleName && (
                       <span className="text-[9px] bg-background px-1.5 py-0.5 rounded border border-border text-primary shrink-0 ml-1">

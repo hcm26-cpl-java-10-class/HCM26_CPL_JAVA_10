@@ -97,6 +97,7 @@ export interface TopicDetailContentProps {
   onOutlineEditorOpenChange?: (open: boolean) => void;
   syllabusImportOpen?: boolean;
   onSyllabusImportOpenChange?: (open: boolean) => void;
+  onTopicUpdated?: (updated: TopicItem) => void;
   compact?: boolean;
 }
 
@@ -107,6 +108,7 @@ export function TopicDetailContent({
   onOutlineEditorOpenChange,
   syllabusImportOpen,
   onSyllabusImportOpenChange,
+  onTopicUpdated,
   compact = false,
 }: TopicDetailContentProps) {
   const [activeTab, setActiveTab] = useState<"syllabus" | "schedule">("syllabus");
@@ -305,7 +307,7 @@ export function TopicDetailContent({
                 />
                 <InfoRow
                   label="Total Sessions & Hours"
-                  value={`${totalSessions} Sessions • ${totalH} Hours (${totalH * 60} mins)`}
+                  value={`${totalSessions} Sessions • ${totalH} Hours (${Math.round(totalH * 60)} mins)`}
                 />
                 <InfoRow
                   label="Pass Criteria"
@@ -657,7 +659,7 @@ export function TopicDetailContent({
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
                     Structured into {chapters.length} Units &bull; {totalSessions} Sessions &bull;{" "}
-                    {totalH} Hours ({totalH * 60} mins)
+                    {totalH} Hours ({Math.round(totalH * 60)} mins)
                   </p>
                 </div>
                 {canUpdate && (
@@ -705,13 +707,19 @@ export function TopicDetailContent({
         onOpenChange={setIsOutlineOpen}
         topic={topic}
         onSaved={reloadSyllabus}
+        onTopicUpdated={onTopicUpdated}
       />
 
       <SyllabusImportDialog
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         targetTopic={topic}
-        onSuccess={reloadSyllabus}
+        onSuccess={(imported) => {
+          reloadSyllabus();
+          if (imported && imported.id === topic.id) {
+            onTopicUpdated?.(imported);
+          }
+        }}
       />
 
       <AssessmentSchemeDialog

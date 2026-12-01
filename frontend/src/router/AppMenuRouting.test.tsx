@@ -18,7 +18,9 @@ vi.mock("@/hooks/useSidebarMenus", () => ({ useActiveModuleGroups: () => ({
         { id: 1, name: "Training Management", modules: [
             { id: 1, title: "Training Programs", url: "/programs", requiredPermission: "PROGRAM_READ" },
             { id: 2, title: "Kế hoạch môn học lớp", url: "/class-setup", requiredPermission: "CLASS_READ" },
-            { id: 7, title: "Trainers", url: "/trainers", requiredPermission: "TRAINER_READ" }] },
+            { id: 7, title: "Trainers", url: "/trainers", requiredPermission: "TRAINER_READ" },
+            { id: 8, title: "Mock Interviews", url: "/interviews", requiredPermission: "INTERVIEW_READ" },
+            { id: 9, title: "Technical Groups", url: "/technical-groups", requiredPermission: "TECHNICAL_GROUP_READ" }] },
         { id: 2, name: "Subject Management", modules: [{ id: 3, title: "Subjects", url: "/subjects", requiredPermission: "SUBJECT_READ" }] },
         { id: 3, name: "Training Operations", modules: [{ id: 4, title: "Class List", url: "/classes", requiredPermission: "SESSION_READ" }] },
         { id: 4, name: "System Management", modules: [
@@ -33,7 +35,7 @@ vi.mock("@/components/layout/MainLayout", async () => {
     return { MainLayout: ({ children }: { children: ReactNode }) => <SidebarProvider><SidebarMenu /><main>{children}</main></SidebarProvider> };
 });
 
-const rights = ["USER_READ", "MENU_READ", "CLASS_READ", "CLASS_UPDATE", "SESSION_READ", "PROGRAM_READ", "SUBJECT_READ", "ASSIGNMENT_READ", "ENROLLMENT_READ", "AUDIT_READ", "TRAINER_READ"];
+const rights = ["USER_READ", "MENU_READ", "CLASS_READ", "CLASS_UPDATE", "SESSION_READ", "PROGRAM_READ", "SUBJECT_READ", "ASSIGNMENT_READ", "ENROLLMENT_READ", "AUDIT_READ", "TRAINER_READ", "TECHNICAL_GROUP_READ"];
 const cls = { id: 4, code: "INTERNAL_4", name: "Internal test class", traineeSource: "internal", status: "planning", program: "PROGRAM_4",
     startDate: "2030-06-01", endDate: "2030-09-01", plannedSize: 20, site: "HCM", classAdmin: "Admin", masterTrainer: "Trainer" };
 beforeEach(() => {
@@ -49,8 +51,14 @@ beforeEach(() => {
     fakeHttp.on("get", "/classes/4/setup", { classId: 4, classCode: cls.code, savedProgram: cls.program, masterTrainer: cls.masterTrainer,
         startDate: cls.startDate, endDate: cls.endDate, programLink: null, subjects: [], assignments: [] });
     fakeHttp.on("get", "/external/trainers", []);
+    fakeHttp.on("get", "/topics/active", []);
+    fakeHttp.on("get", "/technical-groups/active", []);
     fakeHttp.on("get", "/external/audits", []);
     fakeHttp.on("get", "/external/data-source", { sampleData: true });
+    fakeHttp.on("get", "/interviews/types", []);
+    fakeHttp.on("get", "/interviews/sessions", []);
+    fakeHttp.on("get", "/interviews/options/students", []);
+    fakeHttp.on("get", "/interviews/options/interviewers", []);
 });
 function renderApp(path: string, permissions = rights, role = "ADMIN") {
     window.history.replaceState({}, "", path);
@@ -65,12 +73,14 @@ function renderApp(path: string, permissions = rights, role = "ADMIN") {
 
 it.each([
     ["/trainers", "Trainers"],
+    ["/technical-groups", "Technical Groups"],
     ["/programs", "Training Programs"], ["/subjects", "Topics & Syllabus"],
     ["/classes", "Class"], ["/classes/4?tab=info", "Class"],
 ])("direct entry and refresh of %s renders the actual registered page instead of 404", async (path, label) => {
     const first = renderApp(path);
     expect(await screen.findByRole("link", { name: label })).toBeInTheDocument();
     if (path === "/trainers") expect(await screen.findByRole("heading", { name: "Trainer Management" })).toBeInTheDocument();
+    if (path === "/technical-groups") expect(await screen.findByRole("heading", { name: "Technical Groups" })).toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe(path);
     expect(screen.queryByText("Page Not Found")).not.toBeInTheDocument();
     first.unmount();
@@ -86,6 +96,17 @@ it("renders Class as a direct sidebar item without Class List submenu and naviga
     await waitFor(() => expect(window.location.pathname).toBe("/classes"));
 });
 
+it("renders a single unified Calendar sidebar item with Class Schedule and Weekly Timetable tabs", async () => {
+    const { user } = renderApp("/programs");
+    const calendarLink = await screen.findByRole("link", { name: "Calendar" });
+    expect(calendarLink).toHaveAttribute("href", "/calendar");
+    expect(screen.queryByRole("link", { name: "Weekly Timetable" })).not.toBeInTheDocument();
+    await user.click(calendarLink);
+    await waitFor(() => expect(window.location.pathname).toBe("/calendar"));
+    expect(await screen.findByRole("tab", { name: "Class Schedule" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Weekly Timetable" })).toBeInTheDocument();
+});
+
 it("navigates via the real Sidebar from Programs to Topics & Syllabus", async () => {
     const { user } = renderApp("/programs");
     const targetLink = await screen.findByRole("link", { name: "Topics & Syllabus" });
@@ -93,7 +114,16 @@ it("navigates via the real Sidebar from Programs to Topics & Syllabus", async ()
     await waitFor(() => expect(window.location.pathname).toBe("/subjects"));
 });
 
-it.each(["/programs", "/subjects", "/class-setup", "/menus", "/menu-groups"])("missing permissions at %s produce 403 rather than 404", async path => {
+it("opens Mock Interviews from the Training Management menu and displays its empty state", async () => {
+    const { user } = renderApp("/programs");
+    const interviewsLink = await screen.findByRole("link", { name: "Mock Interviews" });
+    await user.click(interviewsLink);
+    await waitFor(() => expect(window.location.pathname).toBe("/interviews"));
+    expect(await screen.findByRole("heading", { name: "Mock Interviews" })).toBeInTheDocument();
+    expect(await screen.findByText("No interviews yet")).toBeInTheDocument();
+});
+
+it.each(["/programs", "/subjects", "/technical-groups", "/class-setup", "/menus", "/menu-groups"])("missing permissions at %s produce 403 rather than 404", async path => {
     renderApp(path, [], "STAFF");
     expect(await screen.findByText("403")).toBeInTheDocument();
     expect(screen.queryByText("Page Not Found")).not.toBeInTheDocument();

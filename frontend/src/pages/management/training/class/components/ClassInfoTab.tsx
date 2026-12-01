@@ -3,9 +3,10 @@ import { useState, type ReactNode } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import type { ExternalClass } from "@/types";
-import { programLabel } from "@/utils/class.utils";
+import { classProgramLabel, trainingValue } from "./class-display";
 import { formatDate } from "@/utils/session.utils";
 import { ClassReadinessPanel } from "./ClassReadinessPanel";
+import { ClassApprovalPanel } from "./ClassApprovalPanel";
 
 interface InfoField {
     label: string;
@@ -24,43 +25,43 @@ export function ClassInfoTab({ classItem, onNavigate = () => {} }: { classItem: 
     const trainingProgram =
         classItem.trainingProgram ||
         classItem.program ||
-        (classItem.programId != null ? programLabel(classItem.programId) : undefined);
+        classProgramLabel(classItem.programId);
 
     const generalFields: InfoField[] = [
         // Row 1
-        { label: "Class Name", value: classItem.name || classItem.code },
-        { label: "Delivery Type", value: classItem.deliveryType },
-        { label: "Trainee Type", value: classItem.traineeType },
+        { label: "Tên lớp học", value: classItem.name || classItem.code },
+        { label: "Loại hình triển khai", value: trainingValue(classItem.deliveryType) },
+        { label: "Đối tượng", value: trainingValue(classItem.traineeType) },
         // Row 2
-        { label: "Format Type", value: classItem.formatType },
-        { label: "Skills", value: classItem.skills },
-        { label: "Training Program", value: trainingProgram },
+        { label: "Hình thức đào tạo", value: trainingValue(classItem.formatType) },
+        { label: "Kỹ năng", value: classItem.skills },
+        { label: "Chương trình đào tạo", value: trainingProgram },
         // Row 3
-        { label: "Site", value: classItem.site },
-        { label: "Location", value: classItem.location },
-        { label: "Expected Start Date", value: classItem.startDate ? formatDate(classItem.startDate) : undefined },
+        { label: "Khu vực", value: classItem.site },
+        { label: "Địa điểm", value: classItem.location },
+        { label: "Ngày bắt đầu dự kiến", value: classItem.startDate ? formatDate(classItem.startDate) : undefined },
         // Row 4
-        { label: "Expected End Date", value: classItem.endDate ? formatDate(classItem.endDate) : undefined },
+        { label: "Ngày kết thúc dự kiến", value: classItem.endDate ? formatDate(classItem.endDate) : undefined },
         {
-            label: "Planned Trainee No.",
+            label: "Sĩ số dự kiến",
             value: classItem.plannedSize != null ? String(classItem.plannedSize) : undefined,
         },
-        { label: "Subject Type", value: classItem.subjectType },
+        { label: "Loại môn học", value: classItem.subjectType },
         // Row 5
-        { label: "Planned Revenue", value: classItem.plannedRevenue },
-        { label: "Scope", value: classItem.scope },
-        { label: "Supplier/Partner", value: classItem.supplierPartner },
+        { label: "Doanh thu dự kiến", value: classItem.plannedRevenue },
+        { label: "Phạm vi", value: classItem.scope },
+        { label: "Nhà cung cấp/đối tác", value: classItem.supplierPartner },
         // Row 6
-        { label: "Key Program", value: classItem.keyProgram },
-        { label: "Global SE", value: classItem.globalSe },
-        { label: "Job Recommendation", value: classItem.jobRecommendation },
+        { label: "Chương trình trọng điểm", value: classItem.keyProgram },
+        { label: "Kỹ sư phần mềm toàn cầu", value: classItem.globalSe },
+        { label: "Giới thiệu việc làm", value: classItem.jobRecommendation },
     ];
 
     return (
         <div className="space-y-4">
             <Collapsible open={open} onOpenChange={setOpen} className="overflow-hidden rounded-lg border bg-card">
                 <CollapsibleTrigger className="flex w-full items-center justify-between bg-muted/30 px-4 py-3 text-left text-sm font-semibold hover:bg-muted/50">
-                    <span>General</span>
+                    <span>Thông tin chung</span>
                     <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
                 </CollapsibleTrigger>
 
@@ -84,6 +85,7 @@ export function ClassInfoTab({ classItem, onNavigate = () => {} }: { classItem: 
                 </CollapsibleContent>
             </Collapsible>
             <ClassReadinessPanel classItem={classItem} onNavigate={onNavigate} />
+            <ClassApprovalPanel key={classItem.id} classId={classItem.id} />
         </div>
     );
 }

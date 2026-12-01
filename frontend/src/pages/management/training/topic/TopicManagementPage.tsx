@@ -46,6 +46,7 @@ export default function TopicManagementPage() {
             topic={selectedTopic}
             onBack={() => setSelectedTopic(null)}
             onEdit={(topic) => setEditingTopic(topic)}
+            onTopicUpdated={(updated) => setSelectedTopic(updated)}
           />
         ) : (
           <TopicList onViewDetail={(topic) => setSelectedTopic(topic)} />
