@@ -130,7 +130,6 @@ import VerifyCertificatePage from "@/pages/student/VerifyCertificatePage";
 import EnrollmentLogPage from "@/pages/management/demo/enrollment/EnrollmentLogPage.tsx";
 import DepartmentManagementPage from "@/pages/management/demo/department";
 import CourseGradeDetailPage from "@/pages/student/CourseGradeDetailPage";
-import AuditLogPage from "@/pages/management/audit-log";
 import SecurityCenterPage from "@/pages/management/security";
 
 export interface RouteConfig {

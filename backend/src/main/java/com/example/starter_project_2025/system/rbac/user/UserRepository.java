@@ -181,19 +181,6 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
             """)
     List<User> findActiveUsersByRoleName(@Param("roleName") String roleName);
 
-    @Query("""
-    SELECT u.id
-    FROM User u
-    WHERE LOWER(CONCAT(
-        COALESCE(u.firstName, ''), ' ',
-        COALESCE(u.lastName, '')
-    )) LIKE LOWER(CONCAT('%', :keyword, '%'))
-       OR LOWER(COALESCE(u.firstName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-       OR LOWER(COALESCE(u.lastName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-       OR LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-    """)
-    List<Long> findIdsByActorName(@Param("keyword") String keyword);
-
     @Query("select distinct u from User u join u.roles role "
             + "where role.name = 'ADMIN' and u.isActive = true")
     List<User> findActiveAdmins();

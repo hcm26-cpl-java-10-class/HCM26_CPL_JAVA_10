@@ -2,6 +2,8 @@ package com.example.starter_project_2025.system.auth.authentication;
 
 import com.example.starter_project_2025.exception.UnauthorizedException;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditService;
+import com.example.starter_project_2025.system.audit.AuditLogService;
+import com.example.starter_project_2025.system.audit.guard.SecurityAlertService;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.ChangePasswordRequest;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.TokenRequest;
 import com.example.starter_project_2025.system.auth.token.onetime.OneTimeTokenService;
@@ -52,6 +54,8 @@ class AuthFlowSecurityTest {
     @Mock TenantRepository tenantRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock AuthAuditService authAuditService;
+    @Mock AuditLogService auditLogService;
+    @Mock SecurityAlertService securityAlertService;
 
     @Mock JwtEncoder jwtEncoder;
     @Mock JwtDecoder jwtDecoder;
@@ -72,7 +76,9 @@ class AuthFlowSecurityTest {
                 roleRepository,
                 tenantRepository,
                 passwordEncoder,
-                authAuditService
+                authAuditService,
+                auditLogService,
+                securityAlertService
         );
         ReflectionTestUtils.setField(authService, "ssoJitProvisioningEnabled", true);
     }
