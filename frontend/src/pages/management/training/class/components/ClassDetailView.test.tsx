@@ -1241,4 +1241,185 @@ describe("ClassDetailView & TraineeListTab", () => {
         );
         expect(within(view).getByLabelText("Capstone score for Hoàng Phương Bình")).toBeEnabled();
     }, 20000);
+
+    it("enforces All-or-Nothing Excel import preview on Topic Mark: blocks entire file on out-of-range/duplicate rows and commits atomically when 100% valid", async () => {
+        let topicMarksDb = {
+            classId: 2,
+            passThreshold: 6.0,
+            topics: [
+                {
+                    code: "JAVA_CORE",
+                    name: "Java Core & OOP",
+                    title: "1. [JAVA_CORE] Java Core & OOP",
+                    totalWeight: 100,
+                    weightValid: true,
+                    columns: [
+                        { key: "assessment_101", name: "Quiz", weight: 20 },
+                        { key: "assessment_102", name: "Lab Practice", weight: 30 },
+                        { key: "assessment_103", name: "Final Practical", weight: 50 },
+                    ],
+                    recordsByTraineeId: {
+                        "101": {
+                            traineeId: 101,
+                            componentScores: { assessment_101: 7.0, assessment_102: 7.0, assessment_103: 7.0 },
+                            totalGpa: 7.0,
+                            passed: true,
+                        },
+                        "102": {
+                            traineeId: 102,
+                            componentScores: { assessment_101: 6.0, assessment_102: 6.0, assessment_103: 6.0 },
+                            totalGpa: 6.0,
+                            passed: true,
+                        },
+                    } as Record<
+                        string,
+                        {
+                            traineeId: number;
+                            componentScores: Record<string, number>;
+                            totalGpa: number;
+                            passed: boolean;
+                        }
+                    >,
+                },
+            ],
+        };
+
+        fakeHttp.on("get", "/external/classes/2/topic-marks", () => topicMarksDb);
+        fakeHttp.on("put", "/external/classes/2/topic-marks", (call: RecordedCall) => {
+            const payload = call.data as {
+                recordsByTraineeId: Record<string, { componentScores: Record<string, number> }>;
+            };
+            const updated = { ...topicMarksDb.topics[0].recordsByTraineeId };
+            for (const [tid, rec] of Object.entries(payload.recordsByTraineeId)) {
+                updated[tid] = {
+                    traineeId: Number(tid),
+                    componentScores: rec.componentScores,
+                    totalGpa: 9.0,
+                    passed: true,
+                };
+            }
+            topicMarksDb = {
+                ...topicMarksDb,
+                topics: [{ ...topicMarksDb.topics[0], recordsByTraineeId: updated }],
+            };
+            return topicMarksDb;
+        });
+
+        const buildExcelFile = (rows: unknown[][], filename: string) => {
+            const ws = XLSX.utils.aoa_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Topic Mark Template");
+            const data = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+            return new File([data], filename, {
+                type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            });
+        };
+
+        serverTraineesState = getMockTraineesByClass(2).slice(0, 2);
+
+        const { user } = renderClassFlow("/classes/2");
+        await screen.findByText("Hoàng Phương Bình");
+
+        await user.click(screen.getByRole("button", { name: "Điểm chuyên đề" }));
+        const view = await screen.findByTestId("topic-mark-view");
+        const topicSelect = within(view).getByLabelText("Topic Code") as HTMLSelectElement;
+        await waitFor(() => expect(topicSelect.value).toBe("JAVA_CORE"));
+
+        // 1. Click "Nhập điểm" -> opens All-or-Nothing Preview Modal
+        await user.click(within(view).getByRole("button", { name: /nhập điểm/i }));
+        const importDialog = await screen.findByRole("dialog", {
+            name: /Nhập điểm chuyên đề từ Excel \(JAVA_CORE\)/i,
+        });
+        const confirmBtn = within(importDialog).getByTestId("confirm-topic-import-btn");
+        expect(confirmBtn).toBeDisabled();
+
+        // 2a. Upload workbook with altered Full Name ("thanh tú" paired with Account "binhhp1"), out-of-range score (15), and duplicate trainee -> ENTIRE file rejected!
+        const invalidFile = buildExcelFile(
+            [
+                [
+                    "No",
+                    "Full Name",
+                    "Personal Email",
+                    "Account",
+                    "Topic Code",
+                    "Quiz (20%)",
+                    "Lab Practice (30%)",
+                    "Final Practical (50%)",
+                ],
+                [1, "thanh tú", "", "binhhp1", "JAVA_CORE", 9, 9, 9],
+                [2, "Trần Việt Anh", "", "anhtv2", "JAVA_CORE", 15, 8, 8],
+                [3, "Hoàng Phương Bình", "", "binhhp1", "JAVA_CORE", 8, 8, 8],
+            ],
+            "invalid_marks.xlsx",
+        );
+
+        await user.upload(within(importDialog).getByLabelText("Chọn tệp điểm"), invalidFile);
+        const rejectedBanner1 = await within(importDialog).findByTestId("topic-import-rejected-banner");
+        expect(rejectedBanner1).toBeInTheDocument();
+        expect(within(importDialog).getByTestId("topic-import-summary")).toHaveTextContent(
+            /Tổng số dòng: 3\/2 · Hợp lệ: 0 · Không hợp lệ: 3 · Trùng lặp: 1/,
+        );
+        expect(within(importDialog).getByRole("table", { name: "Xem trước bảng điểm nhập" })).toHaveTextContent(
+            /Họ tên 'thanh tú' không khớp với hồ sơ lớp/i,
+        );
+        expect(confirmBtn).toBeDisabled();
+        expect(fakeHttp.callsTo("put", "/external/classes/2/topic-marks")).toHaveLength(0);
+
+        // 2b. Upload workbook with missing trainee (only 1 of 2 trainees present) -> rejected due to incomplete class roster!
+        const missingRowFile = buildExcelFile(
+            [
+                [
+                    "No",
+                    "Full Name",
+                    "Personal Email",
+                    "Account",
+                    "Topic Code",
+                    "Quiz (20%)",
+                    "Lab Practice (30%)",
+                    "Final Practical (50%)",
+                ],
+                [1, "Hoàng Phương Bình", "", "binhhp1", "JAVA_CORE", 9, 9, 9],
+            ],
+            "missing_trainee.xlsx",
+        );
+
+        await user.upload(within(importDialog).getByLabelText("Chọn tệp điểm"), missingRowFile);
+        const rejectedBanner2 = await within(importDialog).findByTestId("topic-import-rejected-banner");
+        expect(rejectedBanner2).toHaveTextContent(/Thiếu 1\/2 học viên/);
+        expect(confirmBtn).toBeDisabled();
+        expect(fakeHttp.callsTo("put", "/external/classes/2/topic-marks")).toHaveLength(0);
+
+        // 3. Upload 100% valid workbook with all 2 trainees & matching identities -> ready banner appears, confirm button enables & persists atomically
+        const validFile = buildExcelFile(
+            [
+                [
+                    "No",
+                    "Full Name",
+                    "Personal Email",
+                    "Account",
+                    "Topic Code",
+                    "Quiz (20%)",
+                    "Lab Practice (30%)",
+                    "Final Practical (50%)",
+                ],
+                [1, "Hoàng Phương Bình", "", "binhhp1", "JAVA_CORE", 9, 9, 9],
+                [2, "Trần Việt Anh", "", "anhtv2", "JAVA_CORE", 9, 9, 9],
+            ],
+            "valid_marks.xlsx",
+        );
+
+        await user.upload(within(importDialog).getByLabelText("Chọn tệp điểm"), validFile);
+        expect(await within(importDialog).findByTestId("topic-import-ready-banner")).toHaveTextContent(
+            /Cả 2 dòng học viên/,
+        );
+        expect(confirmBtn).toBeEnabled();
+
+        await user.click(confirmBtn);
+        await waitFor(() => {
+            const puts = fakeHttp.callsTo("put", "/external/classes/2/topic-marks");
+            expect(puts).toHaveLength(1);
+            expect((puts[0].data as { source: string }).source).toBe("excel_import");
+        });
+        expect(within(view).getByTestId("gpa-cell-101")).toHaveTextContent("9.0");
+    }, 20000);
 });

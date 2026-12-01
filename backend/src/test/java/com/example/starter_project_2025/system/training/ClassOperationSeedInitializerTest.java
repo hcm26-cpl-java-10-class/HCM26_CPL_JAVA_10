@@ -16,11 +16,14 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:class_op_seed_tests;DB_CLOSE_DELAY=-1",
-        "app.seed.training-operation.force-in-memory=true",
-        "app.scheduling.enabled=false"
-})
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "spring.datasource.url=jdbc:h2:mem:class_op_seed_tests;DB_CLOSE_DELAY=-1",
+                "app.seed.training-operation.force-in-memory=true",
+                "app.scheduling.enabled=false"
+        }
+)
 class ClassOperationSeedInitializerTest {
 
     @Autowired TrainingClassRepository trainingClassRepository;
@@ -103,8 +106,8 @@ class ClassOperationSeedInitializerTest {
 
         // Customize topic assessments to a 4-column schema (15% + 25% + 20% + 40% = 100%)
         List<Map<String, Object>> customAssessments = List.of(
-                new LinkedHashMap<>(Map.of("id", 9001, "name", "Quiz", "weightedNumber", 15, "quantity", 2, "changeStatus", "waiting")),
-                new LinkedHashMap<>(Map.of("id", 9002, "name", "Lab Practice", "weightedNumber", 25, "quantity", 3, "changeStatus", "waiting")),
+                new LinkedHashMap<>(Map.of("id", 9001, "name", "Quiz", "weightedNumber", 15, "quantity", 1, "changeStatus", "waiting")),
+                new LinkedHashMap<>(Map.of("id", 9002, "name", "Lab Practice", "weightedNumber", 25, "quantity", 1, "changeStatus", "waiting")),
                 new LinkedHashMap<>(Map.of("id", 9003, "name", "Midterm", "weightedNumber", 20, "quantity", 1, "changeStatus", "waiting")),
                 new LinkedHashMap<>(Map.of("id", 9004, "name", "Final", "weightedNumber", 40, "quantity", 1, "changeStatus", "waiting"))
         );
@@ -144,11 +147,20 @@ class ClassOperationSeedInitializerTest {
         assertEquals(Boolean.TRUE, rec1001.get("passed"));
         assertEquals(activitiesBefore + 1, activityRepository.findByTrainingClass_IdOrderByIdDesc(java01.getId()).size());
 
-        // Reject out-of-range score > 10.0
+        // Reject out-of-range score > 10.0 atomically (All-or-Nothing: valid trainee 1001 changes must NOT persist when trainee 1002 is invalid)
         assertThrows(BadRequestException.class, () -> operationDatabaseService.saveClassTopicMarks(java01.getId(), Map.of(
                 "topicCode", firstTopicCode,
+                "source", "excel_import",
                 "recordsByTraineeId", Map.of(
                         "1001", Map.of(
+                                "componentScores", Map.of(
+                                        "assessment_9001", 6.0,
+                                        "assessment_9002", 6.0,
+                                        "assessment_9003", 6.0,
+                                        "assessment_9004", 6.0
+                                )
+                        ),
+                        "1002", Map.of(
                                 "componentScores", Map.of(
                                         "assessment_9001", 11.5,
                                         "assessment_9002", 9.0,
@@ -158,6 +170,15 @@ class ClassOperationSeedInitializerTest {
                         )
                 )
         )));
+
+        double gpaAfterRejectedBatch = topicMarkRepository
+                .findByClassIdAndTopicCodeOrderByTraineeIdAsc(java01.getId(), firstTopicCode)
+                .stream()
+                .filter(m -> Long.valueOf(1001L).equals(m.getTraineeId()))
+                .findFirst()
+                .orElseThrow()
+                .getTotalGpa();
+        assertEquals(8.9, gpaAfterRejectedBatch, 0.01);
     }
 
     @Test
