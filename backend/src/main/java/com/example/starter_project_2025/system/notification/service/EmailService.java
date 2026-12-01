@@ -71,6 +71,32 @@ public class EmailService {
                 recipient.getTenantId(), recipient.getId(), NotificationCategory.EXAM, contextRef, idempotencyKey);
     }
 
+    public void sendInterviewInvitation(String sessionTitle,
+                                        LocalDateTime scheduledStart,
+                                        LocalDateTime expiresAt,
+                                        Integer durationMinutes,
+                                        String note,
+                                        User recipient) {
+        if (recipient == null || recipient.getEmail() == null) {
+            return;
+        }
+        String acceptLink = String.format("%s/invitations", frontendUrl);
+
+        List<Map.Entry<String, Object>> vars = new ArrayList<>();
+        vars.add(Map.entry("username", recipient.getFullName()));
+        vars.add(Map.entry("examTitle", "[Live Interview] " + sessionTitle));
+        vars.add(Map.entry("durationMinutes", durationMinutes != null ? durationMinutes : 30));
+        vars.add(Map.entry("startTime", formatDateTime(scheduledStart)));
+        vars.add(Map.entry("endTime", formatDateTime(expiresAt)));
+        vars.add(Map.entry("acceptLink", acceptLink));
+        vars.add(Map.entry("expiresAt", formatDateTime(expiresAt)));
+        vars.add(Map.entry("note", note == null ? "" : note));
+
+        String idempotencyKey = "interview.invitation.u" + recipient.getId() + "." + UUID.randomUUID().toString().substring(0, 8);
+        sendWithOutbox("[Lời mời Phỏng vấn] " + sessionTitle, recipient.getEmail(), EXAM_INVITATION_EMAIL, vars,
+                recipient.getTenantId(), recipient.getId(), NotificationCategory.EXAM, null, idempotencyKey);
+    }
+
     public void sendBatchExamInvitations(List<Invitation> invitations) {
         for (Invitation invitation : invitations) {
             if (invitation.getUser() != null) {

@@ -26,8 +26,12 @@ vi.mock("@/api", () => ({
     interviewSessionApi: {
         listTeachingSessions: vi.fn(),
         listStudentSessions: vi.fn(),
+        listMyInvitations: vi.fn(),
         createSession: vi.fn(),
         resolveByCode: vi.fn(),
+        joinByCode: vi.fn(),
+        acceptInvitation: vi.fn(),
+        rejectInvitation: vi.fn(),
         cancelSession: vi.fn(),
     },
     questionApi: {
@@ -51,6 +55,7 @@ describe("Phase C — Live Interview Landing & Create Flow", () => {
         vi.clearAllMocks();
         vi.mocked(interviewSessionApi.listTeachingSessions).mockResolvedValue([]);
         vi.mocked(interviewSessionApi.listStudentSessions).mockResolvedValue([]);
+        vi.mocked(interviewSessionApi.listMyInvitations).mockResolvedValue([]);
         vi.mocked(questionApi.getPage).mockResolvedValue({
             content: [
                 {

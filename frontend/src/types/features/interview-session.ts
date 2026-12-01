@@ -144,3 +144,77 @@ export interface InterviewJoinResponseDTO {
 export interface JoinInterviewByCodeRequest {
     roomCode: string;
 }
+
+export type InterviewInvitationSource = "EMAIL" | "USER" | "COURSE" | "DEPARTMENT";
+
+export type InterviewBatchInviteOutcome =
+    | "INVITED"
+    | "SKIPPED"
+    | "EMAIL_NOT_REGISTERED"
+    | "FAILED";
+
+export interface InterviewInvitationDTO {
+    id: number;
+    sessionId: number;
+    sessionTitle: string;
+    sessionDescription: string | null;
+    ownerName: string;
+    sessionStatus: InterviewSessionStatus;
+    roomCode: string | null;
+    joinPath: string | null;
+    scheduledStart: string | null;
+    scheduledEnd: string | null;
+    durationMinutes: number | null;
+    studentId: number | null;
+    studentName: string;
+    studentEmail: string;
+    status: InterviewInvitationStatus;
+    invitationSource: InterviewInvitationSource;
+    sourceCourseId: number | null;
+    sourceDepartmentId: number | null;
+    note: string | null;
+    sentAt: string | null;
+    acceptedAt: string | null;
+    rejectedAt: string | null;
+    revokedAt: string | null;
+    revokedReason: string | null;
+    expiresAt: string | null;
+    createdAt: string | null;
+}
+
+export interface InterviewInviteEmailsRequest {
+    emails: string[];
+    note?: string;
+    expiresAt?: string;
+}
+
+export interface InterviewInviteUsersRequest {
+    userIds: number[];
+    note?: string;
+    expiresAt?: string;
+}
+
+export interface InterviewInviteGroupRequest {
+    targetId: number;
+    userIds?: number[];
+    note?: string;
+    expiresAt?: string;
+}
+
+export interface InterviewBatchInviteItemDTO {
+    email: string | null;
+    userId: number | null;
+    fullName: string | null;
+    invitationId: number | null;
+    status: InterviewBatchInviteOutcome;
+    reason: string;
+}
+
+export interface InterviewBatchInviteResponseDTO {
+    totalRequested: number;
+    invitedCount: number;
+    skippedCount: number;
+    notRegisteredCount: number;
+    failedCount: number;
+    items: InterviewBatchInviteItemDTO[];
+}

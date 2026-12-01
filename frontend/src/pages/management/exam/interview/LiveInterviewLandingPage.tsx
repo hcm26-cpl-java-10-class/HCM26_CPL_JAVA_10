@@ -8,6 +8,7 @@ import {
     Copy,
     KeyRound,
     LoaderCircle,
+    Mail,
     Plus,
     RefreshCw,
     Search,
@@ -40,6 +41,7 @@ import { StudentLiveInterviewContent } from "@/pages/student/StudentLiveIntervie
 import { STUDENT_ROLE, normalizeRole } from "@/utils/rbac.utils";
 import { getErrorMessage } from "../examConfig";
 import { CreateInterviewModal } from "./components/CreateInterviewModal";
+import { InterviewInviteModal } from "./components/InterviewInviteModal";
 import {
     SESSION_STATUS_META,
     buildAbsoluteJoinUrl,
@@ -62,6 +64,7 @@ export default function LiveInterviewLandingPage() {
     const [resolvedPreview, setResolvedPreview] = useState<InterviewJoinResolveDTO | null>(null);
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [sessionToCancel, setSessionToCancel] = useState<InterviewSessionSummaryDTO | null>(null);
+    const [inviteTarget, setInviteTarget] = useState<{ id: number; title: string } | null>(null);
 
     const teachingQuery = useQuery({
         queryKey: ["interview-sessions-teaching"],
@@ -429,8 +432,23 @@ export default function LiveInterviewLandingPage() {
                                                 </div>
                                             )}
 
-                                            {canCancel && (
-                                                <div className="flex justify-end border-t pt-2.5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 text-xs"
+                                                    onClick={() =>
+                                                        setInviteTarget({
+                                                            id: session.id,
+                                                            title: session.title,
+                                                        })
+                                                    }
+                                                >
+                                                    <Mail className="mr-1 size-3.5" />
+                                                    Invite / Manage
+                                                </Button>
+                                                {canCancel && (
                                                     <Button
                                                         type="button"
                                                         size="sm"
@@ -441,8 +459,8 @@ export default function LiveInterviewLandingPage() {
                                                         <Ban className="mr-1 size-3.5" />
                                                         Cancel Session
                                                     </Button>
-                                                </div>
-                                            )}
+                                                )}
+                                            </div>
                                         </CardContent>
                                     </Card>
                                 );
@@ -455,6 +473,18 @@ export default function LiveInterviewLandingPage() {
             <CreateInterviewModal
                 open={createOpen}
                 onOpenChange={setCreateOpen}
+                onInviteClick={(created) =>
+                    setInviteTarget({ id: created.id, title: created.title })
+                }
+            />
+
+            <InterviewInviteModal
+                open={inviteTarget !== null}
+                onOpenChange={(open) => {
+                    if (!open) setInviteTarget(null);
+                }}
+                sessionId={inviteTarget?.id ?? null}
+                sessionTitle={inviteTarget?.title ?? ""}
             />
 
             <Dialog

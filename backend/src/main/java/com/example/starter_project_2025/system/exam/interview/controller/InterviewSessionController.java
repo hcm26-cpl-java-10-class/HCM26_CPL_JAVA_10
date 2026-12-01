@@ -111,4 +111,14 @@ public class InterviewSessionController {
         sessionService.leaveSession(sessionId, principal);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/{sessionId}/my-participation")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Restore the current student's existing participant state for a joined interview session")
+    public ResponseEntity<InterviewJoinResponseDTO> getMyParticipation(
+            @PathVariable Long sessionId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(sessionService.getMyParticipation(sessionId, principal));
+    }
 }

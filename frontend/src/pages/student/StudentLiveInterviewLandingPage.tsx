@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertCircle,
     ArrowRight,
@@ -33,6 +33,7 @@ import {
 
 export function StudentLiveInterviewContent() {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const [codeInput, setCodeInput] = useState("");
     const [resolvedRoom, setResolvedRoom] = useState<InterviewJoinResolveDTO | null>(null);
     const [resolveError, setResolveError] = useState<string | null>(null);
@@ -41,6 +42,60 @@ export function StudentLiveInterviewContent() {
         queryKey: ["interview-sessions-student"],
         queryFn: () => interviewSessionApi.listStudentSessions(),
         retry: false,
+    });
+
+    const myInvitationsQuery = useQuery({
+        queryKey: ["student-interview-invitations"],
+        queryFn: () => interviewSessionApi.listMyInvitations(),
+        retry: false,
+    });
+
+    const invitationBySessionId = useMemo(() => {
+        const map = new Map<number, number>();
+        for (const inv of myInvitationsQuery.data ?? []) {
+            if (inv.status === "PENDING") {
+                map.set(inv.sessionId, inv.id);
+            }
+        }
+        return map;
+    }, [myInvitationsQuery.data]);
+
+    const joinMutation = useMutation({
+        mutationFn: (roomCode: string) => interviewSessionApi.joinByCode({ roomCode }),
+        onSuccess: (joined) => {
+            queryClient.invalidateQueries({ queryKey: ["interview-sessions-student"] });
+            toast.success("Entered the interview waiting room.");
+            navigate(`/student/interviews/${joined.sessionId}`);
+        },
+        onError: (err) => {
+            toast.error(getErrorMessage(err, "Unable to join this interview session."));
+        },
+    });
+
+    const acceptMutation = useMutation({
+        mutationFn: (invitationId: number) => interviewSessionApi.acceptInvitation(invitationId),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["interview-sessions-student"] });
+            queryClient.invalidateQueries({ queryKey: ["student-interview-invitations"] });
+            queryClient.invalidateQueries({ queryKey: ["student-invitations"] });
+            toast.success("Interview invitation accepted.");
+        },
+        onError: (err) => {
+            toast.error(getErrorMessage(err, "Unable to accept invitation."));
+        },
+    });
+
+    const rejectMutation = useMutation({
+        mutationFn: (invitationId: number) => interviewSessionApi.rejectInvitation(invitationId),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["interview-sessions-student"] });
+            queryClient.invalidateQueries({ queryKey: ["student-interview-invitations"] });
+            queryClient.invalidateQueries({ queryKey: ["student-invitations"] });
+            toast.success("Interview invitation rejected.");
+        },
+        onError: (err) => {
+            toast.error(getErrorMessage(err, "Unable to reject invitation."));
+        },
     });
 
     const resolveMutation = useMutation({
@@ -150,9 +205,35 @@ export function StudentLiveInterviewContent() {
                                         Interviewer: {resolvedRoom.ownerName || "Teacher"} · Scheduled:{" "}
                                         {formatInterviewDateTime(resolvedRoom.scheduledStart)}
                                     </p>
-                                    <p className="rounded border bg-background px-2.5 py-1.5 text-muted-foreground">
-                                        Room access verified ({resolvedRoom.roomCode}). Waiting queue and live WebRTC room navigation will be connected in Phase D/E.
-                                    </p>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                        <span className="text-muted-foreground">
+                                            Room access verified ({resolvedRoom.roomCode || extractRoomCodeInput(codeInput)}).
+                                        </span>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            disabled={joinMutation.isPending}
+                                            onClick={() =>
+                                                joinMutation.mutate(
+                                                    resolvedRoom.roomCode ||
+                                                        extractRoomCodeInput(codeInput) ||
+                                                        "",
+                                                )
+                                            }
+                                        >
+                                            {joinMutation.isPending ? (
+                                                <>
+                                                    <LoaderCircle className="mr-1.5 size-3.5 animate-spin" />
+                                                    Joining...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    Join Waiting Room
+                                                    <ArrowRight className="ml-1.5 size-3.5" />
+                                                </>
+                                            )}
+                                        </Button>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="space-y-2">
@@ -297,6 +378,95 @@ export function StudentLiveInterviewContent() {
                                                 </span>
                                             )}
                                         </div>
+
+                                        {(() => {
+                                            const pendingInvId = invitationBySessionId.get(session.id);
+                                            const isParticipating =
+                                                session.myParticipantStatus === "WAITING" ||
+                                                session.myParticipantStatus === "CALLED" ||
+                                                session.myParticipantStatus === "IN_INTERVIEW";
+                                            const canJoinWithCode =
+                                                session.myInvitationStatus === "ACCEPTED" &&
+                                                Boolean(session.roomCode) &&
+                                                session.status !== "CANCELLED" &&
+                                                session.status !== "COMPLETED";
+
+                                            if (
+                                                session.myInvitationStatus === "PENDING" &&
+                                                pendingInvId
+                                            ) {
+                                                return (
+                                                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-2.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            disabled={
+                                                                acceptMutation.isPending ||
+                                                                rejectMutation.isPending
+                                                            }
+                                                            onClick={() =>
+                                                                rejectMutation.mutate(pendingInvId)
+                                                            }
+                                                        >
+                                                            Reject
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            disabled={
+                                                                acceptMutation.isPending ||
+                                                                rejectMutation.isPending
+                                                            }
+                                                            onClick={() =>
+                                                                acceptMutation.mutate(pendingInvId)
+                                                            }
+                                                        >
+                                                            Accept
+                                                        </Button>
+                                                    </div>
+                                                );
+                                            }
+
+                                            if (isParticipating) {
+                                                return (
+                                                    <div className="flex justify-end border-t pt-2.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                navigate(
+                                                                    `/student/interviews/${session.id}`,
+                                                                )
+                                                            }
+                                                        >
+                                                            Enter Waiting Room
+                                                            <ArrowRight className="ml-1.5 size-3.5" />
+                                                        </Button>
+                                                    </div>
+                                                );
+                                            }
+
+                                            if (canJoinWithCode && session.roomCode) {
+                                                return (
+                                                    <div className="flex justify-end border-t pt-2.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            disabled={joinMutation.isPending}
+                                                            onClick={() =>
+                                                                joinMutation.mutate(session.roomCode!)
+                                                            }
+                                                        >
+                                                            Join Room
+                                                            <ArrowRight className="ml-1.5 size-3.5" />
+                                                        </Button>
+                                                    </div>
+                                                );
+                                            }
+
+                                            return null;
+                                        })()}
                                     </CardContent>
                                 </Card>
                             );

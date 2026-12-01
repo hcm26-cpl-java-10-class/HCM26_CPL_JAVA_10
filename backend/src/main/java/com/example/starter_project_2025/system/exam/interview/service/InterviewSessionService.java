@@ -111,8 +111,7 @@ public class InterviewSessionService {
             if (session.getStatus() == InterviewSessionStatus.DRAFT) {
                 continue;
             }
-            boolean includeCode = part != null
-                    || (inv != null && inv.getStatus() == InterviewInvitationStatus.ACCEPTED);
+            boolean includeCode = canExposeRoomCodeToStudent(session, inv, part);
             result.add(toSummaryDto(
                     session,
                     inv != null ? inv.getStatus() : null,
@@ -145,8 +144,7 @@ public class InterviewSessionService {
             throw new AccessDeniedException("You do not have access to this interview session");
         }
 
-        boolean exposeRoomCode = part != null
-                || (inv != null && inv.getStatus() == InterviewInvitationStatus.ACCEPTED);
+        boolean exposeRoomCode = canExposeRoomCodeToStudent(session, inv, part);
         List<InterviewSessionQuestion> visibleQuestions = Boolean.TRUE.equals(session.getAllowQuestionNavigation())
                 ? questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(sessionId)
                 : List.of();
@@ -286,6 +284,40 @@ public class InterviewSessionService {
         }
         participantRepository.findBySession_IdAndStudent_IdAndIsActiveTrue(sessionId, user.getId())
                 .orElseThrow(() -> new AccessDeniedException("You are not a participant in this interview session"));
+    }
+
+    @Transactional(readOnly = true)
+    public InterviewJoinResponseDTO getMyParticipation(Long sessionId, UserPrincipal principal) {
+        User user = requireAuthenticatedUser(principal);
+        InterviewSession session = requireActiveSession(sessionId);
+
+        InterviewParticipant participant = participantRepository
+                .findBySession_IdAndStudent_IdAndIsActiveTrue(sessionId, user.getId())
+                .orElseThrow(() -> new AccessDeniedException("You have not joined this interview session yet"));
+
+        if (session.getStatus() == InterviewSessionStatus.CANCELLED) {
+            throw new BadRequestException("This interview session has been cancelled");
+        }
+        if (participant.getStatus() == InterviewParticipantStatus.CANCELLED) {
+            throw new AccessDeniedException("Your participation in this interview was cancelled");
+        }
+
+        List<InterviewSessionQuestion> questions = Boolean.TRUE.equals(session.getAllowQuestionNavigation())
+                ? questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(sessionId)
+                : List.of();
+
+        return new InterviewJoinResponseDTO(
+                session.getId(),
+                session.getTitle(),
+                session.getOwner() != null ? session.getOwner().getFullName() : "",
+                session.getRoomCode(),
+                session.getStatus(),
+                participant.getId(),
+                participant.getStatus(),
+                participant.getQueueOrder(),
+                Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
+                questions.stream().map(q -> toQuestionDto(q, false)).toList()
+        );
     }
 
     private InterviewParticipant createWaitingParticipant(
@@ -722,6 +754,26 @@ public class InterviewSessionService {
                 entity.getMaxScore(),
                 entity.getDisplayOrder()
         );
+    }
+
+    private boolean canExposeRoomCodeToStudent(
+            InterviewSession session,
+            InterviewInvitation inv,
+            InterviewParticipant part
+    ) {
+        if (session.getStatus() == InterviewSessionStatus.DRAFT
+                || session.getStatus() == InterviewSessionStatus.CANCELLED
+                || session.getStatus() == InterviewSessionStatus.COMPLETED) {
+            return false;
+        }
+        if (part != null
+                && part.getStatus() != InterviewParticipantStatus.CANCELLED
+                && part.getStatus() != InterviewParticipantStatus.COMPLETED) {
+            return true;
+        }
+        return inv != null
+                && inv.getStatus() == InterviewInvitationStatus.ACCEPTED
+                && (inv.getExpiresAt() == null || !inv.getExpiresAt().isBefore(LocalDateTime.now()));
     }
 
     private String normalizeCode(String raw) {

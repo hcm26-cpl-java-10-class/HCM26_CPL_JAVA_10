@@ -43,6 +43,7 @@ interface CreateInterviewModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onCreated?: (session: InterviewSessionDTO) => void;
+    onInviteClick?: (session: InterviewSessionDTO) => void;
 }
 
 type ModalStep = "info" | "questions" | "preview" | "created";
@@ -58,6 +59,7 @@ export function CreateInterviewModal({
     open,
     onOpenChange,
     onCreated,
+    onInviteClick,
 }: CreateInterviewModalProps) {
     const queryClient = useQueryClient();
     const { hasPermission } = usePermissions();
@@ -566,9 +568,24 @@ export function CreateInterviewModal({
                     )}
 
                     {step === "created" && (
-                        <Button type="button" onClick={() => handleClose(false)}>
-                            Done
-                        </Button>
+                        <>
+                            {createdSession && onInviteClick && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        const target = createdSession;
+                                        handleClose(false);
+                                        onInviteClick(target);
+                                    }}
+                                >
+                                    Invite Candidates
+                                </Button>
+                            )}
+                            <Button type="button" onClick={() => handleClose(false)}>
+                                Done
+                            </Button>
+                        </>
                     )}
                 </DialogFooter>
             </DialogContent>
