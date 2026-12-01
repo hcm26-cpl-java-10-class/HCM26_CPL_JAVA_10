@@ -44,9 +44,6 @@ import {
 
 type ViewMode = "grid" | "list";
 
-/** Nguồn hình ảnh hiển thị trên mỗi ô: webcam hoặc màn hình thi. */
-type StreamSource = "camera" | "screen";
-
 interface AttemptMediaState {
     media: ExamSupervisorMedia;
     status: string;
@@ -281,7 +278,7 @@ function PinButton({
 
 /**
  * Thẻ camera trong chế độ Grid.
- * Không tạo viewer connection riêng.
+ * Hiển thị màn hình thi của thí sinh, kèm webcam nhỏ ở góc trên phải.
  * Khi thí sinh vừa vi phạm (violation.recent) thẻ có viền đỏ xung quanh.
  */
 function StudentCameraCard({
@@ -289,7 +286,6 @@ function StudentCameraCard({
                                onSelect,
                                mediaState,
                                violation,
-                               source,
                                pinned,
                                onTogglePin,
                            }: {
@@ -297,19 +293,15 @@ function StudentCameraCard({
     onSelect: (attempt: SupervisorAttemptDTO) => void;
     mediaState?: AttemptMediaState;
     violation?: AttemptViolationInfo;
-    source: StreamSource;
     pinned: boolean;
     onTogglePin: () => void;
 }) {
     const streamStatus = mediaState?.status ?? "waiting";
     const cameraStream = mediaState?.media.camera ?? null;
     const screenStream = mediaState?.media.screen ?? null;
-    const showScreen = source === "screen";
-    const mainStream = showScreen ? screenStream : cameraStream;
     const isViolating = Boolean(violation?.recent);
 
     return (
-        // div thay vì button để chứa được nút ghim (button không lồng button).
         <div
             role="button"
             tabIndex={0}
@@ -332,73 +324,58 @@ function StudentCameraCard({
             )}
         >
             <div className="relative flex aspect-video items-center justify-center text-slate-300">
-                {mainStream ? (
+                {/* Màn hình thi (nền chính) */}
+                {screenStream ? (
                     <StreamVideo
-                        stream={mainStream}
-                        // Màn hình: giữ nguyên tỉ lệ để đọc được nội dung.
-                        className={cn(
-                            "h-full w-full",
-                            showScreen ? "object-contain" : "object-cover",
-                        )}
+                        stream={screenStream}
+                        className="h-full w-full object-contain"
                     />
                 ) : (
                     <div className="flex flex-col items-center gap-1.5 px-3 text-center">
                         <div className="rounded-full border border-white/15 bg-white/10 p-3">
-                            {showScreen ? (
-                                <MonitorOff className="h-5 w-5" />
-                            ) : (
-                                <VideoOff className="h-5 w-5" />
-                            )}
+                            <MonitorOff className="h-5 w-5" />
                         </div>
 
                         <span className="text-xs font-medium">
-                            {showScreen
-                                ? "Thí sinh chưa chia sẻ màn hình"
-                                : streamStatus === "error"
-                                    ? "Không thể kết nối camera"
-                                    : "Đang chờ luồng webcam"}
+                            {streamStatus === "error"
+                                ? "Không thể kết nối"
+                                : "Thí sinh chưa chia sẻ màn hình"}
                         </span>
                     </div>
                 )}
 
-                {/* Trạng thái luồng (trên trái) */}
+                {/* Webcam nhỏ (góc trên phải) */}
+                <div className="absolute right-2 top-2 aspect-[4/3] w-[26%] overflow-hidden rounded-lg border-2 border-white/40 bg-slate-900 shadow-lg">
+                    {cameraStream ? (
+                        <StreamVideo
+                            stream={cameraStream}
+                            className="h-full w-full object-cover"
+                        />
+                    ) : (
+                        <div
+                            title="Chưa có luồng webcam"
+                            className="flex h-full w-full items-center justify-center text-slate-400"
+                        >
+                            <VideoOff className="h-4 w-4" />
+                        </div>
+                    )}
+                </div>
+
+                {/* Trạng thái + nút ghim (trên trái) */}
                 <div className="absolute left-2 top-2 flex items-center gap-1.5">
                     <Badge className="border-0 bg-emerald-500 px-1.5 py-0 text-[10px] text-white hover:bg-emerald-500">
                         <span className="mr-1 h-1.5 w-1.5 rounded-full bg-white" />
-                        {mainStream ? "LIVE" : "Đang thi"}
+                        {screenStream || cameraStream ? "LIVE" : "Đang thi"}
                     </Badge>
 
-                    <span
-                        title={
-                            screenStream
-                                ? "Đang chia sẻ màn hình"
-                                : "Chưa chia sẻ màn hình"
-                        }
-                        className={cn(
-                            "flex h-5 w-5 items-center justify-center rounded-full text-white",
-                            screenStream ? "bg-emerald-600" : "bg-amber-500",
-                        )}
-                    >
-                        {screenStream ? (
-                            <Monitor className="h-3 w-3" />
-                        ) : (
-                            <MonitorOff className="h-3 w-3" />
-                        )}
-                    </span>
+                    <PinButton pinned={pinned} onToggle={onTogglePin} />
                 </div>
 
-                {/* Nút ghim (góc trên phải) */}
-                <PinButton
-                    pinned={pinned}
-                    onToggle={onTogglePin}
-                    className="absolute right-2 top-2"
-                />
-
-                {/* Cảnh báo vi phạm (cạnh nút ghim) */}
+                {/* Cảnh báo vi phạm (dưới trạng thái, bên trái) */}
                 {violation && (
                     <span
                         className={cn(
-                            "absolute right-10 top-2 flex max-w-[55%] items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white",
+                            "absolute left-2 top-10 flex max-w-[60%] items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white",
                             isViolating
                                 ? "animate-pulse bg-red-600"
                                 : "bg-amber-500",
@@ -493,7 +470,6 @@ function ViolationItem({
 
 export default function ExamSupervisorPage() {
     const [viewMode, setViewMode] = useState<ViewMode>("grid");
-    const [source, setSource] = useState<StreamSource>("camera");
     const [searchText, setSearchText] = useState("");
 
     const [selectedAttempt, setSelectedAttempt] =
@@ -782,33 +758,6 @@ export default function ExamSupervisorPage() {
                             )}
                         </div>
 
-                        {/* Chuyển nguồn hiển thị: webcam <-> màn hình thi */}
-                        <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-0.5">
-                            <Button
-                                size="sm"
-                                className="h-8"
-                                variant={
-                                    source === "camera" ? "default" : "ghost"
-                                }
-                                onClick={() => setSource("camera")}
-                            >
-                                <Camera className="mr-1.5 h-4 w-4" />
-                                Webcam
-                            </Button>
-
-                            <Button
-                                size="sm"
-                                className="h-8"
-                                variant={
-                                    source === "screen" ? "default" : "ghost"
-                                }
-                                onClick={() => setSource("screen")}
-                            >
-                                <Monitor className="mr-1.5 h-4 w-4" />
-                                Màn hình thi
-                            </Button>
-                        </div>
-
                         <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-0.5">
                             <Button
                                 size="sm"
@@ -934,7 +883,7 @@ export default function ExamSupervisorPage() {
                                 <div
                                     className={
                                         viewMode === "grid"
-                                            ? // 4 khung / hàng, giống nhau cho cả webcam và màn hình
+                                            ? // 4 khung / hàng
                                             "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
                                             : "space-y-3"
                                     }
@@ -959,7 +908,6 @@ export default function ExamSupervisorPage() {
                                                             ]
                                                     }
                                                     violation={violation}
-                                                    source={source}
                                                     pinned={pinnedSet.has(
                                                         attempt.studentId,
                                                     )}
@@ -972,9 +920,11 @@ export default function ExamSupervisorPage() {
                                             );
                                         }
 
-                                        const camera =
+                                        const media =
                                             mediaByAttempt[attempt.attemptId]
-                                                ?.media[source] ?? null;
+                                                ?.media;
+                                        const screen = media?.screen ?? null;
+                                        const face = media?.camera ?? null;
 
                                         return (
                                             <div
@@ -1006,25 +956,23 @@ export default function ExamSupervisorPage() {
                                                         : "ring-1 ring-border hover:ring-primary/50",
                                                 )}
                                             >
-                                                <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-slate-950">
-                                                    {camera ? (
+                                                <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-slate-950">
+                                                    {screen ? (
                                                         <StreamVideo
-                                                            stream={camera}
-                                                            className={cn(
-                                                                "h-full w-full",
-                                                                source === "screen"
-                                                                    ? "object-contain"
-                                                                    : "object-cover",
-                                                            )}
+                                                            stream={screen}
+                                                            className="h-full w-full object-contain"
                                                         />
                                                     ) : (
                                                         <div className="flex h-full items-center justify-center text-slate-400">
-                                                            {source === "screen" ? (
-                                                                <MonitorOff className="h-5 w-5" />
-                                                            ) : (
-                                                                <VideoOff className="h-5 w-5" />
-                                                            )}
+                                                            <MonitorOff className="h-5 w-5" />
                                                         </div>
+                                                    )}
+
+                                                    {face && (
+                                                        <StreamVideo
+                                                            stream={face}
+                                                            className="absolute right-0.5 top-0.5 h-6 w-8 rounded border border-white/40 object-cover"
+                                                        />
                                                     )}
                                                 </div>
 
