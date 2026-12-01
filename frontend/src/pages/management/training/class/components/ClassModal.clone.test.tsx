@@ -5,6 +5,7 @@ import { grant } from "@/test/mocks";
 import { renderAt } from "@/test/render";
 import ClassListPage from "../ClassListPage";
 import { ClassModal } from "./ClassModal";
+import { chooseMasterTrainer } from "./classModalTestUtils";
 
 vi.mock("@/api/axios", () => import("@/test/mocks").then(m => m.axiosModule()));
 vi.mock("@/hooks/usePermissions", () => import("@/test/mocks").then(m => m.permissionsModule()));
@@ -24,7 +25,7 @@ beforeEach(() => {
     fakeHttp.on("get", "/classes/stats", { totalClasses: 1 });
     fakeHttp.on("get", "/programs", pageOf([{ id: 100, code: "FULLSTACK_JAVA", name: "Đào tạo Java", status: "ACTIVE", isActive: true }]));
     fakeHttp.on("get", "/users", pageOf([{ id: 1, name: "Quản lý mới" }]));
-    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Giảng viên mới", status: "ACTIVE", source: "INTERNAL" }]));
+    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Giảng viên mới", status: "ACTIVE", source: "INTERNAL" }]));
     fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
     fakeHttp.on("get", "/classes/code-suggestion", { code: "HCM26_FR_JAVA_02" });
     fakeHttp.on("post", "/classes", { ...source, id: 43, code: "HCM26_FR_JAVA_02", status: "planning" });
@@ -50,7 +51,7 @@ describe("Class duplication", () => {
         const { user } = renderAt(<ClassModal open onOpenChange={close} cloneSource={source} />, { route: "/classes" });
         await waitFor(() => expect(screen.getByLabelText(/^Mã lớp học/)).toHaveValue("HCM26_FR_JAVA_02"));
         await user.selectOptions(screen.getByLabelText(/^Quản lý lớp/), "1");
-        await user.selectOptions(screen.getByLabelText(/^Giảng viên chính/), "10");
+        await chooseMasterTrainer(user, "TR_10 — Giảng viên mới");
         fireEvent.change(screen.getByLabelText(/^Ngày bắt đầu/), { target: { value: "2026-12-01" } });
         fireEvent.change(screen.getByLabelText(/^Ngày kết thúc/), { target: { value: "2027-03-01" } });
         await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));

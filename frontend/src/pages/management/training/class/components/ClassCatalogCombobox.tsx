@@ -3,21 +3,27 @@ import { ChevronDown } from "lucide-react";
 import { nativeSelectClassName } from "@/components/common/NativeSelect";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import type { TrainingProgramItem } from "@/types/features/content";
+
+type CatalogOption = { id: number; code: string; name: string; version?: string | null };
 
 type Props = Pick<ComponentProps<"input">, "disabled" | "aria-busy" | "aria-invalid" | "aria-describedby"> & {
     id: string;
-    programs: TrainingProgramItem[];
-    selected?: TrainingProgramItem;
+    options: CatalogOption[];
+    selected?: CatalogOption;
     unavailableLabel?: string;
-    onSelect: (program: TrainingProgramItem) => void;
+    placeholder: string;
+    toggleLabel: string;
+    emptyMessage: string;
+    onSelect: (option: CatalogOption) => void;
 };
 
-function programLabel(program: TrainingProgramItem) {
-    return `${program.code} — ${program.name}${program.version ? ` · Phiên bản ${program.version}` : ""}`;
+function optionLabel(option: CatalogOption) {
+    return `${option.code} — ${option.name}${option.version ? ` · Phiên bản ${option.version}` : ""}`;
 }
 
-export function TrainingProgramCombobox({ id, programs, selected, unavailableLabel, onSelect, ...inputProps }: Props) {
+export function ClassCatalogCombobox({
+    id, options: catalog, selected, unavailableLabel, placeholder, toggleLabel, emptyMessage, onSelect, ...inputProps
+}: Props) {
     const anchor = useRef<HTMLDivElement>(null);
     const input = useRef<HTMLInputElement>(null);
     const [open, setOpen] = useState(false);
@@ -27,9 +33,9 @@ export function TrainingProgramCombobox({ id, programs, selected, unavailableLab
     const listId = `${id}-options`;
     const keyword = search?.trim().toLowerCase();
     const options = keyword
-        ? programs.filter(({ code, name }) => [code, name].some(text => text.toLowerCase().includes(keyword)))
-        : programs;
-    const activeIndex = options.findIndex(program => program.id === activeId);
+        ? catalog.filter(({ code, name }) => [code, name].some(text => text.toLowerCase().includes(keyword)))
+        : catalog;
+    const activeIndex = options.findIndex(option => option.id === activeId);
     const activeOptionId = expanded && activeIndex >= 0 ? `${listId}-${activeId}` : undefined;
 
     useEffect(() => {
@@ -63,8 +69,8 @@ export function TrainingProgramCombobox({ id, programs, selected, unavailableLab
         }
     }
 
-    function select(program: TrainingProgramItem) {
-        onSelect(program);
+    function select(option: CatalogOption) {
+        onSelect(option);
         changeOpen(false);
     }
 
@@ -84,8 +90,8 @@ export function TrainingProgramCombobox({ id, programs, selected, unavailableLab
                     aria-required="true"
                     autoComplete="off"
                     className={cn(nativeSelectClassName, "appearance-none pr-9 truncate placeholder:text-current")}
-                    placeholder="-- Chọn Chương trình đào tạo --"
-                    value={expanded && search !== null ? search : selected ? programLabel(selected) : unavailableLabel ?? ""}
+                    placeholder={placeholder}
+                    value={expanded && search !== null ? search : selected ? optionLabel(selected) : unavailableLabel ?? ""}
                     onClick={event => {
                         if (!expanded) {
                             event.currentTarget.select();
@@ -104,7 +110,7 @@ export function TrainingProgramCombobox({ id, programs, selected, unavailableLab
                     type="button"
                     tabIndex={-1}
                     disabled={inputProps.disabled}
-                    aria-label="Hiển thị danh sách chương trình đào tạo"
+                    aria-label={toggleLabel}
                     className="absolute inset-y-0 right-0 px-3 text-muted-foreground disabled:cursor-not-allowed"
                     onMouseDown={event => event.preventDefault()}
                     onClick={() => {
@@ -128,23 +134,23 @@ export function TrainingProgramCombobox({ id, programs, selected, unavailableLab
                 }}
             >
                 <ul id={listId} role="listbox" aria-labelledby={`${id}-label`} className="py-1">
-                    {options.map(program => (
+                    {options.map(option => (
                         <li
-                            key={program.id}
-                            id={`${listId}-${program.id}`}
+                            key={option.id}
+                            id={`${listId}-${option.id}`}
                             role="option"
-                            aria-selected={program.id === selected?.id}
-                            data-active={program.id === activeId}
+                            aria-selected={option.id === selected?.id}
+                            data-active={option.id === activeId}
                             className="cursor-pointer px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground data-[active=true]:bg-accent data-[active=true]:text-accent-foreground aria-selected:font-medium"
                             onMouseDown={event => event.preventDefault()}
-                            onClick={() => select(program)}
+                            onClick={() => select(option)}
                         >
-                            {programLabel(program)}
+                            {optionLabel(option)}
                         </li>
                     ))}
                 </ul>
                 {options.length === 0 &&
-                    <p role="status" className="px-3 pb-2 text-sm text-muted-foreground">Không tìm thấy chương trình đào tạo.</p>}
+                    <p role="status" className="px-3 pb-2 text-sm text-muted-foreground">{emptyMessage}</p>}
             </PopoverContent>
         </Popover>
     );
