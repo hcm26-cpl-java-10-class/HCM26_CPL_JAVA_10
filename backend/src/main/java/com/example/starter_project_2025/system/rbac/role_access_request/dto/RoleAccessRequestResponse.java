@@ -18,11 +18,8 @@ public record RoleAccessRequestResponse(
         String reviewerEmail,
         String reviewNote,
         LocalDateTime reviewedAt,
-        Long revokedById,
-        String revokedByName,
-        String revokedByEmail,
-        LocalDateTime revokedAt,
-        String revokeReason,
+        Integer durationDays,
+        LocalDateTime expiresAt,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 @Repository
 public interface RoleAccessRequestRepository extends
@@ -26,6 +27,26 @@ public interface RoleAccessRequestRepository extends
     List<RoleAccessRequest> findAllByRequester_IdAndStatus(
             Long requesterId,
             RoleAccessRequestStatus status
+    );
+
+    List<RoleAccessRequest> findAllByStatusAndExpiresAtLessThanEqual(
+            RoleAccessRequestStatus status,
+            LocalDateTime expiresAt
+    );
+
+    @Query("select case when count(request) > 0 then true else false end "
+            + "from RoleAccessRequest request "
+            + "where request.requester.id = :requesterId "
+            + "and request.requestedRole.id = :roleId "
+            + "and request.status = :status "
+            + "and request.id <> :excludedRequestId "
+            + "and (request.expiresAt is null or request.expiresAt > :now)")
+    boolean existsOtherActiveApproval(
+            @Param("requesterId") Long requesterId,
+            @Param("roleId") Long roleId,
+            @Param("status") RoleAccessRequestStatus status,
+            @Param("excludedRequestId") Long excludedRequestId,
+            @Param("now") LocalDateTime now
     );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
