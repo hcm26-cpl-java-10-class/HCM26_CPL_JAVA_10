@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { RbacTextarea } from "@/pages/management/rbac/components/RbacTextarea";
 import { cn } from "@/lib/utils";
 import { GENDER_OPTIONS, USER_STATUS_DOT_CLASS, USER_STATUS_OPTIONS, type FieldSchema, type RelationConfig } from "@/types";
 import { useQuery } from "@tanstack/react-query";
@@ -187,11 +187,11 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
           </div>
           <div className="md:col-span-2">
             <Field id="user-description" label="Mô tả" errors={errors.description}>
-              <Textarea
+              <RbacTextarea
                 id="user-description"
-                rows={4}
                 value={values.description}
                 placeholder="Ghi chú về người dùng"
+                className="w-full h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words"
                 onChange={(e) => onChange("description", e.target.value)}
               />
             </Field>

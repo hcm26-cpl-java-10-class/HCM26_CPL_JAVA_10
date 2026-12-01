@@ -143,6 +143,9 @@ export const LocationTree: React.FC<LocationTreeProps> = ({ onSelectLocation }) 
 
   const handleSaveLocation = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.description.length > 50) {
+      return setErrorMessage("Description must not exceed 50 characters.");
+    }
     if (!formData.name.trim() || !formData.code.trim()) {
       return setErrorMessage("Tên và mã vị trí không được để trống!");
     }

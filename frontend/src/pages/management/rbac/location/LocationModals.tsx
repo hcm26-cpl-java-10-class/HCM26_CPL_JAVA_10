@@ -1,4 +1,5 @@
 import React from "react";
+import { RbacTextarea } from "@/pages/management/rbac/components/RbacTextarea";
 import { X, AlertTriangle } from "lucide-react";
 
 interface ModalLocationNode {
@@ -32,7 +33,20 @@ export const LocationFormModal: React.FC<LocationFormModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const [descriptionLimitAttempted, setDescriptionLimitAttempted] = React.useState(false);
+  React.useEffect(() => {
+    if (formData.description.length < 50) setDescriptionLimitAttempted(false);
+  }, [formData.description]);
+
   if (!isOpen) return null;
+
+  const handleSubmit = (event: React.FormEvent) => {
+    if (descriptionLimitAttempted) {
+      event.preventDefault();
+      return;
+    }
+    onSubmit(event);
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -57,7 +71,7 @@ export const LocationFormModal: React.FC<LocationFormModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={onSubmit} className="space-y-3 text-xs">
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div>
             <label className="block mb-1 font-medium text-muted-foreground">Tên vị trí *</label>
             <input
@@ -94,18 +108,23 @@ export const LocationFormModal: React.FC<LocationFormModalProps> = ({
           </div>
           <div>
             <label className="block mb-1 font-medium text-muted-foreground">Mô tả vị trí</label>
-            <textarea
-              rows={2}
-              maxLength={50}
+            <RbacTextarea
+              characterLimit={50}
+              onLimitAttempt={setDescriptionLimitAttempted}
+              onValueClamp={(value) => setFormData((current) => ({ ...current, description: value }))}
               aria-describedby="location-description-count"
               placeholder="Mô tả ngắn gọn về chức năng của vị trí này..."
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="w-full bg-background border border-input p-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+              aria-invalid={descriptionLimitAttempted}
+              className={`w-full h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words bg-background border border-input p-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary ${descriptionLimitAttempted ? "border-destructive focus:ring-destructive" : ""}`}
             />
-            <p id="location-description-count" className="mt-1 text-right text-[10px] text-muted-foreground">
+            <p id="location-description-count" className={`mt-1 text-right text-[10px] ${descriptionLimitAttempted ? "text-destructive" : "text-muted-foreground"}`}>
               {formData.description.length}/50
             </p>
+            {descriptionLimitAttempted && (
+              <p className="mt-1 text-sm text-destructive" role="alert">Description must not exceed 50 characters.</p>
+            )}
           </div>
           <div>
             <label className="block mb-1 font-medium text-muted-foreground">Trạng thái</label>

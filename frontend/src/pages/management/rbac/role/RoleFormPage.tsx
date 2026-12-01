@@ -4,22 +4,20 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { MultiCombobox } from "@/pages/management/rbac/components/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { RbacTextarea } from "@/pages/management/rbac/components/RbacTextarea";
 import type { PermissionDTO } from "@/types/features/rbac/permission";
 import type { RoleDTO } from "@/types/features/rbac/role";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, Copy, FileText, Loader2, Save, Search } from "lucide-react";
+import { AlertCircle, ArrowLeft, Copy, FileText, Loader2, Save, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 type RoleFormMode = "create" | "edit" | "clone";
-type PermissionFilter = "all" | "selected" | "unselected";
-
 interface PermissionGroup {
   resource: string;
   label: string;
@@ -165,14 +163,10 @@ function RoleEditor({
     mode === "clone" && role?.name ? `Copy of ${role.name}` : role?.name ?? "",
   );
   const [description, setDescription] = useState(role?.description ?? "");
+  const [descriptionLimitAttempted, setDescriptionLimitAttempted] = useState(false);
   const [isActive, setIsActive] = useState(role?.isActive ?? true);
   const [selectedPermissionIds, setSelectedPermissionIds] = useState(
     () => [...new Set(initialPermissionIds.map(String))],
-  );
-  const [permissionSearch, setPermissionSearch] = useState("");
-  const [permissionFilter, setPermissionFilter] = useState<PermissionFilter>("all");
-  const [collapsedResources, setCollapsedResources] = useState<Set<string>>(
-    () => new Set(),
   );
   const [nameError, setNameError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -205,12 +199,12 @@ function RoleEditor({
       ),
     ),
   ).length;
-  const allExpanded =
-    permissionGroups.length > 0 &&
-    permissionGroups.every((group) => !collapsedResources.has(group.resource));
   const descriptionWordCount = description.trim()
     ? description.trim().split(/\s+/).length
     : 0;
+  const descriptionError = descriptionLimitAttempted
+    ? "Description must not exceed 1,000 characters."
+    : "";
 
   const mutation = useMutation({
     mutationFn: (payload: RoleDTO) =>
@@ -234,66 +228,21 @@ function RoleEditor({
     },
   });
 
-  const togglePermission = (id: string, checked: boolean) => {
-    setSelectedPermissionIds((current) => {
-      if (checked) return current.includes(id) ? current : [...current, id];
-      return current.filter((value) => value !== id);
-    });
-  };
-
-  const toggleGroup = (group: PermissionGroup, checked: boolean) => {
-    const groupIds = group.permissions
-      .map((permission) => permission.id)
-      .filter((permissionId): permissionId is number => permissionId != null)
-      .map(String);
-    setSelectedPermissionIds((current) => {
-      const next = new Set(current);
-      groupIds.forEach((permissionId) => {
-        if (checked) next.add(permissionId);
-        else next.delete(permissionId);
-      });
-      return [...next];
-    });
-  };
-
-  const toggleAllExpanded = () => {
-    setCollapsedResources(
-      allExpanded
-        ? new Set(permissionGroups.map((group) => group.resource))
-        : new Set(),
-    );
-  };
-
   const clearAll = () => setSelectedPermissionIds([]);
-
-  const filteredGroups = useMemo(() => {
-    const query = permissionSearch.trim().toLowerCase();
-    return permissionGroups
-      .map((group) => {
-        const moduleMatches =
-          !query ||
-          group.label.toLowerCase().includes(query) ||
-          group.resource.toLowerCase().includes(query);
-        const visiblePermissions = group.permissions.filter((permission) => {
-          const permissionIsSelected = selectedIds.has(String(permission.id));
-          const matchesFilter =
-            permissionFilter === "all" ||
-            (permissionFilter === "selected" && permissionIsSelected) ||
-            (permissionFilter === "unselected" && !permissionIsSelected);
-          const matchesSearch =
-            moduleMatches ||
-            `${permission.name ?? ""} ${permission.description ?? ""}`
-              .toLowerCase()
-              .includes(query);
-          return matchesFilter && matchesSearch;
-        });
-        return { ...group, visiblePermissions };
-      })
-      .filter((group) => group.visiblePermissions.length > 0);
-  }, [permissionFilter, permissionGroups, permissionSearch, selectedIds]);
+  const permissionOptions = useMemo(() => permissionGroups.flatMap((group) =>
+    group.permissions.map((permission) => ({
+      value: String(permission.id),
+      label: permission.name ?? `Permission ${permission.id}`,
+      keywords: permission.description ?? "",
+      group: `${group.label} (${group.resource})`,
+    })),
+  ), [permissionGroups]);
+  const selectedPermissions = permissions.filter((permission) => selectedIds.has(String(permission.id)));
+  const updatePermissionSelection = (next: string[]) => setSelectedPermissionIds([...new Set(next)]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (descriptionError) return;
     const trimmedName = name.trim();
     if (!trimmedName) {
       setNameError("Name is required.");
@@ -386,19 +335,22 @@ function RoleEditor({
             <div className="grid min-w-0 content-start gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="role-description">Description</Label>
-                <span className="text-xs tabular-nums text-muted-foreground">
+                <span className={`text-xs tabular-nums ${descriptionError ? "text-destructive" : "text-muted-foreground"}`}>
                   {descriptionWordCount} words · {description.length} / 1,000 characters
                 </span>
               </div>
-              <Textarea
+              <RbacTextarea
                 id="role-description"
                 value={description}
+                characterLimit={1000}
+                onLimitAttempt={setDescriptionLimitAttempted}
+                onValueClamp={setDescription}
                 onChange={(event) => setDescription(event.target.value)}
-                maxLength={1000}
-                rows={4}
                 placeholder="Describe the responsibilities and access scope of this role."
-                className="min-w-0 resize-y"
+                aria-invalid={Boolean(descriptionError)}
+                className={`w-full max-w-2xl h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words ${descriptionError ? "border-destructive focus-visible:ring-destructive" : ""}`}
               />
+              {descriptionError && <p className="text-sm text-destructive" role="alert">{descriptionError}</p>}
             </div>
           </CardContent>
         </Card>
@@ -417,123 +369,36 @@ function RoleEditor({
           </CardHeader>
           <CardContent className="grid min-w-0 gap-4">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[min(100%,16rem)] flex-1">
-                <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  aria-label="Search module or permission"
-                  placeholder="Search module or permission..."
-                  value={permissionSearch}
-                  onChange={(event) => setPermissionSearch(event.target.value)}
-                  className="pl-9"
+              <div className="min-w-[min(100%,18rem)] flex-1">
+                <MultiCombobox
+                  options={permissionOptions}
+                  values={selectedPermissionIds}
+                  onValuesChange={updatePermissionSelection}
+                  placeholder="Search and select permissions..."
+                  searchPlaceholder="Search name, resource, or description..."
+                  disabled={mutation.isPending}
+                  aria-label="Assigned permissions"
                 />
               </div>
-              <div className="flex rounded-lg border p-1" role="group" aria-label="Permission filter">
-                {([
-                  ["all", "All"],
-                  ["selected", "Selected only"],
-                  ["unselected", "Unselected"],
-                ] as const).map(([value, label]) => (
-                  <Button
-                    key={value}
-                    type="button"
-                    size="sm"
-                    variant={permissionFilter === value ? "secondary" : "ghost"}
-                    aria-pressed={permissionFilter === value}
-                    onClick={() => setPermissionFilter(value)}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              <Button type="button" variant="outline" size="sm" onClick={toggleAllExpanded}>
-                {allExpanded ? <ChevronDown /> : <ChevronRight />}
-                {allExpanded ? "Collapse All" : "Expand All"}
-              </Button>
               {selectedPermissionCount > 0 && (
-                <Button type="button" variant="ghost" size="sm" onClick={clearAll}>
-                  Clear All
-                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={clearAll}>Clear All</Button>
               )}
             </div>
-
-            {filteredGroups.length === 0 ? (
-              <p className="rounded-lg border p-5 text-sm text-muted-foreground">
-                No permissions match the current filters.
-              </p>
-            ) : (
-              <div className="grid min-w-0 gap-4 md:grid-cols-2">
-                {filteredGroups.map((group) => {
-                  const groupIds = group.permissions
-                    .map((permission) => permission.id)
-                    .filter((permissionId): permissionId is number => permissionId != null)
-                    .map(String);
-                  const groupSelectedCount = groupIds.filter((id) => selectedIds.has(id)).length;
-                  const isGroupSelected = groupIds.length > 0 && groupSelectedCount === groupIds.length;
-                  const isGroupExpanded = !collapsedResources.has(group.resource);
-
-                  return (
-                    <Card key={group.resource} className="min-w-0 gap-0 overflow-hidden py-0 shadow-none">
-                      <CardHeader className="flex grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b bg-muted/30 px-4 py-3">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 shrink-0"
-                            aria-label={`${isGroupExpanded ? "Collapse" : "Expand"} ${group.label}`}
-                            onClick={() => setCollapsedResources((current) => {
-                              const next = new Set(current);
-                              if (next.has(group.resource)) next.delete(group.resource);
-                              else next.add(group.resource);
-                              return next;
-                            })}
-                          >
-                            {isGroupExpanded ? <ChevronDown /> : <ChevronRight />}
-                          </Button>
-                          <div className="min-w-0">
-                            <CardTitle className="truncate text-sm">{group.label}</CardTitle>
-                            <CardDescription className="text-xs">
-                              {groupSelectedCount} / {group.permissions.length} selected
-                            </CardDescription>
-                          </div>
-                        </div>
-                        <Label className="flex shrink-0 items-center gap-2 text-xs font-medium">
-                          <Checkbox
-                            checked={isGroupSelected}
-                            onCheckedChange={(checked) => toggleGroup(group, checked === true)}
-                            aria-label={`Select all permissions in ${group.label}`}
-                          />
-                          Select All
-                        </Label>
-                      </CardHeader>
-                      {isGroupExpanded && (
-                        <CardContent className="grid min-w-0 gap-2 p-4 sm:grid-cols-2">
-                          {group.visiblePermissions.map((permission) => {
-                            const permissionId = String(permission.id);
-                            return (
-                              <Label
-                                key={permissionId}
-                                className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md p-1 text-sm font-normal hover:bg-muted/50"
-                              >
-                                <Checkbox
-                                  checked={selectedIds.has(permissionId)}
-                                  onCheckedChange={(checked) =>
-                                    togglePermission(permissionId, checked === true)
-                                  }
-                                  className="mt-0.5"
-                                />
-                                <span className="min-w-0 break-all font-mono text-xs leading-5">
-                                  {permission.name}
-                                </span>
-                              </Label>
-                            );
-                          })}
-                        </CardContent>
-                      )}
-                    </Card>
-                  );
-                })}
+            {selectedPermissions.length > 0 ? (
+              <div className="flex flex-wrap gap-2" aria-label="Selected permissions">
+                {selectedPermissions.map((permission) => (
+                  <Badge key={permission.id} variant="secondary" className="max-w-full gap-1 py-1">
+                    <span className="max-w-64 truncate font-mono text-xs">{permission.name}</span>
+                    <button type="button" aria-label={`Remove ${permission.name} permission`}
+                      className="rounded-full p-0.5 hover:bg-background/70"
+                      onClick={() => updatePermissionSelection(selectedPermissionIds.filter((value) => value !== String(permission.id)))}>
+                      <X className="size-3" />
+                    </button>
+                  </Badge>
+                ))}
               </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No permissions assigned.</p>
             )}
           </CardContent>
         </Card>
