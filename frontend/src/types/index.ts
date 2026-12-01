@@ -20,6 +20,7 @@ export * from "./features/demo/certificate";
 export * from "./features/notification";
 export * from "./features/communication";
 export * from "./features/exam";
+export * from "./features/interview-session";
 export * from "./features/invitation";
 export * from "./features/menu/module";
 export * from "./features/menu/module_group";

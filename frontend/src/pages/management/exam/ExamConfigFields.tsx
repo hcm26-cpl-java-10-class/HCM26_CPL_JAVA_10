@@ -29,6 +29,8 @@ interface Props {
   editingExam?: ExamDTO | null;
   /** Show red errors under required fields (set after a failed save attempt). */
   showErrors?: boolean;
+  /** Extra field errors keyed by field name (client checks or server validation); shown in red. */
+  errors?: Record<string, string>;
   showCourseLink?: boolean;
   categoryOptions?: ExamCategory[];
 }
@@ -40,9 +42,9 @@ function SectionTitle({ children }: { children: string }) {
 }
 
 /** All fields of the exam form (shared by the Create dialog and the Edit tab). */
-export function ExamConfigFields({ title: newTitle, setTitle: setNewTitle, duration: newDuration, setDuration: setNewDuration, cfg, setCfg, editingExam, showErrors = false, showCourseLink = true, categoryOptions = EXAM_CATEGORY_OPTIONS }: Props) {
+export function ExamConfigFields({ title: newTitle, setTitle: setNewTitle, duration: newDuration, setDuration: setNewDuration, cfg, setCfg, editingExam, showErrors = false, errors, showCourseLink = true, categoryOptions = EXAM_CATEGORY_OPTIONS }: Props) {
   const locked = !!editingExam?.hasAttempts;
-  const fieldErrors = showErrors ? getRequiredFieldErrors(cfg) : {};
+  const fieldErrors: Record<string, string | undefined> = { ...(showErrors ? getRequiredFieldErrors(cfg) : {}), ...errors };
   const invalidClass = "border-destructive focus:ring-destructive focus-visible:ring-destructive";
   // Timing is set when inviting students, so the exam itself has no start/end time or late-submission rules.
 
@@ -52,17 +54,17 @@ export function ExamConfigFields({ title: newTitle, setTitle: setNewTitle, durat
         <label className="grid gap-2 text-sm font-medium sm:col-span-2">
           Course grade weight (%)
           <Input type="number" min={0} max={100} step="0.01" placeholder="e.g. 15"
-                 value={cfg.courseWeight} onChange={event => setCfg(c => ({ ...c, courseWeight: event.target.value }))} />
+                 value={cfg.courseWeight} onChange={event => setCfg(c => ({ ...c, courseWeight: event.target.value }))} /> {fieldErrors.courseWeight ? <span className="text-xs font-normal text-destructive">{fieldErrors.courseWeight}</span> : null}
           <span className="text-xs font-normal text-muted-foreground">This assessment's share of the final course grade. Set 0 for practice; leave blank if not configured. Linked assessments together must total 100% when the plan is complete.</span>
         </label>
         <label className="grid min-w-0 max-w-full gap-2 text-sm font-medium sm:col-span-2">
           Exam Title
-          <Input required maxLength={200} className="w-full min-w-0 max-w-full" value={newTitle} onChange={(event) => setNewTitle(event.target.value)} />
+          <Input required maxLength={200} aria-invalid={Boolean(fieldErrors.title)} className={cn("w-full min-w-0 max-w-full", fieldErrors.title && invalidClass)} value={newTitle} onChange={(event) => setNewTitle(event.target.value)} /> {fieldErrors.title ? <span className="text-xs font-normal text-destructive">{fieldErrors.title}</span> : null}
         </label>
 
         <label className="grid min-w-0 max-w-full gap-2 text-sm font-medium">
           Duration (minutes)
-          <Input required type="number" min={1} className="w-full min-w-0 max-w-full" value={newDuration} onChange={(event) => setNewDuration(event.target.value)} />
+          <Input required type="number" min={1} aria-invalid={Boolean(fieldErrors.durationMinutes)} className={cn("w-full min-w-0 max-w-full", fieldErrors.durationMinutes && invalidClass)} value={newDuration} onChange={(event) => setNewDuration(event.target.value)} /> {fieldErrors.durationMinutes ? <span className="text-xs font-normal text-destructive">{fieldErrors.durationMinutes}</span> : null}
         </label>
 
         <label className="grid min-w-0 max-w-full gap-2 text-sm font-medium">
@@ -193,7 +195,7 @@ export function ExamConfigFields({ title: newTitle, setTitle: setNewTitle, durat
           <SectionTitle>Scoring</SectionTitle>
           <label className="grid min-w-0 max-w-full gap-2 text-sm font-medium">
             Max Score
-            <Input type="number" min={0.01} step="0.01" placeholder="10" className="w-full min-w-0 max-w-full" value={cfg.maxScore} onChange={(event) => setCfg((c) => ({ ...c, maxScore: event.target.value }))} />
+            <Input type="number" min={0.01} step="0.01" placeholder="10" aria-invalid={Boolean(fieldErrors.maxScore)} className={cn("w-full min-w-0 max-w-full", fieldErrors.maxScore && invalidClass)} value={cfg.maxScore} onChange={(event) => setCfg((c) => ({ ...c, maxScore: event.target.value }))} /> {fieldErrors.maxScore ? <span className="text-xs font-normal text-destructive">{fieldErrors.maxScore}</span> : null}
             <span className="text-xs font-normal text-muted-foreground">
             Leave blank = 10. Question score = max score × question weight ÷ total weight.
           </span>
@@ -201,7 +203,7 @@ export function ExamConfigFields({ title: newTitle, setTitle: setNewTitle, durat
 
           <label className="grid min-w-0 max-w-full gap-2 text-sm font-medium">
             Passing Score
-            <Input type="number" min={0} step="0.01" placeholder="5" className="w-full min-w-0 max-w-full" value={cfg.passScore} onChange={(event) => setCfg((c) => ({ ...c, passScore: event.target.value }))} />
+            <Input type="number" min={0} step="0.01" placeholder="5" aria-invalid={Boolean(fieldErrors.passScore)} className={cn("w-full min-w-0 max-w-full", fieldErrors.passScore && invalidClass)} value={cfg.passScore} onChange={(event) => setCfg((c) => ({ ...c, passScore: event.target.value }))} /> {fieldErrors.passScore ? <span className="text-xs font-normal text-destructive">{fieldErrors.passScore}</span> : null}
             <span className="text-xs font-normal text-muted-foreground">
             Minimum score required to pass. Leave blank = 5.
           </span>

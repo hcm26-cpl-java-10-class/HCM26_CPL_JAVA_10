@@ -45,4 +45,5 @@ export * from "./features/i18n.api";
 
 export * from "./features/exam-supervisor.api";
 export * from "./features/exam-interview.api";
+export * from "./features/interview-session.api";
 export * from "./features/demo/certificate-insights.api"

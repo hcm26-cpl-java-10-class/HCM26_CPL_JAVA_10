@@ -14,7 +14,7 @@ export default function ExamInterviewStandalonePage() {
 
     const examsQuery = useQuery({
         queryKey: ["interview-exam-options"],
-        queryFn: () => examApi.getAll({ page: 0, size: 100 }),
+        queryFn: () => examApi.getPage({ page: 0, size: 100 }),
     });
 
     const exams = useMemo(() => examsQuery.data?.content ?? [], [examsQuery.data]);

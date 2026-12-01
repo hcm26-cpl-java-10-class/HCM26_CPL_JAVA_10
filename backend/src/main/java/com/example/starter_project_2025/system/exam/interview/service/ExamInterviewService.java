@@ -18,14 +18,22 @@ import com.example.starter_project_2025.system.exam.interview.dto.StudentIntervi
 import com.example.starter_project_2025.system.exam.interview.dto.UpdateInterviewQuestionRequest;
 import com.example.starter_project_2025.system.question.core.domain.Question;
 import com.example.starter_project_2025.system.question.core.domain.QuestionRepository;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptStatus;
+import com.example.starter_project_2025.system.exam.invitation.domain.Invitation;
+import com.example.starter_project_2025.system.exam.invitation.domain.InvitationRepository;
+import com.example.starter_project_2025.system.rbac.user.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,10 +43,32 @@ public class ExamInterviewService {
     private final ExamAttemptRepository attemptRepository;
     private final QuestionRepository questionRepository;
     private final ExamInterviewQuestionRepository interviewQuestionRepository;
+    private final InvitationRepository invitationRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<InterviewAttemptSummaryDTO> listAttempts(Long examId) {
-        ensureExamExists(examId);
+        Exam exam = ensureExamExists(examId);
+
+        // 1. Tự động khởi tạo phiên phỏng vấn (Attempt) cho các sinh viên được mời nhưng chưa có attempt
+        List<Invitation> invitations = invitationRepository.findByExamId(examId);
+        for (Invitation inv : invitations) {
+            if ("INTERVIEW".equalsIgnoreCase(inv.getInvitationType()) && inv.getUser() != null) {
+                User student = inv.getUser();
+                boolean hasAttempt = attemptRepository.findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(examId, student.getId())
+                        .stream().anyMatch(a -> Boolean.TRUE.equals(a.getIsActive()));
+                if (!hasAttempt) {
+                    ExamAttempt newAttempt = new ExamAttempt();
+                    newAttempt.setExam(exam);
+                    newAttempt.setStudent(student);
+                    newAttempt.setAttemptNumber(1);
+                    newAttempt.setStatus(ExamAttemptStatus.IN_PROGRESS);
+                    newAttempt.setStartedAt(Instant.now());
+                    newAttempt.setIsActive(true);
+                    attemptRepository.save(newAttempt);
+                }
+            }
+        }
+
         return attemptRepository.findAllByExam_Id(examId).stream()
                 .filter(a -> Boolean.TRUE.equals(a.getIsActive()))
                 .sorted(Comparator.comparing(ExamAttempt::getStartedAt, Comparator.nullsLast(Comparator.reverseOrder())))
@@ -165,7 +195,7 @@ public class ExamInterviewService {
         interviewQuestionRepository.save(entity);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public StudentInterviewSessionDTO getStudentCurrentInterview(Long examId, UserPrincipal principal) {
         if (principal == null || principal.getUser() == null) {
             throw new AccessDeniedException("Authentication required");
@@ -179,13 +209,28 @@ public class ExamInterviewService {
                 .filter(a -> Boolean.TRUE.equals(a.getIsActive()))
                 .toList();
 
+        ExamAttempt currentAttempt;
         if (attempts.isEmpty()) {
-            throw new ResourceNotFoundException("No active exam attempt found for interview");
+            // Kiểm tra sinh viên có lời mời phỏng vấn không
+            boolean hasInvitation = invitationRepository.findByExamIdAndUserId(examId, studentId).isPresent();
+            if (!hasInvitation) {
+                throw new ResourceNotFoundException("No invitation or active exam attempt found for interview");
+            }
+            // Khởi tạo phiên phỏng vấn mới giống Google Meet
+            currentAttempt = new ExamAttempt();
+            currentAttempt.setExam(exam);
+            currentAttempt.setStudent(principal.getUser());
+            currentAttempt.setAttemptNumber(1);
+            currentAttempt.setStatus(ExamAttemptStatus.IN_PROGRESS);
+            currentAttempt.setStartedAt(Instant.now());
+            currentAttempt.setIsActive(true);
+            currentAttempt = attemptRepository.save(currentAttempt);
+        } else {
+            currentAttempt = attempts.get(attempts.size() - 1);
         }
 
-        ExamAttempt latestAttempt = attempts.get(attempts.size() - 1);
         List<StudentInterviewQuestionDTO> questions = interviewQuestionRepository
-                .findAllByExam_IdAndAttempt_IdAndIsActiveTrueOrderByAskedOrderAscIdAsc(examId, latestAttempt.getId())
+                .findAllByExam_IdAndAttempt_IdAndIsActiveTrueOrderByAskedOrderAscIdAsc(examId, currentAttempt.getId())
                 .stream()
                 .map(this::toStudentDto)
                 .toList();
@@ -198,8 +243,8 @@ public class ExamInterviewService {
         return new StudentInterviewSessionDTO(
                 exam.getId(),
                 exam.getTitle(),
-                latestAttempt.getId(),
-                latestAttempt.getStatus().name(),
+                currentAttempt.getId(),
+                currentAttempt.getStatus().name(),
                 activeQuestion,
                 questions
         );

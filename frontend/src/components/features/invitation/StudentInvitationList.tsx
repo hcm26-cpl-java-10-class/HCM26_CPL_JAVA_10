@@ -1,6 +1,7 @@
 
-import { invitationApi } from "@/api";
+import { interviewSessionApi, invitationApi } from "@/api";
 import type { InvitationDTO } from "@/types";
+import type { InterviewInvitationDTO } from "@/types/features/interview-session";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,10 @@ import {
     CardDescription,
     CardTitle,
 } from "@/components/ui/card";
-import { studentInvitationsQueryKey } from "@/hooks/usePendingInvitations";
+import {
+    studentInterviewInvitationsQueryKey,
+    studentInvitationsQueryKey,
+} from "@/hooks/usePendingInvitations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     Check,
@@ -18,6 +22,7 @@ import {
     KeyRound,
     Mail,
     RefreshCw,
+    Video,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -136,10 +141,70 @@ export default function StudentInvitationList() {
         examTitle: string;
         taking: boolean;
     } | null>(null);
+    const [activeFilter, setActiveFilter] = useState<
+        "ALL" | "ASSESSMENTS" | "LIVE_INTERVIEWS"
+    >("ALL");
 
     const invitationsQuery = useQuery({
         queryKey: studentInvitationsQueryKey,
         queryFn: invitationApi.getMyInvitations,
+    });
+
+    const interviewInvitationsQuery = useQuery<InterviewInvitationDTO[]>({
+        queryKey: studentInterviewInvitationsQueryKey,
+        queryFn: interviewSessionApi.listMyInvitations,
+        retry: false,
+    });
+
+    const acceptInterviewMutation = useMutation({
+        mutationFn: (invitationId: number) =>
+            interviewSessionApi.acceptInvitation(invitationId),
+        onSuccess: (updated) => {
+            queryClient.setQueryData<InterviewInvitationDTO[]>(
+                studentInterviewInvitationsQueryKey,
+                (current) =>
+                    current?.map((item) =>
+                        item.id === updated.id ? updated : item,
+                    ),
+            );
+            queryClient.invalidateQueries({
+                queryKey: ["interview-sessions-student"],
+            });
+            toast.success("Live interview invitation accepted.");
+        },
+        onError: () =>
+            toast.error("Unable to accept live interview invitation."),
+    });
+
+    const rejectInterviewMutation = useMutation({
+        mutationFn: (invitationId: number) =>
+            interviewSessionApi.rejectInvitation(invitationId),
+        onSuccess: (updated) => {
+            queryClient.setQueryData<InterviewInvitationDTO[]>(
+                studentInterviewInvitationsQueryKey,
+                (current) =>
+                    current?.map((item) =>
+                        item.id === updated.id ? updated : item,
+                    ),
+            );
+            queryClient.invalidateQueries({
+                queryKey: ["interview-sessions-student"],
+            });
+            toast.success("Live interview invitation rejected.");
+        },
+        onError: () =>
+            toast.error("Unable to reject live interview invitation."),
+    });
+
+    const joinInterviewMutation = useMutation({
+        mutationFn: (roomCode: string) =>
+            interviewSessionApi.joinByCode({ roomCode }),
+        onSuccess: (joined) => {
+            toast.success("Joined live interview waiting room.");
+            navigate(`/student/interviews/${joined.sessionId}`);
+        },
+        onError: () =>
+            toast.error("Unable to join the live interview room right now."),
     });
 
     const acceptMutation = useMutation({
@@ -261,6 +326,192 @@ export default function StudentInvitationList() {
                         </Button>
                     )}
                 </header>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {(
+                        [
+                            { id: "ALL", label: "All" },
+                            { id: "ASSESSMENTS", label: "Assessments" },
+                            { id: "LIVE_INTERVIEWS", label: "Live Interviews" },
+                        ] as const
+                    ).map((tab) => {
+                        const isActive = activeFilter === tab.id;
+                        return (
+                            <Button
+                                key={tab.id}
+                                type="button"
+                                size="sm"
+                                variant={isActive ? "default" : "outline"}
+                                className={
+                                    isActive
+                                        ? "bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                                        : "border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300"
+                                }
+                                onClick={() => setActiveFilter(tab.id)}
+                            >
+                                {tab.label}
+                            </Button>
+                        );
+                    })}
+                </div>
+
+                {(activeFilter === "ALL" || activeFilter === "LIVE_INTERVIEWS") && (
+                    <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+                                <Video className="size-4" />
+                                Live Interview Invitations (
+                                {(interviewInvitationsQuery.data ?? []).length})
+                            </h2>
+                        </div>
+
+                        {interviewInvitationsQuery.isLoading ? (
+                            <p className="py-4 text-left text-sm text-muted-foreground">
+                                Loading live interview invitations...
+                            </p>
+                        ) : (interviewInvitationsQuery.data ?? []).length === 0 ? (
+                            activeFilter === "LIVE_INTERVIEWS" ? (
+                                <Card className="border-dashed text-left">
+                                    <CardContent className="space-y-2 py-10">
+                                        <Video className="size-8 text-muted-foreground" />
+                                        <CardTitle className="text-foreground">
+                                            No Live Interview Invitations
+                                        </CardTitle>
+                                        <CardDescription>
+                                            Invitations to live interview rooms will appear here when a teacher invites you.
+                                        </CardDescription>
+                                    </CardContent>
+                                </Card>
+                            ) : null
+                        ) : (
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                                {(interviewInvitationsQuery.data ?? []).map((inv) => {
+                                    const expired =
+                                        inv.expiresAt != null &&
+                                        new Date(inv.expiresAt).getTime() <= now;
+                                    const isPending =
+                                        inv.status === "PENDING" && !expired;
+                                    const canJoin =
+                                        inv.status === "ACCEPTED" &&
+                                        Boolean(inv.roomCode) &&
+                                        inv.sessionStatus !== "CANCELLED" &&
+                                        inv.sessionStatus !== "COMPLETED";
+
+                                    return (
+                                        <article
+                                            key={`interview-inv-${inv.id}`}
+                                            className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 text-left"
+                                        >
+                                            <div className="space-y-2">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+                                                        <Video className="size-3" />
+                                                        Live Interview
+                                                    </span>
+                                                    <span className="inline-flex items-center rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                                                        {inv.status}
+                                                    </span>
+                                                </div>
+
+                                                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                                                    {inv.sessionTitle}
+                                                </h3>
+                                                <p className="text-xs text-slate-600 dark:text-slate-400">
+                                                    Host: {inv.ownerName}
+                                                </p>
+                                                {inv.note && (
+                                                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+                                                        {inv.note}
+                                                    </p>
+                                                )}
+                                                <div className="space-y-1 pt-1 text-xs text-slate-500 dark:text-slate-400">
+                                                    <div>
+                                                        Scheduled:{" "}
+                                                        {formatDate(inv.scheduledStart)}
+                                                    </div>
+                                                    {inv.expiresAt && (
+                                                        <div>
+                                                            Expires:{" "}
+                                                            {formatDate(inv.expiresAt)}
+                                                        </div>
+                                                    )}
+                                                    {inv.roomCode && (
+                                                        <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                                                            Room Code: {inv.roomCode}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+                                                {isPending && (
+                                                    <>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300"
+                                                            disabled={
+                                                                acceptInterviewMutation.isPending ||
+                                                                rejectInterviewMutation.isPending
+                                                            }
+                                                            onClick={() =>
+                                                                rejectInterviewMutation.mutate(
+                                                                    inv.id,
+                                                                )
+                                                            }
+                                                        >
+                                                            Reject
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            className="bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                                                            disabled={
+                                                                acceptInterviewMutation.isPending ||
+                                                                rejectInterviewMutation.isPending
+                                                            }
+                                                            onClick={() =>
+                                                                acceptInterviewMutation.mutate(
+                                                                    inv.id,
+                                                                )
+                                                            }
+                                                        >
+                                                            Accept
+                                                        </Button>
+                                                    </>
+                                                )}
+                                                {canJoin && inv.roomCode && (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        className="bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                                                        disabled={joinInterviewMutation.isPending}
+                                                        onClick={() =>
+                                                            joinInterviewMutation.mutate(
+                                                                inv.roomCode!,
+                                                            )
+                                                        }
+                                                    >
+                                                        Join Live Interview
+                                                    </Button>
+                                                )}
+                                            </footer>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {(activeFilter === "ALL" || activeFilter === "ASSESSMENTS") && (
+                    <div className="space-y-3">
+                        {activeFilter === "ALL" && (
+                            <h2 className="text-base font-semibold text-foreground">
+                                Assessment Invitations ({sortedInvitations.length})
+                            </h2>
+                        )}
 
                 {invitationsQuery.isError && (
                     <div
@@ -427,25 +678,35 @@ export default function StudentInvitationList() {
                                                 Accept Invitation
                                             </Button>
                                         ) : canTake ? (
-                                            <Button
-                                                onClick={() =>
-                                                    goTakeExam(
-                                                        invitation.examId,
-                                                        invitation.examTitle,
-                                                        invitation.examHasPassword,
-                                                    )
-                                                }
-                                                disabled={windowGate.disabled}
-                                                title={
-                                                    windowGate.waiting
-                                                        ? `Exam opens in ${formatRemaining(windowGate.remainingMs)}`
-                                                        : windowGate.disabled
-                                                            ? windowGate.label
-                                                            : undefined
-                                                }
-                                            >
-                                                {windowGate.label}
-                                            </Button>
+                                            invitation.invitationType === "INTERVIEW" ? (
+                                                <Button
+                                                    onClick={() => navigate(`/student/exams/${invitation.examId}/interview`)}
+                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                >
+                                                    <Video className="mr-1.5 size-4" />
+                                                    Join Live Interview
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    onClick={() =>
+                                                        goTakeExam(
+                                                            invitation.examId,
+                                                            invitation.examTitle,
+                                                            invitation.examHasPassword,
+                                                        )
+                                                    }
+                                                    disabled={windowGate.disabled}
+                                                    title={
+                                                        windowGate.waiting
+                                                            ? `Exam opens in ${formatRemaining(windowGate.remainingMs)}`
+                                                            : windowGate.disabled
+                                                                ? windowGate.label
+                                                                : undefined
+                                                    }
+                                                >
+                                                    {windowGate.label}
+                                                </Button>
+                                            )
                                         ) : (
                                             <span className="text-xs text-muted-foreground">
                                                 No available actions
@@ -455,6 +716,8 @@ export default function StudentInvitationList() {
                                 </article>
                             );
                         })}
+                    </div>
+                )}
                     </div>
                 )}
             </section>
