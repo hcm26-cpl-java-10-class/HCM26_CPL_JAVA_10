@@ -42,6 +42,8 @@ public class RoleDataInitializer implements CommandLineRunner {
     public void run(String... args) {
         ensurePermission("COURSE_REPORT", "READ");
         ensurePermission("STUDENT_ANALYTICS", "READ");
+        ensurePermission("PROJECT_ANALYTICS", "READ");
+        ensurePermission("PROJECT_ANALYTICS", "EXPORT");
         ensurePermission("PEO", "TEAM_ALLOCATE");
         ensurePermission("EXAM", "TAKE");
         ensurePermission("ARTIFACT", "DRAFT_WRITE");
@@ -57,8 +59,16 @@ public class RoleDataInitializer implements CommandLineRunner {
         ensurePermission("EXAM_REVIEW", "CREATE");
         ensurePermission("EXAM_REVIEW", "ASSIGN");
         ensurePermission("EXAM_REVIEW", "VIEW_ALL");
+        ensurePermission("INTERVIEW", "MANAGE");
+        ensurePermission("INTERVIEW", "SCORE");
+        ensurePermission("INTERVIEW", "PUBLISH");
         List<Permission> allPermissions = permissionRepository.findAll();
-
+// Quan ly thong bao va email (UFR-COM-001..007)
+        ensurePermission("NOTIFICATION_POLICY", "MANAGE");
+        ensurePermission("EMAIL_TEMPLATE", "READ");
+        ensurePermission("EMAIL_TEMPLATE", "MANAGE");
+        ensurePermission("EMAIL_LOG", "READ");
+        ensurePermission("EMAIL", "SEND");
         upsertRole(ADMIN_ROLE, "Administrator with full system access", permissionRepository.findAll());
         upsertRole(
                 STUDENT_ROLE,
@@ -74,6 +84,7 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "LESSON_PROGRESS_READ",
                         "LESSON_PROGRESS_UPDATE",
                         "CERTIFICATE_READ",
+                        "INTERVIEW_READ",
                         "LESSON_QUESTION_READ",
                         "LESSON_QUESTION_CREATE",
                         "LESSON_QUESTION_UPDATE",
@@ -91,8 +102,10 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "MILESTONE_READ", "SPRINT_READ", "TASK_WRITE", "ARTIFACT_READ", "ARTIFACT_SUBMIT",
                         "ARTIFACT_DRAFT_WRITE",
                         "FEEDBACK_READ", "WORKSPACE_ACTIVITY_READ",
+                        "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT",
                         "PROGRAM_READ",
                         "SUBJECT_READ",
+                        "TECHNICAL_GROUP_READ",
                         "SESSION_READ"
                 )
         );
@@ -148,10 +161,13 @@ public class RoleDataInitializer implements CommandLineRunner {
                         "WORKSPACE_READ", "WORKSPACE_CREATE", "WORKSPACE_MEMBER_READ", "TEAM_READ", "TEAM_UPDATE",
                         "MILESTONE_READ", "MILESTONE_WRITE", "SPRINT_READ", "SPRINT_WRITE",
                         "ARTIFACT_READ", "ARTIFACT_WRITE", "ARTIFACT_REVIEW", "FEEDBACK_READ", "FEEDBACK_WRITE",
-                        "WORKSPACE_ACTIVITY_READ",
+                        "WORKSPACE_ACTIVITY_READ", "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT",
                         "PROGRAM_READ", "PROGRAM_CREATE", "PROGRAM_UPDATE", "PROGRAM_DELETE",
                         "SUBJECT_READ", "SUBJECT_CREATE", "SUBJECT_UPDATE", "SUBJECT_DELETE",
-                        "SESSION_CREATE", "SESSION_READ", "SESSION_UPDATE", "SESSION_DELETE"
+                        "TECHNICAL_GROUP_READ", "TECHNICAL_GROUP_CREATE", "TECHNICAL_GROUP_UPDATE", "TECHNICAL_GROUP_DELETE",
+                        "SESSION_CREATE", "SESSION_READ", "SESSION_UPDATE", "SESSION_DELETE",
+                        "EMAIL_LOG_READ", "EMAIL_SEND", "EMAIL_TEMPLATE_READ",
+                        "INTERVIEW_READ", "INTERVIEW_SCORE", "INTERVIEW_PUBLISH"
                 )
         );
 
@@ -160,7 +176,8 @@ public class RoleDataInitializer implements CommandLineRunner {
             pm.getPermissions().addAll(findPermissions("WORKSPACE_READ", "WORKSPACE_MEMBER_READ",
                     "MILESTONE_READ", "MILESTONE_WRITE", "SPRINT_READ", "SPRINT_WRITE",
                     "ARTIFACT_READ", "ARTIFACT_WRITE", "ARTIFACT_SUBMIT", "ARTIFACT_REVIEW",
-                    "FEEDBACK_READ", "FEEDBACK_WRITE", "WORKSPACE_ACTIVITY_READ"));
+                    "FEEDBACK_READ", "FEEDBACK_WRITE", "WORKSPACE_ACTIVITY_READ",
+                    "PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT"));
             roleRepository.save(pm);
         });
         ensureAllocationPermissionForRole(
@@ -169,9 +186,13 @@ public class RoleDataInitializer implements CommandLineRunner {
                 "MENTOR", "Mentor with team allocation access");
         ensureAllocationPermissionForRole(
                 "CLASS_ADMIN", "Class administrator with team allocation access");
+        grantInterviewAccessToMentors();
         grantWorkspaceLogAccess("MENTOR");
         grantWorkspaceLogAccess("PROGRAM_MANAGER");
         grantWorkspaceLogAccess("CLASS_ADMIN");
+        grantProjectAnalyticsAccess("MENTOR");
+        grantProjectAnalyticsAccess("PROGRAM_MANAGER");
+        grantProjectAnalyticsAccess("CLASS_ADMIN");
 
         log.info("Ensured roles and permission mappings: ADMIN, STUDENT, TEACHER.");
     }
@@ -230,6 +251,28 @@ public class RoleDataInitializer implements CommandLineRunner {
         roleRepository.findByName(roleName).ifPresent(role -> {
             role.getPermissions().addAll(findPermissions("WORKSPACE_READ", "WORKSPACE_MEMBER_READ",
                     "MILESTONE_READ", "SPRINT_READ", "WORKSPACE_ACTIVITY_READ"));
+            roleRepository.save(role);
+        });
+    }
+
+    /** US-ANL-001 / US-ANL-010: mentor/PM roles may view and export project Analytics. */
+    private void grantProjectAnalyticsAccess(String roleName) {
+        roleRepository.findByName(roleName).ifPresent(role -> {
+            role.getPermissions().addAll(findPermissions("PROJECT_ANALYTICS_READ", "PROJECT_ANALYTICS_EXPORT"));
+            roleRepository.save(role);
+        });
+    }
+
+    private void grantInterviewAccessToMentors() {
+        roleRepository.findByName("MENTOR").ifPresent(role -> {
+            role.getPermissions().addAll(findPermissions(
+                    "INTERVIEW_READ",
+                    "INTERVIEW_CREATE",
+                    "INTERVIEW_UPDATE",
+                    "INTERVIEW_DELETE",
+                    "INTERVIEW_MANAGE",
+                    "INTERVIEW_SCORE",
+                    "INTERVIEW_PUBLISH"));
             roleRepository.save(role);
         });
     }

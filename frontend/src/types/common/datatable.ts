@@ -43,6 +43,7 @@ export type FilterType =
 
 export interface FieldValidation {
   required?: boolean;
+  requiredOnCreate?: boolean;
   requiredMessage?: string;
   minLength?: number;
   /** Overrides the default limit for the field type; `null` = no limit. */
@@ -55,7 +56,8 @@ export interface FieldValidation {
   /** Force email check (auto-enabled for fields named email). */
   email?: boolean;
   /** Custom regex + its error message. */
-  pattern?: { regex: RegExp; message: string };
+  pattern?: RegExp | { regex: RegExp; message: string };
+  patternMessage?: string;
   /** Custom validation: return an error message, or null/undefined if valid. */
   custom?: (
     value: any,
@@ -148,6 +150,9 @@ export interface FieldSchema {
 
   renderCell?: (value: any, row: any) => React.ReactNode;
 
+  renderForm?: (value: any, form: Record<string, any>, onChange: (name: string, value: any) => void,
+    relationOptions: Record<string, any[]>, disabled: boolean) => React.ReactNode;
+
   /** Value used when creating a new record (defaults to "" / false). */
   defaultValue?: any;
 
@@ -171,6 +176,9 @@ export interface EntitySchema {
   entityName: string;
   idField: string;
   fields: FieldSchema[];
+  indexColumnTitle?: string;
+  indexColumnWidth?: number;
+  renderIndex?: (row: any, index: number) => string | number;
 
   /**
    * Optional cross-field validation executed by the generic form modal before

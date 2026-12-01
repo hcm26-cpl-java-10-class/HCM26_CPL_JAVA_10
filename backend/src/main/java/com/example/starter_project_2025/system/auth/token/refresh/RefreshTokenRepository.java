@@ -5,7 +5,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,11 +18,6 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     boolean existsByUser_IdAndRevokedFalseAndExpiryDateAfter(Long userId, Instant now);
 
     @Modifying
-    @Transactional
-    @Query("DELETE FROM RefreshToken rt WHERE rt.user.id = :userId")
-    int deleteAllByUserId(@Param("userId") Long userId);
-
-    @Modifying
     @Query("DELETE FROM RefreshToken rt WHERE rt.expiryDate < :now")
     int deleteAllExpired(@Param("now") Instant now);
 
@@ -32,4 +26,15 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     int deleteAllRevokedExpired(@Param("now") Instant now);
 
     List<RefreshToken> findAllByUserId(Long userId);
+
+    void deleteAllByUserId(Long userId);
+
+    List<RefreshToken> findAllByUserIdAndRevokedFalseAndExpiryDateAfterOrderByCreatedAtDesc(
+            Long userId,
+            Instant now
+    );
+
+    List<RefreshToken> findAllBySessionIdAndRevokedFalse(String sessionId);
+
+    boolean existsBySessionIdAndRevokedFalseAndExpiryDateAfter(String sessionId, Instant now);
 }

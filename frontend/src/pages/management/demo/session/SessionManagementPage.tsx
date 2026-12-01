@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { sessionApi } from "@/api/features/demo/session.api";
 import ActionButton from "@/components/datatable/common/ActionButton";
@@ -24,8 +25,14 @@ function SessionTable({ classId }: { classId?: number }) {
     const { hasPermission } = usePermissions();
     const controller = useSessionActionController();
 
-    const table = useProTable(sessionApi, sessionSchema, {
+    const scopedApi = useMemo(() => classId == null ? sessionApi : ({
+        ...sessionApi,
+        getPage: (pagination: Parameters<typeof sessionApi.getPage>[0], search?: string, filter?: Record<string, unknown>) =>
+            sessionApi.getPage(pagination, search, { ...filter, classId, contextSource: "INTERNAL" }),
+    }), [classId]);
+    const table = useProTable(scopedApi, sessionSchema, {
         initialFilters: classId != null ? { classId: String(classId) } : undefined,
+        queryScope: classId,
         // Sessions are closed with Cancel / Complete, never removed from here
         permissionOverrides: { canDelete: false },
     });
@@ -50,7 +57,7 @@ function SessionTable({ classId }: { classId?: number }) {
                 {classId != null && (
                     <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-blue-50 px-4 py-2 text-sm dark:bg-blue-950/30">
                         <span className="text-muted-foreground">Showing the sessions of class</span>
-                        <ClassLabel classId={classId} asLink showName />
+                        <ClassLabel classId={classId} contextSource="INTERNAL" asLink showName />
                         <Button asChild variant="outline" size="sm" className="ml-auto">
                             <Link to="/sessions">Show all classes</Link>
                         </Button>

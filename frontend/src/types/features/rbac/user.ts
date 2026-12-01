@@ -51,6 +51,7 @@ export interface UserDTO extends BaseDTO {
   lastName?: string;
   fullName?: string;
   employeeCode?: string;
+  userCode?: string;
   phone?: string;
   description?: string;
   status?: UserStatus;

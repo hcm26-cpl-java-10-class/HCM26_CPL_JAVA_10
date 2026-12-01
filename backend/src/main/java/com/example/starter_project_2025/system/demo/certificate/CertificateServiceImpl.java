@@ -1,31 +1,50 @@
 package com.example.starter_project_2025.system.demo.certificate;
 
+import com.example.starter_project_2025.base.crud.CrudAction;
 import com.example.starter_project_2025.base.crud.domain.BaseCrudRepository;
 import com.example.starter_project_2025.base.crud.mapper.BaseCrudMapper;
 import com.example.starter_project_2025.base.crud.service.BaseCrudServiceImpl;
 import com.example.starter_project_2025.base.crud.validation.ValidationContext;
+import com.example.starter_project_2025.exception.ResourceNotFoundException;
+import com.example.starter_project_2025.security.UserPrincipal;
+import com.example.starter_project_2025.system.demo.category.Category;
+import com.example.starter_project_2025.system.demo.certificate.CertificateExtrasDTO.StudentCertificateProgressItem;
+import com.example.starter_project_2025.system.demo.certificate.CertificateExtrasDTO.SyncEligibleResponse;
 import com.example.starter_project_2025.system.demo.course.Course;
+import com.example.starter_project_2025.system.demo.course.CourseAssessmentService;
 import com.example.starter_project_2025.system.demo.course.CourseRepository;
+import com.example.starter_project_2025.system.demo.coursepolicy.CourseCompletionRuleService;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.demo.lesson.Lesson;
 import com.example.starter_project_2025.system.demo.lesson.LessonRepository;
 import com.example.starter_project_2025.system.demo.progress.LessonProgress;
 import com.example.starter_project_2025.system.demo.progress.LessonProgressRepository;
+import com.example.starter_project_2025.system.notification.NotificationService;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.NonFinal;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.*;
 
 @Service
 @Transactional
@@ -33,7 +52,7 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class CertificateServiceImpl
         extends BaseCrudServiceImpl<Certificate, Long, CertificateDTO, CertificateFilter>
-        implements CertificateService{
+        implements CertificateService {
 
     CertificateRepository certificateRepository;
     CertificateMapper certificateMapper;
@@ -42,7 +61,15 @@ public class CertificateServiceImpl
     LessonRepository lessonRepository;
     LessonProgressRepository lessonProgressRepository;
     CourseEnrollmentRepository courseEnrollmentRepository;
-    com.example.starter_project_2025.system.demo.course.CourseAssessmentService assessments;
+    CourseAssessmentService assessments;
+    CourseCompletionRuleService rules;
+
+    /**
+     * Optional injection so existing unit-test constructors remain binary-compatible.
+     */
+    @NonFinal
+    @Autowired(required = false)
+    NotificationService notificationService;
 
     @Override
     protected BaseCrudRepository<Certificate, Long> getRepository() {
@@ -59,31 +86,132 @@ public class CertificateServiceImpl
         return new String[]{"verificationToken"};
     }
 
+    /**
+     * Enforces data isolation: non-staff learners (STUDENT role) may only list their own certificates.
+     */
+    @Override
+    public Page<CertificateDTO> getAll(Pageable pageable, String search, CertificateFilter filter) {
+        checkPermission(CrudAction.READ);
+
+        Specification<Certificate> spec = Specification.where(null);
+
+        Long studentScopedUserId = resolveStudentRestrictedUserId();
+        if (studentScopedUserId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("user").get("id"), studentScopedUserId));
+        }
+
+        CertificateStatus requestedStatus = filter != null ? filter.getStatus() : null;
+        if (filter != null && requestedStatus == CertificateStatus.ACTIVE) {
+            filter.setStatus(null);
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.isNull(root.get("status")),
+                    cb.equal(root.get("status"), CertificateStatus.ACTIVE)
+            ));
+        }
+
+        Specification<Certificate> filterSpec = autoSpecBuilder != null ? autoSpecBuilder.build(filter) : null;
+        if (filter != null && requestedStatus == CertificateStatus.ACTIVE) {
+            filter.setStatus(requestedStatus);
+        }
+        Specification<Certificate> searchSpec = buildSearchSpec(search);
+
+        if (filterSpec != null) spec = spec.and(filterSpec);
+        if (searchSpec != null) spec = spec.and(searchSpec);
+
+        return certificateRepository.findAll(spec, pageable)
+                .map(certificateMapper::toResponse);
+    }
+
+    /**
+     * Enforces data isolation: non-staff learners may only view their own certificate by ID.
+     */
+    @Override
+    public CertificateDTO getById(Long id) {
+        checkPermission(CrudAction.READ);
+
+        Certificate certificate = certificateRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Certificate not found"));
+
+        Long studentScopedUserId = resolveStudentRestrictedUserId();
+        if (studentScopedUserId != null
+                && (certificate.getUser() == null || !studentScopedUserId.equals(certificate.getUser().getId()))) {
+            throw new AccessDeniedException("Students can only access their own certificates");
+        }
+
+        return certificateMapper.toResponse(certificate);
+    }
+
+    @Override
+    protected Specification<Certificate> buildSearchSpec(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return null;
+        }
+        String trimmed = keyword.trim();
+        String likePattern = "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
+
+        return (root, query, cb) -> {
+            var userJoin = root.join("user", JoinType.LEFT);
+            var courseJoin = root.join("course", JoinType.LEFT);
+
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.like(cb.lower(cb.coalesce(userJoin.get("firstName"), "")), likePattern));
+            predicates.add(cb.like(cb.lower(cb.coalesce(userJoin.get("lastName"), "")), likePattern));
+            predicates.add(cb.like(
+                    cb.lower(cb.concat(
+                            cb.concat(cb.coalesce(userJoin.get("firstName"), ""), " "),
+                            cb.coalesce(userJoin.get("lastName"), "")
+                    )),
+                    likePattern
+            ));
+            predicates.add(cb.like(cb.lower(cb.coalesce(userJoin.get("email"), "")), likePattern));
+            predicates.add(cb.like(cb.lower(cb.coalesce(userJoin.get("username"), "")), likePattern));
+            predicates.add(cb.like(cb.lower(cb.coalesce(courseJoin.get("name"), "")), likePattern));
+            predicates.add(cb.like(cb.lower(root.get("verificationToken").as(String.class)), likePattern));
+
+            try {
+                UUID parsedToken = UUID.fromString(trimmed);
+                predicates.add(cb.equal(root.get("verificationToken"), parsedToken));
+            } catch (IllegalArgumentException ignored) {
+                // Partial string matching above handles prefixes and fragments.
+            }
+
+            if (query != null) {
+                query.distinct(true);
+            }
+            return cb.or(predicates.toArray(new Predicate[0]));
+        };
+    }
+
     @Override
     protected void beforeCreate(Certificate certificate, CertificateDTO request, ValidationContext ctx) {
         if (request.getCourseId() == null) {
             throw new IllegalArgumentException("Course is required");
         }
-        
+
         if (request.getUserId() == null) {
             throw new IllegalArgumentException("User is required");
         }
 
         Course course = courseRepository.findById(request.getCourseId())
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Course not found: " + request.getCourseId()
-                        )
-                );
-        
-        User user = userRepository.findById(request.getUserId())
-                        .orElseThrow(() -> new IllegalArgumentException("User not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Course not found: " + request.getCourseId()));
 
-        var enrollment=courseEnrollmentRepository.findByUser_IdAndCourse_Id(user.getId(),course.getId())
-                .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Student must be enrolled before receiving a certificate"));
-        if (!eligible(enrollment)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Complete the course lessons and pass all required course grading checks first");
+        User user = userRepository.findById(request.getUserId())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        var enrollment = courseEnrollmentRepository.findByUser_IdAndCourse_Id(user.getId(), course.getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Student must be enrolled before receiving a certificate"
+                ));
+        if (!eligible(enrollment)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Complete the course lessons and pass all required course grading checks first"
+            );
+        }
         certificate.setCourse(course);
         certificate.setUser(user);
+        certificate.setStatus(CertificateStatus.ACTIVE);
     }
 
     @Transactional
@@ -94,16 +222,18 @@ public class CertificateServiceImpl
 
         if (!eligible(courseEnrollment)) return;
 
-        if(certificateRepository.existsByUser_IdAndCourse_Id(userId, courseId)) {
+        if (certificateRepository.existsByUser_IdAndCourse_Id(userId, courseId)) {
             return;
         }
 
         Certificate certificate = Certificate.builder()
                 .user(courseEnrollment.getUser())
                 .course(courseEnrollment.getCourse())
+                .status(CertificateStatus.ACTIVE)
                 .build();
 
-        certificateRepository.save(certificate);
+        Certificate saved = certificateRepository.save(certificate);
+        notifyCertificateEarned(saved != null ? saved : certificate);
     }
 
     @Transactional(readOnly = true)
@@ -116,12 +246,37 @@ public class CertificateServiceImpl
                         "Certificate not found"
                 ));
 
+        Course course = certificate.getCourse();
+        CertificateStatus effectiveStatus = certificate.effectiveStatus();
+        boolean isValid = effectiveStatus == CertificateStatus.ACTIVE;
+
+        List<String> skills = course.getCategories() == null
+                ? List.of()
+                : course.getCategories().stream()
+                .filter(c -> c != null && c.getName() != null && !c.getName().isBlank())
+                .map(Category::getName)
+                .sorted()
+                .toList();
+
+        long totalDurationMinutes = lessonRepository.findByCourseIdOrdered(course.getId()).stream()
+                .filter(CourseAssessmentService::activeLesson)
+                .mapToLong(l -> l.getDuration() == null ? 0L : l.getDuration())
+                .sum();
+
         return new CertificateVerificationDTO(
                 certificate.getVerificationToken(),
-                certificate.getCourse().getName(),
+                course.getName(),
                 certificate.getUser().getFullName(),
                 certificate.getIssuedAt(),
-                currentlyEligible(certificate)
+                isValid,
+                effectiveStatus,
+                certificate.credentialCode(),
+                course.getInstructor(),
+                course.getLevel() != null ? course.getLevel().name() : null,
+                skills,
+                totalDurationMinutes > 0 ? totalDurationMinutes : null,
+                certificate.getRevokedAt(),
+                certificate.getRevokedReason()
         );
     }
 
@@ -130,7 +285,7 @@ public class CertificateServiceImpl
     public List<CertificateDTO> getMyCertificates(Long userId) {
         return certificateRepository.findAllByUser_Id(userId)
                 .stream()
-                .filter(this::currentlyEligible)
+                .filter(cert -> cert.effectiveStatus() == CertificateStatus.ACTIVE)
                 .map(certificateMapper::toResponse)
                 .toList();
     }
@@ -140,24 +295,248 @@ public class CertificateServiceImpl
     public CertificateDTO getByEnrollment(Long enrollmentId) {
         CourseEnrollment enrollment = courseEnrollmentRepository.findById(enrollmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Enrollment not found"));
-        if (!eligible(enrollment)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Course completion requirements have not been met");
-        return certificateRepository.findByUser_IdAndCourse_Id(
+
+        Long studentScopedUserId = resolveStudentRestrictedUserId();
+        if (studentScopedUserId != null && !studentScopedUserId.equals(enrollment.getUser().getId())) {
+            throw new AccessDeniedException("Students can only access their own enrollment certificate");
+        }
+
+        Certificate certificate = certificateRepository.findByUser_IdAndCourse_Id(
                         enrollment.getUser().getId(), enrollment.getCourse().getId()
                 )
-                .map(certificateMapper::toResponse)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificate not found"));
-    }
-    private boolean currentlyEligible(Certificate certificate) {
-        return courseEnrollmentRepository.findByUser_IdAndCourse_Id(certificate.getUser().getId(),certificate.getCourse().getId())
-                .map(this::eligible).orElse(false);
-    }
-    private boolean eligible(CourseEnrollment enrollment) {
-        var active=lessonRepository.findByCourseIdOrdered(enrollment.getCourse().getId()).stream()
-                .filter(com.example.starter_project_2025.system.demo.course.CourseAssessmentService::activeLesson).toList();
-        var completed=lessonProgressRepository.findAllByEnrollment_Id(enrollment.getId()).stream()
-                .filter(LessonProgress::isCompleted).map(p->p.getLesson().getId()).toList();
-        return !active.isEmpty() && active.stream().allMatch(l->completed.contains(l.getId()))
-                && assessments.canComplete(enrollment.getCourse().getId(),enrollment.getUser().getId());
+
+        if (certificate.effectiveStatus() == CertificateStatus.REVOKED) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificate has been revoked");
+        }
+        return certificateMapper.toResponse(certificate);
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public List<StudentCertificateProgressItem> getMyCertificateProgress(Long userId) {
+        List<CourseEnrollment> enrollments = courseEnrollmentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId);
+        if (enrollments.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> certifiedCourseIds = new HashSet<>();
+        for (Certificate cert : certificateRepository.findAllByUser_Id(userId)) {
+            if (cert.effectiveStatus() == CertificateStatus.ACTIVE && cert.getCourse() != null) {
+                certifiedCourseIds.add(cert.getCourse().getId());
+            }
+        }
+
+        List<StudentCertificateProgressItem> items = new ArrayList<>();
+        for (CourseEnrollment enrollment : enrollments) {
+            if (Boolean.FALSE.equals(enrollment.getIsActive()) || enrollment.getCourse() == null) {
+                continue;
+            }
+            Course course = enrollment.getCourse();
+            if (certifiedCourseIds.contains(course.getId())) {
+                continue;
+            }
+
+            List<Lesson> activeLessons = lessonRepository.findByCourseIdOrdered(course.getId()).stream()
+                    .filter(CourseAssessmentService::activeLesson)
+                    .toList();
+            Set<Long> completedIds = new HashSet<>();
+            for (LessonProgress lp : lessonProgressRepository.findAllByEnrollment_Id(enrollment.getId())) {
+                if (lp.isCompleted() && lp.getLesson() != null) {
+                    completedIds.add(lp.getLesson().getId());
+                }
+            }
+
+            int total = activeLessons.size();
+            int completed = (int) activeLessons.stream().filter(l -> completedIds.contains(l.getId())).count();
+            double progressPercent = total == 0 ? 0.0 : BigDecimal.valueOf(completed * 100.0 / total)
+                    .setScale(1, RoundingMode.HALF_UP).doubleValue();
+
+            CourseAssessmentService.Grade grade = assessments.grade(course.getId(), userId);
+            boolean planReady = assessments.plan(course.getId()).ready();
+            boolean assessmentsPassed = ("NO_ASSESSMENTS".equals(grade.status()) || "PASSED".equals(grade.status())) && planReady;
+
+            List<String> missing = new ArrayList<>();
+            if (total == 0) {
+                missing.add("Course does not have active lessons published yet");
+            } else if (completed < total) {
+                missing.add(String.format("Complete %d remaining lesson(s) (%d/%d done)", total - completed, completed, total));
+            }
+
+            if (!planReady) {
+                missing.add("Course assessment grading plan is being finalized by instructor");
+            } else if ("FAILED".equals(grade.status())) {
+                String scoreStr = grade.overallScore() != null ? grade.overallScore() + "/10" : "below 5.0/10";
+                missing.add("Pass required course assessments (current grade: " + scoreStr + ", minimum 5.0/10)");
+            } else if ("IN_PROGRESS".equals(grade.status())) {
+                missing.add("Complete all required graded quizzes/exams");
+            } else if ("AWAITING_RESULTS".equals(grade.status())) {
+                missing.add("Waiting for instructor to publish exam results");
+            }
+
+            boolean eligibleNow = total > 0 && completed >= total && assessmentsPassed;
+            items.add(new StudentCertificateProgressItem(
+                    enrollment.getId(),
+                    course.getId(),
+                    course.getName(),
+                    course.getInstructor(),
+                    completed,
+                    total,
+                    progressPercent,
+                    grade.status(),
+                    grade.overallScore(),
+                    planReady,
+                    eligibleNow,
+                    List.copyOf(missing),
+                    enrollment.getLastAccessedAt()
+            ));
+        }
+
+        items.sort(Comparator.comparingDouble(StudentCertificateProgressItem::progressPercent).reversed());
+        return List.copyOf(items);
+    }
+
+    @Transactional
+    @Override
+    public CertificateDTO revoke(Long certificateId, String reason, String revokedBy) {
+        Certificate certificate = certificateRepository.findById(certificateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Certificate not found: " + certificateId));
+
+        String cleanedReason = reason == null ? "" : reason.trim();
+        if (cleanedReason.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Revocation reason is required");
+        }
+
+        certificate.setStatus(CertificateStatus.REVOKED);
+        certificate.setRevokedAt(LocalDateTime.now());
+        certificate.setRevokedReason(cleanedReason);
+        certificate.setRevokedBy(revokedBy != null && !revokedBy.isBlank() ? revokedBy : "ADMIN");
+
+        Certificate saved = certificateRepository.save(certificate);
+
+        if (notificationService != null && saved.getUser() != null && saved.getCourse() != null) {
+            notificationService.createOnce(
+                    saved.getUser().getId(),
+                    "certificate-revoked:" + saved.getId() + ":" + saved.getRevokedAt().toLocalDate(),
+                    "Certificate Revoked: " + saved.getCourse().getName(),
+                    "Your certificate for " + saved.getCourse().getName() + " was revoked. Reason: " + cleanedReason,
+                    "/certificates"
+            );
+        }
+
+        return certificateMapper.toResponse(saved);
+    }
+
+    @Transactional
+    @Override
+    public CertificateDTO reinstate(Long certificateId) {
+        Certificate certificate = certificateRepository.findById(certificateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Certificate not found: " + certificateId));
+
+        certificate.setStatus(CertificateStatus.ACTIVE);
+        certificate.setRevokedAt(null);
+        certificate.setRevokedReason(null);
+        certificate.setRevokedBy(null);
+
+        Certificate saved = certificateRepository.save(certificate);
+
+        if (notificationService != null && saved.getUser() != null && saved.getCourse() != null && saved.getVerificationToken() != null) {
+            notificationService.createOnce(
+                    saved.getUser().getId(),
+                    "certificate-reinstated:" + saved.getId() + ":" + LocalDateTime.now().toLocalDate(),
+                    "Certificate Reinstated: " + saved.getCourse().getName(),
+                    "Your certificate for " + saved.getCourse().getName() + " has been reinstated and is valid again.",
+                    "/my-certificates/" + saved.getVerificationToken()
+            );
+        }
+
+        return certificateMapper.toResponse(saved);
+    }
+
+    @Transactional
+    @Override
+    public SyncEligibleResponse syncEligibleCertificates(Long courseId) {
+        List<CourseEnrollment> enrollments = courseId != null
+                ? courseEnrollmentRepository.findAllByCourse_Id(courseId)
+                : courseEnrollmentRepository.findAll();
+
+        int checked = 0;
+        int newlyIssued = 0;
+        for (CourseEnrollment enrollment : enrollments) {
+            if (Boolean.FALSE.equals(enrollment.getIsActive())
+                    || enrollment.getUser() == null
+                    || enrollment.getCourse() == null) {
+                continue;
+            }
+            checked++;
+            Long userId = enrollment.getUser().getId();
+            Long cid = enrollment.getCourse().getId();
+            if (certificateRepository.existsByUser_IdAndCourse_Id(userId, cid)) {
+                continue;
+            }
+            if (eligible(enrollment)) {
+                Certificate certificate = Certificate.builder()
+                        .user(enrollment.getUser())
+                        .course(enrollment.getCourse())
+                        .status(CertificateStatus.ACTIVE)
+                        .build();
+                Certificate saved = certificateRepository.save(certificate);
+                notifyCertificateEarned(saved != null ? saved : certificate);
+                newlyIssued++;
+            }
+        }
+
+        return new SyncEligibleResponse(checked, newlyIssued, LocalDateTime.now());
+    }
+
+    private void notifyCertificateEarned(Certificate certificate) {
+        if (notificationService == null || certificate == null
+                || certificate.getUser() == null || certificate.getCourse() == null) {
+            return;
+        }
+        String tokenPart = certificate.getVerificationToken() != null
+                ? "/my-certificates/" + certificate.getVerificationToken()
+                : "/certificates";
+        notificationService.createOnce(
+                certificate.getUser().getId(),
+                "certificate-issued:" + certificate.getUser().getId() + ":" + certificate.getCourse().getId(),
+                "Certificate Earned: " + certificate.getCourse().getName(),
+                "Congratulations! Your official certificate for " + certificate.getCourse().getName() + " is now ready to view, download, and share.",
+                tokenPart
+        );
+    }
+
+    private Long resolveStudentRestrictedUserId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return null;
+        }
+        boolean isStaff = auth.getAuthorities().stream()
+                .anyMatch(a -> {
+                    String name = a.getAuthority();
+                    return "ROLE_ADMIN".equals(name)
+                            || "ADMIN".equals(name)
+                            || "ROLE_TEACHER".equals(name)
+                            || "ROLE_CLASS_ADMIN".equals(name)
+                            || "ROLE_PROGRAM_MANAGER".equals(name)
+                            || "COURSE_REPORT_READ".equals(name)
+                            || "CERTIFICATE_UPDATE".equals(name);
+                });
+        if (isStaff) {
+            return null;
+        }
+        if (auth.getPrincipal() instanceof UserPrincipal principal && principal.getUser() != null) {
+            return principal.getUser().getId();
+        }
+        return null;
+    }
+
+    private boolean eligible(CourseEnrollment enrollment) {
+        var active = lessonRepository.findByCourseIdOrdered(enrollment.getCourse().getId()).stream()
+                .filter(CourseAssessmentService::activeLesson).toList();
+        var completed = lessonProgressRepository.findAllByEnrollment_Id(enrollment.getId()).stream()
+                .filter(LessonProgress::isCompleted).map(p -> p.getLesson().getId()).toList();
+        return !active.isEmpty() && active.stream().allMatch(l -> completed.contains(l.getId()))
+                && assessments.canComplete(enrollment.getCourse().getId(), enrollment.getUser().getId());
+    }
 }

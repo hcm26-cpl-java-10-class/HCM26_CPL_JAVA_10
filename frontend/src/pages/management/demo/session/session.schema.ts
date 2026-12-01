@@ -1,5 +1,8 @@
+import { createElement } from "react";
 import { externalApi } from "@/api/features/external.api";
 import { clsApi } from "@/api/features/cls.api";
+import { SessionClassCell } from "@/components/session/ClassLabel";
+import { SessionTrainerLabel } from "@/components/session/SessionTrainerLabel";
 import { auditableFieldsSchema, type EntitySchema, type FieldSchema } from "@/types";
 import { classTitle } from "@/utils/class.utils";
 import { getSessionStatusMeta } from "@/utils/session.utils";
@@ -57,6 +60,7 @@ export const sessionSchema: EntitySchema = {
             name: "classId",
             label: "Class",
             type: "relation",
+            renderCell: (_, session) => createElement(SessionClassCell, { session }),
             relation: { api: classOptions, valueField: "id", labelField: "label" },
             sortable: true,
             filterable: true,
@@ -75,6 +79,7 @@ export const sessionSchema: EntitySchema = {
             name: "trainerId",
             label: "Trainer",
             type: "relation",
+            renderCell: (_, session) => createElement(SessionTrainerLabel, { session }),
             relation: { api: trainerOptions, valueField: "id", labelField: "label" },
             sortable: true,
             filterable: true,

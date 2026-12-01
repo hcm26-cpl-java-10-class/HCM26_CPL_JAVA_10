@@ -1,3 +1,4 @@
+
 package com.example.starter_project_2025.base.dataio.importer.parser;
 
 import java.io.InputStream;
@@ -6,19 +7,23 @@ import java.util.Map;
 
 public interface FileParser {
 
-    String ROW_NUMBER_KEY = "#row";
-
     List<Map<String, String>> parse(InputStream inputStream);
 
     boolean supports(String filename);
 
     static int rowNumberOf(Map<String, String> row, int fallback) {
-        String value = row.get(ROW_NUMBER_KEY);
-        if (value == null) {
+        if (row == null) {
             return fallback;
         }
+
+        String rowNumber = row.get("__rowNumber");
+
+        if (rowNumber == null || rowNumber.isBlank()) {
+            return fallback;
+        }
+
         try {
-            return Integer.parseInt(value);
+            return Integer.parseInt(rowNumber);
         } catch (NumberFormatException e) {
             return fallback;
         }

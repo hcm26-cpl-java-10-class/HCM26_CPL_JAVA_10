@@ -15,6 +15,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
@@ -63,6 +64,30 @@ public class Certificate extends BaseEntity {
     @Column(nullable = false, updatable = false)
     private LocalDate issuedAt;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 20)
+    private CertificateStatus status = CertificateStatus.ACTIVE;
+
+    @Column(name = "revoked_at")
+    private LocalDateTime revokedAt;
+
+    @Column(name = "revoked_reason", length = 500)
+    private String revokedReason;
+
+    @Column(name = "revoked_by", length = 120)
+    private String revokedBy;
+
+    public CertificateStatus effectiveStatus() {
+        return status == null ? CertificateStatus.ACTIVE : status;
+    }
+
+    public String credentialCode() {
+        int year = issuedAt != null ? issuedAt.getYear() : LocalDate.now().getYear();
+        long numericId = getId() != null ? getId() : 0L;
+        return String.format("CERT-%d-%06d", year, numericId);
+    }
+
     @PrePersist
     private void prepareCertificate() {
         if (verificationToken == null) {
@@ -71,6 +96,10 @@ public class Certificate extends BaseEntity {
 
         if (issuedAt == null) {
             issuedAt = LocalDate.now();
+        }
+
+        if (status == null) {
+            status = CertificateStatus.ACTIVE;
         }
     }
 

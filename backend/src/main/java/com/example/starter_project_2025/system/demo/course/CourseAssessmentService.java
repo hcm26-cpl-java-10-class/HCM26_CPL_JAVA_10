@@ -2,8 +2,7 @@ package com.example.starter_project_2025.system.demo.course;
 
 import com.example.starter_project_2025.system.demo.lesson.Lesson;
 import com.example.starter_project_2025.system.demo.lesson.LessonRepository;
-import com.example.starter_project_2025.system.exam.domain.*;
-import com.example.starter_project_2025.system.exam.service.ExamResultAccessService;
+import com.example.starter_project_2025.system.exam.result.service.ExamResultAccessService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +12,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
 import java.util.function.Predicate;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttempt;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptRepository;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptStatus;
+import com.example.starter_project_2025.system.exam.core.domain.Exam;
+import com.example.starter_project_2025.system.exam.core.domain.ExamCategory;
+import com.example.starter_project_2025.system.exam.core.domain.ExamRepository;
 
 /** One calculation used by learner grades, staff results and certificate eligibility. */
 @Service @RequiredArgsConstructor @Transactional(readOnly=true)
@@ -22,6 +27,7 @@ public class CourseAssessmentService {
     private final ExamResultAccessService access;
     private final LessonRepository lessons;
     private final com.example.starter_project_2025.system.exam.gradebook.GradebookPublishedItemRepository publishedRepository;
+    private final com.example.starter_project_2025.system.exam.gradebook.GradebookTemplateProvider templateProvider;
     public record Plan(BigDecimal totalWeight,boolean ready,List<String> issues) {}
     public record Grade(BigDecimal overallScore,String status,List<CourseGradeItemDTO> items) {}
 
@@ -58,7 +64,7 @@ public class CourseAssessmentService {
     }
     public Grade grade(Long courseId,Long studentId) {
         var published=publishedRepository.findByCourse_IdAndStudent_IdOrderByPositionAsc(courseId,studentId);
-        if (published.isEmpty()) published=publishedRepository.templateForCourse(courseId);
+        if (published.isEmpty()) published=templateProvider.forCourse(courseId);
         if (!published.isEmpty()) return calculatePublished(published);
         return calculate(exams.findByCourseLink(courseId,null,null,false),
                 best(attempts.findAllByStudent_IdOrderByStartedAtDesc(studentId)),access::canStudentSeeScoreOnMyScores);
@@ -72,7 +78,7 @@ public class CourseAssessmentService {
             var attempt=graded.get(exam.getId());
             String state="NOT_STARTED";
             if (attempt!=null && access.canStudentViewScore(exam)) {
-                Boolean passed=com.example.starter_project_2025.system.exam.service.ExamScoring.passed(attempt);
+                Boolean passed=com.example.starter_project_2025.system.exam.grading.service.ExamScoring.passed(attempt);
                 state=passed==null?"COMPLETED":passed?"PASSED":"FAILED";
             } else if (ownAttempts.stream().anyMatch(a->a.getExam()!=null && exam.getId().equals(a.getExam().getId()))) {
                 state=ownAttempts.stream().anyMatch(a->a.getExam()!=null && exam.getId().equals(a.getExam().getId())
@@ -159,6 +165,7 @@ public class CourseAssessmentService {
                 case "QUIZ" -> "Quiz"; case "ASSIGNMENT" -> "Assignment"; case "MIDTERM" -> "Midterm"; case "FINAL_TEST" -> "Final"; default -> item.getColumnType();
             };
             String title=item.getExamTitle()==null?item.getColumnName():item.getColumnName()+" ("+item.getExamTitle()+")";
+            if (item.getBonus()!=null && item.getBonus().signum()>0) title+=" +"+item.getBonus().stripTrailingZeros().toPlainString()+" bonus";
             items.add(new CourseGradeItemDTO(category,item.getExamId(),title,item.getWeightPercent(),item.getScore()));
             BigDecimal weight=item.getWeightPercent();
             if (weight==null || weight.signum()<0 || weight.compareTo(BigDecimal.valueOf(100))>0) {invalid=true;continue;}

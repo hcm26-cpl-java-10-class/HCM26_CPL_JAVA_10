@@ -130,7 +130,7 @@ public abstract class BaseCrudServiceImpl<
 
         Specification<E> spec = Specification.where(null);
 
-        Specification<E> filterSpec = autoSpecBuilder.build(filter);
+        Specification<E> filterSpec = buildFilterSpec(filter);
         Specification<E> searchSpec = buildSearchSpec(search);
 
         if (filterSpec != null) spec = spec.and(filterSpec);
@@ -138,6 +138,10 @@ public abstract class BaseCrudServiceImpl<
 
         return getRepository().findAll(spec, pageable)
                 .map(getMapper()::toResponse);
+    }
+
+    protected Specification<E> buildFilterSpec(F filter) {
+        return autoSpecBuilder.build(filter);
     }
 
     private String buildPermission(CrudAction action) {

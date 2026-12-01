@@ -3,12 +3,13 @@ import { TruncatedText } from "@/components/datatable/common/TruncatedText";
 import { BadgeList } from "@/components/datatable/common/BadgeList";
 import { TooltipWrapper } from "@/components/datatable/common/TooltipWrapper";
 import { iconMap } from "@/components/datatable/iconMap";
+import { useLocaleFormat } from "@/i18n/format";
+import { useTranslation } from "react-i18next";
 import type { FieldSchema } from "@/types";
 
 interface CardFieldValueProps {
   field: FieldSchema;
   value: any;
-  row?: unknown;
   relationOptions: Record<string, any[]>;
   onBooleanToggle?: (fieldName: string, newValue: boolean) => void;
   disableBooleanToggle?: boolean;
@@ -19,38 +20,26 @@ const MAX_CARD_BADGES = 3;
 export function CardFieldValue({
   field,
   value,
-  row,
   relationOptions,
   onBooleanToggle,
   disableBooleanToggle = false,
 }: CardFieldValueProps) {
-  if (field.renderCell) {
-    const rendered = field.renderCell(value, row);
-    if (rendered !== undefined) return <>{rendered}</>;
-  }
+  const { t } = useTranslation();
+  const { formatDateTime } = useLocaleFormat();
 
   if (field.type === "boolean") {
     const labels = field.booleanLabels || { true: "Yes", false: "No" };
-    const label = value ? labels.true : labels.false;
-    const rowToggleDisabled = field.booleanToggleDisabled?.(row) ?? false;
-    const disableToggle =
-      disableBooleanToggle || rowToggleDisabled || !onBooleanToggle || !!field.dynamicChild;
-    const tooltip = rowToggleDisabled
-      ? field.booleanToggleDisabledTooltip || label
-      : label;
+    const label = value ? t(labels.true) : t(labels.false);
+    const disableToggle = disableBooleanToggle || !onBooleanToggle || !!field.dynamicChild;
 
     return (
       <div className="flex items-center gap-2">
-        <TooltipWrapper content={tooltip}>
-          <span className="inline-flex">
-            <Switch
-              checked={!!value}
-              disabled={disableToggle}
-              onCheckedChange={(checked) => onBooleanToggle?.(field.name, checked)}
-              className="data-[state=checked]:bg-primary data-[state=unchecked]:bg-primary/40 scale-90"
-            />
-          </span>
-        </TooltipWrapper>
+        <Switch
+          checked={!!value}
+          disabled={disableToggle}
+          onCheckedChange={(checked) => onBooleanToggle?.(field.name, checked)}
+          className="data-[state=checked]:bg-primary data-[state=unchecked]:bg-primary/40 scale-90"
+        />
         <span className="text-xs text-muted-foreground">{label}</span>
       </div>
     );
@@ -128,30 +117,13 @@ export function CardFieldValue({
   }
 
   if (field.type === "date" && value) {
-    try {
-      const formatted = new Date(value).toLocaleDateString("vi-VN", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-      return (
-        <TruncatedText
-          content={formatted}
-          bold={field.bold}
-          className="text-sm"
-        />
-      );
-    } catch {
-      return (
-        <TruncatedText
-          content={String(value)}
-          bold={field.bold}
-          className="text-sm"
-        />
-      );
-    }
+    return (
+      <TruncatedText
+        content={formatDateTime(value)}
+        bold={field.bold}
+        className="text-sm"
+      />
+    );
   }
 
   if (Array.isArray(value)) {
@@ -170,7 +142,7 @@ export function CardFieldValue({
       return (
         <TooltipWrapper content={optionsText}>
           <span className="text-xs text-muted-foreground cursor-help">
-            {value.length} option{value.length !== 1 ? "s" : ""}
+            {value.length} {t(value.length === 1 ? "option" : "options")}
           </span>
         </TooltipWrapper>
       );
