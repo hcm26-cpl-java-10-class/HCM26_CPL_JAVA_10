@@ -49,6 +49,9 @@ public class ProjectTemplateAccessInitializer implements CommandLineRunner {
         for (String name : List.of("ADMIN", "PROGRAM_MANAGER")) {
             roles.findByName(name).ifPresent(role -> {
                 role.getPermissions().addAll(templatePermissions);
+                for (String action : List.of("READ", "CREATE", "UPDATE", "DELETE")) {
+                    role.getPermissions().add(categoryPermission(action));
+                }
                 roles.save(role);
             });
         }
@@ -69,6 +72,14 @@ public class ProjectTemplateAccessInitializer implements CommandLineRunner {
         String name = "PROJECT_TEMPLATE_" + action;
         Permission permission = permissions.findByName(name).orElseGet(() ->
                 Permission.builder().name(name).resource("PROJECT_TEMPLATE").action(action).build());
+        permission.setIsActive(true);
+        return permissions.save(permission);
+    }
+
+    private Permission categoryPermission(String action) {
+        String name = "PROJECT_TEMPLATE_CATEGORY_" + action;
+        Permission permission = permissions.findByName(name).orElseGet(() ->
+                Permission.builder().name(name).resource("PROJECT_TEMPLATE_CATEGORY").action(action).build());
         permission.setIsActive(true);
         return permissions.save(permission);
     }

@@ -89,6 +89,7 @@ import AiAssistantPage from "@/pages/management/ai-assistant";
 import AiSuggestionWorkspacePage from "@/pages/management/ai-assistant/pages/AiSuggestionWorkspacePage";
 import AiSuggestionDetailPage from "@/pages/management/ai-assistant/pages/AiSuggestionDetailPage";
 import ProjectTemplateListPage from "@/pages/management/project-template";
+import ProjectTemplateCategoryPage from "@/pages/management/project-template-category";
 import ExamSupervisorPage from "@/pages/management/exam/supervisor";
 import { ProjectTemplateFormPage } from "@/pages/management/project-template/pages/ProjectTemplateFormPage";
 import { ProjectTemplateDetailPage } from "@/pages/management/project-template/pages/ProjectTemplateDetailPage";
@@ -191,6 +192,7 @@ export const routes: RouteConfig[] = [
   { path: "/tasks/:id/edit", component: TaskManagementPage, requiredPermission: "TASK_UPDATE" },
   { path: "/tasks/:id/detail", component: TaskManagementPage, requiredPermission: "TASK_READ" },
   { path: "/project-templates", component: ProjectTemplateListPage, requiredPermission: "PROJECT_TEMPLATE_READ" },
+  { path: "/project-template-categories", component: ProjectTemplateCategoryPage, requiredPermission: "PROJECT_TEMPLATE_CATEGORY_READ" },
   { path: "/ai-assistant/suggestions", component: AiSuggestionWorkspacePage, requiredPermission: "PROJECT_TEMPLATE_CREATE" },
   { path: "/ai-assistant/suggestions/:id", component: AiSuggestionDetailPage, requiredPermission: "PROJECT_TEMPLATE_CREATE" },
   { path: "/ai-assistant", component: AiAssistantPage, requiredPermission: "PROJECT_TEMPLATE_CREATE" },

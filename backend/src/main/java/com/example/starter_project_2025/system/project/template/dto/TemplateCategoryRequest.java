@@ -1,0 +1,3 @@
+package com.example.starter_project_2025.system.project.template.dto;
+
+public record TemplateCategoryRequest(String name) { }

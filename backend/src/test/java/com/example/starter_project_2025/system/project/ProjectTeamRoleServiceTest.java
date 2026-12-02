@@ -110,11 +110,54 @@ class ProjectTeamRoleServiceTest {
         when(sessionRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(session));
         when(teamRepository.findByIdAndAllocationSession_Id(13L, 11L))
                 .thenReturn(Optional.of(team));
+        when(scopeAuthorizationService.canManageTeamMentor(authentication, trainingClass)).thenReturn(true);
     }
 
     @AfterEach
     void clearCorrelationId() {
         MDC.remove(CorrelationIdFilter.MDC_KEY);
+    }
+
+    @Test
+    void assignedTeacherCanUpdateRolesWithoutMentorManagementPermission() {
+        team.setLeaderMemberId(19L);
+        team.setAssignedMentorId(29L);
+        when(scopeAuthorizationService.canManageTeamMentor(authentication, session.getTrainingClass())).thenReturn(false);
+        when(scopeAuthorizationService.canManageTeamRolesAsTeacher(authentication, session.getTrainingClass(), 29L)).thenReturn(true);
+        when(memberRepository.findAllByTeam_IdOrderByIdAsc(13L)).thenReturn(List.of(member));
+
+        service.updateRoles(7L, 11L, 13L, new UpdateTeamRolesRequest(4L,
+                List.of(new UpdateTeamRolesRequest.MemberRoleAssignment(19L, "PM"))), authentication);
+
+        assertEquals("PM", member.getRole());
+        verify(memberRepository).saveAllAndFlush(List.of(member));
+        verify(auditRepository).save(any(ProjectTeamAudit.class));
+        verify(outboxRepository).save(any(ProjectTeamOutboxEvent.class));
+    }
+
+    @Test
+    void teacherOutsideScopeCannotReadOrChangeTeamAssignments() {
+        team.setAssignedMentorId(29L);
+        when(scopeAuthorizationService.canManageTeamMentor(authentication, session.getTrainingClass())).thenReturn(false);
+        when(scopeAuthorizationService.canManageTeamRolesAsTeacher(authentication, session.getTrainingClass(), 29L)).thenReturn(false);
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.updateRoles(7L, 11L, 13L, new UpdateTeamRolesRequest(4L,
+                        List.of(new UpdateTeamRolesRequest.MemberRoleAssignment(19L, "PM"))), authentication));
+
+        verifyNoInteractions(memberRepository, auditRepository, outboxRepository, historyService, entityManager);
+    }
+
+    @Test
+    void missingTeamDoesNotRevealItsExistenceToAnActorOutsideScope() {
+        when(scopeAuthorizationService.canManageTeamMentor(authentication, session.getTrainingClass())).thenReturn(false);
+        when(teamRepository.findByIdAndAllocationSession_Id(13L, 11L)).thenReturn(Optional.empty());
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.updateRoles(7L, 11L, 13L, new UpdateTeamRolesRequest(4L,
+                        List.of(new UpdateTeamRolesRequest.MemberRoleAssignment(19L, "PM"))), authentication));
+
+        verifyNoInteractions(memberRepository, auditRepository, outboxRepository, historyService, entityManager);
     }
 
     @Test
