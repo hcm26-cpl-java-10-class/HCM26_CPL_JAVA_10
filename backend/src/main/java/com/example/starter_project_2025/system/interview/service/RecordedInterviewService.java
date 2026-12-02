@@ -127,7 +127,6 @@ public class RecordedInterviewService {
                 builder.isTrue(root.get("isActive")),
                 builder.isNull(root.get("sourceQuestionId")),
                 builder.isNull(root.get("examId")),
-                builder.equal(root.get("type"), QuestionType.ESSAY),
                 builder.or(
                         builder.isNull(root.get("source")),
                         builder.notEqual(root.get("source"), "AI_GENERATED")),
@@ -139,7 +138,17 @@ public class RecordedInterviewService {
                         : builder.like(builder.lower(root.get("content")), "%" + query + "%"));
         return questionRepository.findAll(spec, PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "createdAt")))
                 .map(question -> new RecordedInterviewQuestionOptionDTO(
-                        question.getId(), question.getContent(), question.getDifficulty(), question.getTopic()))
+                        question.getId(),
+                        question.getContent(),
+                        question.getType(),
+                        question.getDifficulty(),
+                        question.getTopic(),
+                        question.getType() == QuestionType.MULTIPLE_CHOICE
+                                ? question.getOptions().stream()
+                                        .map(option -> option.getContent().trim())
+                                        .filter(option -> !option.isEmpty())
+                                        .toList()
+                                : List.of()))
                 .toList();
     }
 
@@ -165,7 +174,7 @@ public class RecordedInterviewService {
                         .filter(this::isInterviewQuestion)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "A selected question is no longer available in the question library."));
-                prompts.add(question.getContent().trim());
+                prompts.add(interviewPrompt(question));
             } else {
                 String prompt = item.prompt().trim();
                 if (prompt.length() > 2000) {
@@ -1029,11 +1038,29 @@ public class RecordedInterviewService {
 
     private boolean isInterviewQuestion(Question question) {
         return Boolean.TRUE.equals(question.getIsActive())
-                && question.getType() == QuestionType.ESSAY
                 && question.getSourceQuestionId() == null
                 && question.getExamId() == null
                 && !"AI_GENERATED".equalsIgnoreCase(question.getSource())
                 && !Boolean.TRUE.equals(question.getIsAiGenerated());
+    }
+
+    private String interviewPrompt(Question question) {
+        String prompt = question.getContent().trim();
+        if (question.getType() != QuestionType.MULTIPLE_CHOICE || question.getOptions().isEmpty()) {
+            return prompt;
+        }
+
+        List<String> options = question.getOptions().stream()
+                .map(option -> option.getContent().trim())
+                .filter(option -> !option.isEmpty())
+                .toList();
+        if (options.isEmpty()) return prompt;
+
+        StringBuilder questionWithOptions = new StringBuilder(prompt).append("\n\nAnswer choices:");
+        for (int index = 0; index < options.size(); index++) {
+            questionWithOptions.append('\n').append(index + 1).append(". ").append(options.get(index));
+        }
+        return questionWithOptions.toString();
     }
 
     private InterviewType createInvitationBackingType(String title, List<String> prompts, Long tenantId) {

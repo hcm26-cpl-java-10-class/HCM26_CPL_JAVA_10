@@ -37,6 +37,7 @@ it("keeps required recording consent separate from optional AI consent", async (
   const aiConsent = screen.getByRole("checkbox", { name: /Optional: AI transcription preview/ });
   const startButton = screen.getByRole("button", { name: /Enable camera and start/ });
 
+  expect(screen.getByText(/browser's speech-recognition service may process audio/)).toBeInTheDocument();
   expect(startButton).toBeDisabled();
   await user.click(aiConsent);
   expect(startButton).toBeDisabled();

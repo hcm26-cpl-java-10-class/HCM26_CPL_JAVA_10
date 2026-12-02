@@ -6,6 +6,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useLiveSpeechRecognition } from "@/hooks/useLiveSpeechRecognition";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Check, CheckCircle2, CircleAlert, LoaderCircle, Mic, Play, Square, Video } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -42,6 +43,8 @@ export default function RecordedInterviewResponsePage() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [error, setError] = useState("");
   const [elapsed, setElapsed] = useState(0);
+  const liveSpeech = useLiveSpeechRecognition(aiProcessingConsent);
+  const pauseLiveSpeech = liveSpeech.pause;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -115,6 +118,7 @@ export default function RecordedInterviewResponsePage() {
       if (!document.hidden && document.fullscreenElement) return;
       if (recorderRef.current?.state !== "recording") return;
       recorderRef.current.pause();
+      pauseLiveSpeech();
       setPausedForFocus(true);
       setFocusWarning("Recording paused because this interview screen lost focus. Return to this page and resume in full screen.");
       if (!focusPauseRef.current) {
@@ -129,7 +133,7 @@ export default function RecordedInterviewResponsePage() {
       document.removeEventListener("visibilitychange", pauseForFocusLoss);
       document.removeEventListener("fullscreenchange", pauseForFocusLoss);
     };
-  }, [recording]);
+  }, [pauseLiveSpeech, recording]);
 
   async function startRecording() {
     setError("");
@@ -143,6 +147,7 @@ export default function RecordedInterviewResponsePage() {
     setReadyToSubmit(false);
     transcriptRequestIdRef.current += 1;
     setTranscriptPreview(null);
+    liveSpeech.reset();
     setTranscribing(false);
     setTranscriptError("");
     setElapsed(0);
@@ -209,6 +214,7 @@ export default function RecordedInterviewResponsePage() {
           .catch(() => { uploadErrorRef.current = true; });
       };
       recorder.onstop = async () => {
+        liveSpeech.stop();
         camera?.getTracks().forEach((track) => track.stop());
         closeAudioMonitor();
         streamRef.current = null;
@@ -237,6 +243,7 @@ export default function RecordedInterviewResponsePage() {
       };
       recorder.start(5000);
       setRecording(true);
+      if (aiProcessingConsent) liveSpeech.start();
     } catch (cause) {
       camera?.getTracks().forEach((track) => track.stop());
       closeAudioMonitor();
@@ -261,6 +268,7 @@ export default function RecordedInterviewResponsePage() {
         return;
       }
       recorderRef.current.resume();
+      liveSpeech.resume();
       focusPauseRef.current = false;
       setPausedForFocus(false);
       setFocusWarning("");
@@ -378,7 +386,7 @@ export default function RecordedInterviewResponsePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Video className="size-5" />Record your answers</CardTitle>
             <CardDescription>
-              The video is kept for up to 30 days. With your consent, Google Gemini can create a question-by-question transcript preview before you submit. Review the text and re-record if needed; no scores are shown in this preview.
+              The video is kept for up to 30 days. With your consent, live speech recognition shows a temporary transcript while you speak, then Google Gemini creates a question-by-question transcript preview after recording. Review the final text and re-record if needed; no scores are shown in the preview.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -403,7 +411,7 @@ export default function RecordedInterviewResponsePage() {
                     onChange={(event) => setAiProcessingConsent(event.target.checked)}
                   />
                   <span className="leading-6">
-                    <span className="font-semibold">Optional: AI transcription preview.</span> If selected, Google Gemini will transcribe your answers before submission so you can review or re-record. After submission, reviewers may also receive private AI scoring suggestions; no scores are shown in your preview. The transcript may remain with the interview record after the video expires.
+                    <span className="font-semibold">Optional: AI transcription preview.</span> If selected, your browser's speech-recognition service may process audio to show temporary text while recording, and Google Gemini will transcribe your answers after recording so you can review or re-record. After submission, reviewers may also receive private AI scoring suggestions; no scores are shown in your preview. The transcript may remain with the interview record after the video expires.
                   </span>
                 </label>
                 {!recordingConsent && <p className="flex items-center gap-2 rounded-xl border bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
@@ -426,6 +434,30 @@ export default function RecordedInterviewResponsePage() {
                   Microphone activity detected for {Math.floor(audioActivityMs / 1000)} seconds. Speak clearly for every answer; the interview cannot be submitted without audio.
                 </p>
               </div>
+            )}
+            {recording && aiProcessingConsent && (
+              <section aria-label="Live speech-to-text" className="space-y-2 rounded-2xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Live transcript (temporary)</h3>
+                  <Badge variant="outline" className="rounded-full border-slate-300 text-xs dark:border-slate-700">
+                    {liveSpeech.status === "listening" ? "Listening" : liveSpeech.status === "paused" ? "Paused" : liveSpeech.status === "unsupported" ? "Unavailable" : liveSpeech.status === "error" ? "Stopped" : "Starting"}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">Using your browser language ({liveSpeech.language}). This draft may differ from the final transcript.</p>
+                {liveSpeech.status === "unsupported" ? (
+                  <p role="status" className="text-sm text-muted-foreground">Live speech recognition is not supported in this browser. You can still review the full AI transcript after recording.</p>
+                ) : liveSpeech.status === "error" ? (
+                  <p role="status" className="text-sm text-muted-foreground">Live transcription stopped, but your recording continues. The full AI transcript can still be prepared after recording.</p>
+                ) : (
+                  <p aria-live="polite" className="min-h-12 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm leading-6 dark:bg-slate-900">
+                    {liveSpeech.transcript}
+                    {liveSpeech.interimTranscript && <span className="text-muted-foreground"> {liveSpeech.interimTranscript}</span>}
+                    {!liveSpeech.transcript && !liveSpeech.interimTranscript && (
+                      <span className="text-muted-foreground">{liveSpeech.status === "paused" ? "Transcript pauses while recording is paused." : "Recognized speech will appear here as you speak."}</span>
+                    )}
+                  </p>
+                )}
+              </section>
             )}
             {focusWarning && <p role="alert" className="flex items-start gap-2 rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-900"><CircleAlert className="mt-0.5 size-4 shrink-0" />{focusWarning}</p>}
             {stream && <video ref={videoRef} className="aspect-video max-h-[60vh] w-full rounded-2xl border bg-black object-contain shadow-sm" autoPlay muted playsInline aria-label="Live camera preview" />}

@@ -6,13 +6,18 @@ import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewInvitation;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewAnalysisStatus;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewStatus;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewQuestionOptionDTO;
 import com.example.starter_project_2025.system.interview.repository.InterviewTypeRepository;
 import com.example.starter_project_2025.system.interview.repository.RecordedInterviewInvitationRepository;
 import com.example.starter_project_2025.system.interview.repository.RecordedInterviewScorecardRepository;
 import com.example.starter_project_2025.system.notification.email.EmailOutboxService;
 import com.example.starter_project_2025.system.project.tenant.Tenant;
 import com.example.starter_project_2025.system.project.tenant.TenantRepository;
+import com.example.starter_project_2025.system.question.core.domain.Difficulty;
+import com.example.starter_project_2025.system.question.core.domain.Question;
+import com.example.starter_project_2025.system.question.core.domain.QuestionOption;
 import com.example.starter_project_2025.system.question.core.domain.QuestionRepository;
+import com.example.starter_project_2025.system.question.core.domain.QuestionType;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,6 +35,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -139,6 +148,33 @@ class RecordedInterviewServiceTest {
         assertThrows(ConflictException.class, () -> service.archiveInvitation(INVITATION_ID, principal));
 
         verify(invitationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void questionLibraryReturnsEveryQuestionTypeWithoutAnswerKeys() {
+        Question essay = question(1L, QuestionType.ESSAY, "Explain dependency injection.");
+        Question multipleChoice = question(2L, QuestionType.MULTIPLE_CHOICE, "Which option is correct?");
+        QuestionOption correctOption = new QuestionOption();
+        correctOption.setContent("Choice A");
+        correctOption.setCorrect(true);
+        QuestionOption otherOption = new QuestionOption();
+        otherOption.setContent("Choice B");
+        otherOption.setCorrect(false);
+        multipleChoice.setOptions(List.of(correctOption, otherOption));
+        Question coding = question(3L, QuestionType.CODING, "Implement a string reversal method.");
+        when(questionRepository.findAll(
+                org.mockito.ArgumentMatchers.<Specification<Question>>any(),
+                any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(essay, multipleChoice, coding)));
+
+        List<RecordedInterviewQuestionOptionDTO> results = service.searchQuestionLibrary(null, principal);
+
+        assertEquals(
+                List.of(QuestionType.ESSAY, QuestionType.MULTIPLE_CHOICE, QuestionType.CODING),
+                results.stream().map(RecordedInterviewQuestionOptionDTO::type).toList());
+        assertEquals(List.of(), results.get(0).options());
+        assertEquals(List.of("Choice A", "Choice B"), results.get(1).options());
+        assertEquals(List.of(), results.get(2).options());
     }
 
     @Test
@@ -256,5 +292,16 @@ class RecordedInterviewServiceTest {
                 () -> service.previewTranscriptMine(INVITATION_ID, principal));
 
         verify(aiService, never()).transcribe(any(Path.class), any());
+    }
+
+    private Question question(Long id, QuestionType type, String content) {
+        Question question = new Question();
+        question.setId(id);
+        question.setContent(content);
+        question.setType(type);
+        question.setDifficulty(Difficulty.EASY);
+        question.setTopic("java");
+        question.setIsActive(true);
+        return question;
     }
 }

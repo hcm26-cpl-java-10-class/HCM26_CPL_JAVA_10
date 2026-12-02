@@ -1,4 +1,5 @@
 import { mockInterviewApi, type RecordedInterviewQuestionOption } from "@/api/features/mock-interviews.api";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,22 @@ type SelectedQuestion = {
   prompt: string;
   sourceLabel: string;
 };
+
+function questionTypeLabel(type: RecordedInterviewQuestionOption["type"]) {
+  switch (type) {
+    case "MULTIPLE_CHOICE":
+      return "Multiple choice";
+    case "ESSAY":
+      return "Essay";
+    case "CODING":
+      return "Coding";
+  }
+}
+
+function questionPromptPreview(question: RecordedInterviewQuestionOption) {
+  if (question.type !== "MULTIPLE_CHOICE" || question.options.length === 0) return question.content;
+  return `${question.content}\n\nAnswer choices:\n${question.options.map((option, index) => `${index + 1}. ${option}`).join("\n")}`;
+}
 
 export function RecordedInterviewSendPanel() {
   const queryClient = useQueryClient();
@@ -130,8 +147,8 @@ export function RecordedInterviewSendPanel() {
     setSelectedQuestions((current) => [...current, {
       key: `bank-${question.id}`,
       questionBankId: question.id,
-      prompt: question.content,
-      sourceLabel: `Question library · ${question.topic || question.difficulty}`,
+      prompt: questionPromptPreview(question),
+      sourceLabel: `Question library · ${questionTypeLabel(question.type)} · ${question.topic || question.difficulty}`,
     }]);
     setValidationMessage("");
   }
@@ -219,7 +236,8 @@ export function RecordedInterviewSendPanel() {
           <div className="space-y-1">
             <CardTitle className="text-xl sm:text-2xl">Create interview invitation</CardTitle>
             <CardDescription>
-              Choose essay questions from the shared question library or add your own. Recipients answer on camera.
+              Choose any active question type from the shared library or add your own. Students answer on camera;
+              multiple-choice options are included without answer keys, and coding questions are answered verbally.
               Questions are copied into an immutable snapshot for this invitation.
             </CardDescription>
           </div>
@@ -269,7 +287,8 @@ export function RecordedInterviewSendPanel() {
           <div>
             <h2 className="font-semibold">Choose from the question library</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Open-ended essay questions are shown; answer keys and grading data are not copied.
+              Active multiple-choice, essay, and coding questions are shown. Multiple-choice options are included,
+              but correct answers and grading data are never copied.
             </p>
           </div>
           <div className="relative">
@@ -290,7 +309,7 @@ export function RecordedInterviewSendPanel() {
             </div>
           ) : (questionQuery.data ?? []).length === 0 ? (
             <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-              No open-ended questions found. You can still add a custom question below.
+              No eligible questions found. You can still add a custom question below.
             </p>
           ) : (
             <div className="max-h-72 space-y-2 overflow-auto rounded-xl border p-2">
@@ -300,9 +319,15 @@ export function RecordedInterviewSendPanel() {
                   <article key={question.id} className="flex flex-col gap-2 rounded-xl border border-transparent p-3 transition-all duration-150 hover:border-slate-200 hover:bg-slate-50/70 dark:hover:border-slate-700 dark:hover:bg-slate-900/60 sm:flex-row sm:items-start sm:justify-between motion-reduce:transition-none">
                     <div className="min-w-0">
                       <p className="whitespace-pre-wrap text-sm">{question.content}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {question.topic || "No topic"} · {question.difficulty}
-                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="border-slate-300 dark:border-slate-700">{questionTypeLabel(question.type)}</Badge>
+                        <p className="text-xs text-muted-foreground">{question.topic || "No topic"} · {question.difficulty}</p>
+                      </div>
+                      {question.type === "MULTIPLE_CHOICE" && question.options.length > 0 && (
+                        <ol className="mt-2 list-inside list-decimal space-y-1 rounded-lg bg-slate-50 p-2 text-xs text-muted-foreground dark:bg-slate-900">
+                          {question.options.map((option, index) => <li key={`${question.id}-option-${index}`}>{option}</li>)}
+                        </ol>
+                      )}
                     </div>
                     <Button
                       type="button"

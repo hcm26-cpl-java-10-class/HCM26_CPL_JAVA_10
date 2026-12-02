@@ -13,5 +13,4 @@ public class StarterProject2025Application {
 		DotenvLoader.load();
 		SpringApplication.run(StarterProject2025Application.class, args);
 	}
-
 }

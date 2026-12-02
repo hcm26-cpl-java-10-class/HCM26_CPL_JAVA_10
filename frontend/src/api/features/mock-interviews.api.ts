@@ -60,8 +60,10 @@ export interface RecordedInterviewReviewerPage {
 export interface RecordedInterviewQuestionOption {
   id: number;
   content: string;
+  type: "MULTIPLE_CHOICE" | "ESSAY" | "CODING";
   difficulty: "EASY" | "MEDIUM" | "HARD";
   topic: string | null;
+  options: string[];
 }
 
 export interface RecordedInterviewAnalysis {
