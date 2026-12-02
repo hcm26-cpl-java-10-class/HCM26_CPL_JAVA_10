@@ -8,6 +8,7 @@ import java.util.Optional;
 
 public interface ClassEnrollmentRepository extends JpaRepository<ClassEnrollment, Long> {
     long countByTrainingClass_Id(Long classId);
+    long deleteByTraineeId(Long traineeId);
     List<ClassEnrollment> findByTrainingClass_IdAndIsActiveTrueOrderByIdAsc(Long classId);
     List<ClassEnrollment> findByTraineeIdAndIsActiveTrue(Long traineeId);
     Optional<ClassEnrollment> findByTrainingClass_IdAndTraineeId(Long classId, Long traineeId);

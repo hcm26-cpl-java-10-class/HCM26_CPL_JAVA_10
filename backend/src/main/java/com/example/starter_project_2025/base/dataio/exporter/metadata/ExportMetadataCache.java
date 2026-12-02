@@ -33,7 +33,8 @@ public class ExportMetadataCache {
             "Gender",
             "Roles",
             "Student Code",
-            "Address"
+            "Address",
+            "Training Class"
     );
 
     public List<ExportFieldMeta> getMetadata(Class<?> clazz) {

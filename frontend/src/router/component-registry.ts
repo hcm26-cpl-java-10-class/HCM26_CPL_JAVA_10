@@ -155,6 +155,7 @@ import StudentInterviewDetailPage from "@/pages/student/StudentInterviewDetailPa
 import RecordedInterviewManagementPage from "@/pages/management/project/interviews/RecordedInterviewManagementPage";
 import RecordedInterviewResponsePage from "@/pages/student/RecordedInterviewResponsePage";
 import SecurityCenterPage from "@/pages/management/security";
+import StudentTransferPage from "@/pages/management/student/StudentTransferPage";
 
 export interface RouteConfig {
   path: string;
@@ -194,6 +195,11 @@ export const routes: RouteConfig[] = [
   { path: "/modules", component: ModulesPage, requiredPermission: "MENU_READ" },
   { path: "/locations", component: LocationPage, requiredPermission: "LOCATION_READ" },
   { path: "/management/rbac/locations", component: LocationPage, requiredPermission: "LOCATION_READ" },
+  {
+    path: "/student-transfers",
+    component: StudentTransferPage,
+    requiredPermissions: ["STUDENT_TRANSFER_READ", "STUDENT_TRANSFER_UPDATE"],
+  },
   { path: "/interviews", component: MockInterviewsPage, requiredPermission: "INTERVIEW_READ", isModuleDriven: true },
   { path: "/student/interviews/:interviewId", component: StudentInterviewDetailPage, requiredPermission: "INTERVIEW_READ" },
   { path: "/student/interviews/recorded/:invitationId", component: RecordedInterviewResponsePage, requiredPermission: "INTERVIEW_READ" },

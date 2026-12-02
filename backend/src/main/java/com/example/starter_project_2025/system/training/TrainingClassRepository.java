@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 @Repository("trainingOperationsClassRepository")
 public interface TrainingClassRepository extends JpaRepository<TrainingClass, Long>, JpaSpecificationExecutor<TrainingClass> {
     Optional<TrainingClass> findByIdAndIsActiveTrue(Long id);
+    Optional<TrainingClass> findByCodeIgnoreCase(String code);
     boolean existsByIdAndIsActiveTrue(Long id);
     boolean existsByCodeIgnoreCaseAndIdNot(String code, Long id);
     @Query("select c.code from TrainingOperationClass c where upper(c.code) like :pattern escape '!'")

@@ -15,11 +15,14 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     Page<Notification> findByUser_IdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
-    List<Notification> findTop30ByUser_IdOrderByCreatedAtDesc(Long userId);
+    List<Notification> findByUser_IdOrderByCreatedAtDesc(Long userId);
+    long deleteByUser_Id(Long userId);
 
     long countByUser_IdAndReadAtIsNull(Long userId);
 
     Optional<Notification> findByIdAndUser_Id(Long id, Long userId);
+
+    Optional<Notification> findByUser_IdAndEventKey(Long userId, String eventKey);
 
     boolean existsByUser_IdAndEventKey(Long userId, String eventKey);
 

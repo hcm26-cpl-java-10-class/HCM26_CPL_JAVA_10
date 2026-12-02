@@ -15,7 +15,8 @@ import static org.mockito.Mockito.when;
 
 class NotificationControllerTest {
     private final NotificationService service = mock(NotificationService.class);
-    private final NotificationController controller = new NotificationController(service);
+    private final NotificationReadEmailService readEmailService = mock(NotificationReadEmailService.class);
+    private final NotificationController controller = new NotificationController(service, readEmailService);
 
     @Test
     void rejectsMissingAndInactiveAccounts() {
@@ -38,6 +39,7 @@ class NotificationControllerTest {
 
         verify(service).getForUser(7L, 2, 10);
         verify(service).markRead(7L, 9L);
+        verify(readEmailService).sendTransferEmailWhenRead(7L, 9L);
         verify(service).markAllRead(7L);
     }
 }

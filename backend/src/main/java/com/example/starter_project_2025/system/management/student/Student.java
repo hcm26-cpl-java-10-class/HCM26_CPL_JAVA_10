@@ -68,6 +68,8 @@ public class Student extends User {
     String gender;
 
     @Transient
+    @ImportField(name = "Training Class")
+    @ExportField(name = "Training Class")
     String trainingClass;
 
     /**

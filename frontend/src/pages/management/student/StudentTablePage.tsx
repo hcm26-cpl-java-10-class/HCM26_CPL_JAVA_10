@@ -239,8 +239,8 @@ export default function StudentTablePage() {
   );
 
   const combinedRecords = mergeUsersAndStudents(users, students);
-  const combinedGenderData = aggregate(combinedRecords, (record) => {
-    const gender = (record.gender ?? "").toUpperCase();
+  const studentGenderData = aggregate(students, (student) => {
+    const gender = (student.gender ?? "").toUpperCase();
     return [gender === "FEMALE" ? "Female" : gender === "MALE" ? "Male" : "Other"];
   });
   const combinedStatusData = aggregate(combinedRecords, (record) => {
@@ -263,8 +263,9 @@ export default function StudentTablePage() {
   const classData = aggregate(students, (student) =>
     studentClasses(student).length ? studentClasses(student) : ["Unassigned"]);
   const monthlyData = getRecentMonthlyCounts(students, now);
-  const segmentationData = aggregate(students, (student) =>
-    getStudentSegmentLabel(student, grouping, now));
+  const segmentationData = grouping === "department"
+    ? departmentData
+    : aggregate(students, (student) => getStudentSegmentLabel(student, grouping, now));
   const insights = buildInsights(students, departmentData, classData, monthlyData);
   const searchResult = searchStudentsSafely(students, submittedQuery, now);
   const isLoading = studentsQuery.isLoading || usersQuery.isLoading || departmentsQuery.isLoading;
@@ -363,7 +364,7 @@ export default function StudentTablePage() {
               </div>
               <p className="text-sm text-muted-foreground">Users and Students are combined by account; student accounts are counted once because Student extends User.</p>
               <div className="grid gap-4 xl:grid-cols-2">
-                <PiePanel title="Users & Students by Gender" data={combinedGenderData} note="Gộp Users và Students theo tài khoản, không đếm trùng." />
+                <PiePanel title="Students by Gender" data={studentGenderData} note="Phân bố giới tính của sinh viên." />
                 <PiePanel title="Users & Students by Status" data={combinedStatusData} note="Gộp trạng thái của Users và Students theo tài khoản." colors={STATUS_COLORS} />
                 <BarPanel title="Users by Department" note="Departments are counted from User.departmentIds." data={departmentData} />
                 <BarPanel title="Students by Class" note="Counts students by assigned Training Class." data={classData} />
@@ -371,7 +372,7 @@ export default function StudentTablePage() {
             </section>
 
             <section className="grid gap-4 xl:grid-cols-2">
-              <Panel title="AI Student Segmentation" note="Tự động nhóm và so sánh quy mô các nhóm từ dữ liệu sinh viên.">
+              <Panel title="AI Student Segmentation" note="Theo khoa tính Users và Students; các tiêu chí khác chỉ tính sinh viên.">
                 <label className="mb-4 block text-sm">
                   Segment by
                   <select
@@ -391,8 +392,8 @@ export default function StudentTablePage() {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
                         <XAxis dataKey="name" angle={-25} textAnchor="end" interval={0} height={58} tick={{ fontSize: 11 }} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(value) => [`${value} students`, "Count"]} />
-                        <Bar dataKey="value" name="Students" fill="#60bd83" radius={[5, 5, 0, 0]} />
+                        <Tooltip formatter={(value) => [`${value} ${grouping === "department" ? "accounts" : "students"}`, "Count"]} />
+                        <Bar dataKey="value" name={grouping === "department" ? "Accounts" : "Students"} fill="#60bd83" radius={[5, 5, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>

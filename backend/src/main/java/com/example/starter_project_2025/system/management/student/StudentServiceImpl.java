@@ -10,6 +10,12 @@ import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import com.example.starter_project_2025.system.management.studenttransfer.StudentTransferHistoryRepository;
+import com.example.starter_project_2025.system.management.studenttransfer.StudentTransferRepository;
+import com.example.starter_project_2025.system.notification.NotificationPreferenceRepository;
+import com.example.starter_project_2025.system.notification.NotificationRepository;
+import com.example.starter_project_2025.system.auth.token.onetime.OneTimeTokenRepository;
+import com.example.starter_project_2025.system.auth.token.refresh.RefreshTokenRepository;
 
 import com.example.starter_project_2025.system.training.ClassEnrollment;
 import com.example.starter_project_2025.system.training.ClassEnrollmentRepository;
@@ -17,6 +23,8 @@ import com.example.starter_project_2025.system.training.TrainingClassRepository;
 import com.example.starter_project_2025.system.training.entity.TrainingClass;
 
 import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -45,6 +53,12 @@ public class StudentServiceImpl
     UserRepository userRepository;
     TrainingClassRepository trainingClassRepository;
     ClassEnrollmentRepository classEnrollmentRepository;
+    StudentTransferHistoryRepository studentTransferHistoryRepository;
+    StudentTransferRepository studentTransferRepository;
+    NotificationRepository notificationRepository;
+    NotificationPreferenceRepository notificationPreferenceRepository;
+    OneTimeTokenRepository oneTimeTokenRepository;
+    RefreshTokenRepository refreshTokenRepository;
     PasswordEncoder passwordEncoder;
     JdbcTemplate jdbcTemplate;
 
@@ -144,16 +158,23 @@ public class StudentServiceImpl
     }
 
     /**
-     * Xóa liên kết user_locations trước khi xóa Student.
-     * Không xóa bản ghi Location.
+     * Xóa dữ liệu phụ thuộc trực tiếp trước khi xóa Student.
      */
     @Override
     protected void beforeDelete(Student student) {
+        Long studentId = student.getId();
 
         jdbcTemplate.update(
                 "DELETE FROM user_locations WHERE user_id = ?",
-                student.getId()
+                studentId
         );
+        classEnrollmentRepository.deleteByTraineeId(studentId);
+        studentTransferHistoryRepository.deleteByTransfer_Student_Id(studentId);
+        studentTransferRepository.deleteByStudent_Id(studentId);
+        notificationRepository.deleteByUser_Id(studentId);
+        notificationPreferenceRepository.deleteByUser_Id(studentId);
+        oneTimeTokenRepository.deleteAllByUserId(studentId);
+        refreshTokenRepository.deleteAllByUserId(studentId);
     }
 
     /**
@@ -336,18 +357,20 @@ public class StudentServiceImpl
                                     )
                             );
 
-            ClassEnrollment enrollment =
-                    classEnrollmentRepository
-                            .findByTrainingClass_IdAndTraineeId(
-                                    classId,
-                                    student.getId()
-                            )
-                            .orElseGet(ClassEnrollment::new);
+            ClassEnrollment enrollment = classEnrollmentRepository
+                    .findByTrainingClass_IdAndTraineeId(
+                            classId,
+                            student.getId()
+                    )
+                    .orElse(null);
 
-            boolean alreadyEnrolled =
-                    Boolean.TRUE.equals(
-                            enrollment.getIsActive()
-                    );
+            boolean alreadyEnrolled = enrollment != null
+                    && Boolean.TRUE.equals(enrollment.getIsActive())
+                    && enrollment.getStatus() == ClassEnrollment.Status.ACTIVE;
+            if (enrollment == null) {
+                enrollment = new ClassEnrollment();
+                enrollment.setIsActive(false);
+            }
 
             String status =
                     trainingClass.getStatus() == null
@@ -408,5 +431,27 @@ public class StudentServiceImpl
         }
 
         classEnrollmentRepository.flush();
+    }
+
+    @Override
+    public void syncTrainingClassesFromImport(Student student) {
+        String trainingClassCodes = student.getTrainingClass();
+        if (trainingClassCodes == null || trainingClassCodes.isBlank()) {
+            syncTrainingClasses(student, List.of());
+            return;
+        }
+
+        List<Long> classIds = new ArrayList<>();
+        for (String code : Arrays.stream(trainingClassCodes.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isBlank())
+                .toList()) {
+            TrainingClass trainingClass = trainingClassRepository.findByCodeIgnoreCase(code)
+                    .filter(item -> Boolean.TRUE.equals(item.getIsActive()))
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Active Training Class not found: " + code));
+            classIds.add(trainingClass.getId());
+        }
+        syncTrainingClasses(student, classIds);
     }
 }

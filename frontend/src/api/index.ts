@@ -35,6 +35,7 @@ export * from "./features/rubric.api";
 export * from "./features/team-allocation.api";
 export * from "./features/training-class.api";
 export * from "./features/student.api";
+export * from "./features/student-transfer.api";
 export * from "./features/demo/certificate.api";
 export * from "./features/notification.api";
 export * from "./features/communication.api";

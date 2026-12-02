@@ -53,12 +53,16 @@ export default function EmailHistoryPage() {
         size: 15,
       }),
     placeholderData: (prev) => prev,
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
 
   const detailQuery = useQuery({
     queryKey: ["email-history-detail", selectedId],
     queryFn: () => communicationApi.getHistoryDetail(selectedId!),
     enabled: selectedId !== null,
+    refetchInterval: selectedId !== null ? 10_000 : false,
+    refetchIntervalInBackground: false,
   });
 
   const retryMutation = useMutation({

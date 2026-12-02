@@ -28,6 +28,10 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
     @Query("select u from User u where u.id in :ids order by u.id")
     List<User> lockForContribution(@Param("ids") java.util.Collection<Long> ids);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForTransferUpdate(@Param("id") Long id);
+
     Optional<User> findByEmail(String email);
 
     @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
@@ -376,4 +380,16 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
     List<User> findByBlockedUntilAfterOrderByBlockedUntilAsc(java.time.LocalDateTime now);
 
     List<User> findByBlockedUntilNotNullAndBlockedUntilBefore(java.time.LocalDateTime now);
+
+    @Query("""
+            select distinct u from User u
+            join u.roles role
+            join role.permissions permission
+            where u.isActive = true
+              and role.isActive = true
+              and permission.name = 'STUDENT_TRANSFER_UPDATE'
+              and (:tenantId is null or u.tenantId = :tenantId)
+            order by u.email
+            """)
+    List<User> findActiveStudentTransferApprovers(@Param("tenantId") Long tenantId);
 }

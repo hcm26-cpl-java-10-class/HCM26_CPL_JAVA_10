@@ -28,6 +28,7 @@ import java.util.List;
 public class NotificationController {
 
     private final NotificationService notificationService;
+    private final NotificationReadEmailService notificationReadEmailService;
 
     @GetMapping
     public NotificationListDTO getMine(
@@ -44,7 +45,9 @@ public class NotificationController {
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long notificationId
     ) {
-        notificationService.markRead(userId(principal), notificationId);
+        Long userId = userId(principal);
+        notificationService.markRead(userId, notificationId);
+        notificationReadEmailService.sendTransferEmailWhenRead(userId, notificationId);
     }
 
     @PatchMapping("/read-all")

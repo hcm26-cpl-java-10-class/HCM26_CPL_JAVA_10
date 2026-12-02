@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Service
 @RequiredArgsConstructor
@@ -41,6 +42,15 @@ public class GenericImportService implements ImportService {
             MultipartFile file,
             Class<T> entityClass,
             JpaRepository<T, ID> repository) {
+        return importFile(file, entityClass, repository, null);
+    }
+
+    @Override
+    public <T, ID> ImportResult importFile(
+            MultipartFile file,
+            Class<T> entityClass,
+            JpaRepository<T, ID> repository,
+            Consumer<T> afterSave) {
 
         ImportResult result = new ImportResult();
 
@@ -64,8 +74,15 @@ public class GenericImportService implements ImportService {
 
             try {
                 T entity = toEntity(row, entityClass);
-
-                repository.save(entity);
+                if (afterSave == null) {
+                    repository.save(entity);
+                } else {
+                    new TransactionTemplate(transactionManager)
+                            .executeWithoutResult(status -> {
+                                T saved = repository.save(entity);
+                                afterSave.accept(saved);
+                            });
+                }
 
                 result.setSuccessCount(
                         result.getSuccessCount() + 1

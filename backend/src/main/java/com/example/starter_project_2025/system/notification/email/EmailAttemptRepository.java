@@ -15,6 +15,10 @@ public interface EmailAttemptRepository extends JpaRepository<EmailAttempt, Long
 
     Optional<EmailAttempt> findByIdempotencyKey(String idempotencyKey);
 
+    List<EmailAttempt> findByRecipientUserIdOrderByCreatedAtDesc(Long recipientUserId);
+
+    List<EmailAttempt> findByRecipientEmailIgnoreCaseOrderByCreatedAtDesc(String recipientEmail);
+
     List<EmailAttempt> findByBatchIdOrderByIdAsc(String batchId);
 
     List<EmailAttempt> findTop50ByDeliveryStatusAndNextRetryAtLessThanEqualOrderByNextRetryAtAsc(

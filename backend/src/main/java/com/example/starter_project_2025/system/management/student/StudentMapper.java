@@ -4,6 +4,7 @@ package com.example.starter_project_2025.system.management.student;
 import com.example.starter_project_2025.base.crud.mapper.BaseCrudMapper;
 import com.example.starter_project_2025.base.crud.mapper.BaseMapperConfig;
 import com.example.starter_project_2025.base.crud.mapper.IgnoreAuditFields;
+import com.example.starter_project_2025.system.training.ClassEnrollment;
 import com.example.starter_project_2025.system.training.ClassEnrollmentRepository;
 
 import org.mapstruct.*;
@@ -43,10 +44,11 @@ public abstract class StudentMapper
             return;
         }
 
-        List<com.example.starter_project_2025.system.training.ClassEnrollment>
-                enrollments =
-                classEnrollmentRepository
-                        .findByTraineeIdAndIsActiveTrue(entity.getId());
+        List<ClassEnrollment> enrollments = classEnrollmentRepository
+                .findByTraineeIdAndIsActiveTrue(entity.getId())
+                .stream()
+                .filter(enrollment -> enrollment.getStatus() == ClassEnrollment.Status.ACTIVE)
+                .toList();
 
         dto.setTrainingClassIds(
                 enrollments.stream()
