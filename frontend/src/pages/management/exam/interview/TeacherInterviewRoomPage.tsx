@@ -14,7 +14,9 @@ import {
     Copy,
     Eye,
     EyeOff,
+    Link2,
     LoaderCircle,
+    Mail,
     MessageSquareText,
     Mic,
     MicOff,
@@ -56,7 +58,9 @@ import type {
 import { STUDENT_ROLE, normalizeRole } from "@/utils/rbac.utils";
 import { getErrorMessage } from "../examConfig";
 import { GroupVideoGrid } from "./components/GroupVideoGrid";
-import { SESSION_STATUS_META } from "./components/interviewSessionUtils";
+import { InterviewInviteModal } from "./components/InterviewInviteModal";
+import { InterviewRoomChatCard } from "./components/InterviewRoomChatCard";
+import { SESSION_STATUS_META, buildAbsoluteJoinUrl } from "./components/interviewSessionUtils";
 
 const RTC_STATUS_LABEL: Record<LiveInterviewRtcStatus, string> = {
     off: "Idle",
@@ -94,6 +98,8 @@ export default function TeacherInterviewRoomPage() {
 
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
     const [copiedCode, setCopiedCode] = useState(false);
+    const [copiedLink, setCopiedLink] = useState(false);
+    const [inviteOpen, setInviteOpen] = useState(false);
     const [confirmEndOpen, setConfirmEndOpen] = useState(false);
     const [selectedParticipantId, setSelectedParticipantId] = useState<number | null>(null);
 
@@ -424,6 +430,20 @@ export default function TeacherInterviewRoomPage() {
         [rtcOneToOne.remoteStream, rtcOneToOne.remoteMediaState.camEnabled],
     );
 
+    const joinUrl = buildAbsoluteJoinUrl(room?.joinPath ?? room?.roomCode);
+
+    const copyJoinLink = async () => {
+        if (!joinUrl) return;
+        try {
+            await navigator.clipboard.writeText(joinUrl);
+            setCopiedLink(true);
+            toast.success("Copied join link");
+            window.setTimeout(() => setCopiedLink(false), 1800);
+        } catch {
+            toast.error("Unable to copy join link");
+        }
+    };
+
     const copyRoomCode = async () => {
         if (!room?.roomCode) return;
         try {
@@ -682,7 +702,7 @@ export default function TeacherInterviewRoomPage() {
                                     {sessionMeta.label}
                                 </span>
                                 <Badge variant="outline">
-                                    {isGroupMode ? "Group / Class Call" : "1-on-1 Strict"}
+                                    {isGroupMode ? "Live Meeting" : "1-on-1 Strict"}
                                 </Badge>
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -709,7 +729,33 @@ export default function TeacherInterviewRoomPage() {
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {!isSessionEnded && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setInviteOpen(true)}
+                            >
+                                <Mail className="mr-1.5 size-3.5" />
+                                Invite
+                            </Button>
+                        )}
+                        {joinUrl && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void copyJoinLink()}
+                            >
+                                {copiedLink ? (
+                                    <Check className="mr-1.5 size-3.5" />
+                                ) : (
+                                    <Link2 className="mr-1.5 size-3.5" />
+                                )}
+                                {copiedLink ? "Copied Link" : "Copy Join Link"}
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             size="sm"
@@ -745,7 +791,7 @@ export default function TeacherInterviewRoomPage() {
                                     <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-xs">
                                         <span className="inline-flex items-center gap-1.5">
                                             <Radio className="size-3" />
-                                            Group Room ({1 + rtcGroup.remotePeers.length} connected • {activeParticipants.length} admitted)
+                                            {rtcGroup.remotePeers.length >= 2 ? "Group Room" : "Live Room"} ({1 + rtcGroup.remotePeers.length} connected • {activeParticipants.length} admitted)
                                         </span>
                                         <span className="text-slate-400">
                                             {RTC_STATUS_LABEL[activeRtcStatus]}
@@ -757,6 +803,21 @@ export default function TeacherInterviewRoomPage() {
                                         localMicEnabled={rtcGroup.micEnabled}
                                         localLabel="You (Host)"
                                         remotePeers={rtcGroup.remotePeers}
+                                        statusLabel={RTC_STATUS_LABEL[activeRtcStatus]}
+                                        waitingTitle={
+                                            isSessionEnded
+                                                ? `Session ${room.sessionStatus.toLowerCase()}`
+                                                : activeParticipants.length > 0
+                                                  ? "Connecting to admitted participant..."
+                                                  : "No active call yet"
+                                        }
+                                        waitingSubtitle={
+                                            isSessionEnded
+                                                ? "This interview session is closed."
+                                                : activeParticipants.length > 0
+                                                  ? "Waiting for participant video/audio stream over WebRTC."
+                                                  : "Accept a waiting participant from the right sidebar to start the call."
+                                        }
                                     />
                                 </div>
                             ) : (
@@ -1225,7 +1286,7 @@ export default function TeacherInterviewRoomPage() {
                                 </div>
                                 <p className="text-xs text-muted-foreground">
                                     {isGroupMode
-                                        ? "Group Call: accept multiple or all students from your class/course. Click any student to view answers & comment."
+                                        ? "Click Accept to admit waiting participants into the call, or Accept All. Click any participant to inspect/grade."
                                         : "Strict 1-1 mode: finish the active candidate before accepting the next. Click any student to inspect/grade."}
                                 </p>
                             </CardHeader>
@@ -1315,6 +1376,12 @@ export default function TeacherInterviewRoomPage() {
                                 )}
                             </CardContent>
                         </Card>
+
+                        <InterviewRoomChatCard
+                            sessionId={sessionId}
+                            enabled={Boolean(room)}
+                            disabled={isSessionEnded}
+                        />
                     </aside>
                 </div>
             </div>
@@ -1347,6 +1414,13 @@ export default function TeacherInterviewRoomPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <InterviewInviteModal
+                open={inviteOpen}
+                onOpenChange={setInviteOpen}
+                sessionId={room.sessionId}
+                sessionTitle={room.title}
+            />
         </MainLayout>
     );
 }

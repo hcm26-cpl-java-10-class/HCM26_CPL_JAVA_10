@@ -9,6 +9,7 @@ import { interviewSessionApi } from "@/api/features/interview-session.api";
 import { useGroupInterviewRtc } from "@/hooks/useGroupInterviewRtc";
 import { usePermissions } from "@/hooks/usePermissions";
 import TeacherInterviewRoomPage from "./TeacherInterviewRoomPage";
+import { GroupVideoGrid } from "./components/GroupVideoGrid";
 import StudentInterviewWaitingPage from "@/pages/student/StudentInterviewWaitingPage";
 
 vi.mock("@/components/layout/MainLayout", () => ({
@@ -75,6 +76,8 @@ vi.mock("@/api/features/interview-session.api", () => ({
         getMyParticipation: vi.fn(),
         getMyQa: vi.fn(),
         saveMyAnswer: vi.fn(),
+        listRoomMessages: vi.fn(),
+        sendRoomMessage: vi.fn(),
     },
 }));
 
@@ -96,6 +99,7 @@ function renderRoute(ui: ReactNode, path: string, initialEntry: string) {
 describe("Phase F, G & Group Call — Questions, Answers, Comments & Class Call", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(interviewSessionApi.listRoomMessages).mockResolvedValue([]);
         vi.mocked(usePermissions).mockReturnValue({
             activeRole: "TEACHER",
             hasPermission: () => true,
@@ -300,7 +304,28 @@ describe("Phase F, G & Group Call — Questions, Answers, Comments & Class Call"
         renderRoute(<TeacherInterviewRoomPage />, "/interviews/:sessionId/room", "/interviews/30/room");
 
         expect(await screen.findByText("Java Class Group Oral")).toBeInTheDocument();
-        expect(screen.getByText("Group / Class Call")).toBeInTheDocument();
+        expect(screen.getByText("Live Meeting")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /^Invite$/i })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Copy Join Link/i })).toBeInTheDocument();
+
+        vi.mocked(interviewSessionApi.listRoomMessages).mockResolvedValue([]);
+        vi.mocked(interviewSessionApi.sendRoomMessage).mockResolvedValue({
+            id: 501,
+            sessionId: 30,
+            senderId: 10,
+            senderName: "Teacher User",
+            senderRole: "HOST",
+            fromMe: true,
+            messageText: "Hello everyone!",
+            sentAt: "2026-12-02T09:40:00Z",
+        });
+
+        await user.type(screen.getByLabelText("Room comment message"), "Hello everyone!");
+        await user.click(screen.getByRole("button", { name: /^Send$/i }));
+        await waitFor(() =>
+            expect(interviewSessionApi.sendRoomMessage).toHaveBeenCalledWith(30, "Hello everyone!"),
+        );
+        expect(await screen.findByText("Hello everyone!")).toBeInTheDocument();
         expect(useGroupInterviewRtc).toHaveBeenCalledWith(
             expect.objectContaining({ sessionId: 30, enabled: true }),
         );
@@ -464,5 +489,86 @@ describe("Phase F, G & Group Call — Questions, Answers, Comments & Class Call"
                 expect.objectContaining({ answerStatus: "SUBMITTED" }),
             ),
         );
+
+        vi.mocked(interviewSessionApi.sendRoomMessage).mockResolvedValue({
+            id: 502,
+            sessionId: 30,
+            senderId: 21,
+            senderName: "Nguyen Van An",
+            senderRole: "PARTICIPANT",
+            fromMe: true,
+            messageText: "Ready to answer!",
+            sentAt: "2026-12-02T09:41:00Z",
+        });
+        await user.type(screen.getByLabelText("Room comment message"), "Ready to answer!");
+        await user.click(screen.getByRole("button", { name: /^Send$/i }));
+        await waitFor(() =>
+            expect(interviewSessionApi.sendRoomMessage).toHaveBeenCalledWith(30, "Ready to answer!"),
+        );
+        expect(await screen.findByText("Ready to answer!")).toBeInTheDocument();
+    });
+
+    it("GroupVideoGrid uses spotlight PiP for 2 people and switches to equal grid when a 3rd person joins", () => {
+        const { container, rerender } = render(
+            <GroupVideoGrid
+                localStream={null}
+                localCamEnabled={false}
+                localMicEnabled={true}
+                localLabel="You (Host)"
+                remotePeers={[
+                    {
+                        peerKey: "STUDENT:701",
+                        role: "STUDENT",
+                        userId: 21,
+                        participantId: 701,
+                        displayName: "Nguyen Van An",
+                        stream: null,
+                        camEnabled: false,
+                        micEnabled: true,
+                    },
+                ]}
+            />,
+        );
+
+        // 2 people -> spotlight main container + small corner PiP (no multi-column equal grid)
+        expect(container.querySelector(".sm\\:grid-cols-2")).toBeNull();
+        expect(screen.getByText(/Nguyen Van An — Camera Off/i)).toBeInTheDocument();
+        expect(screen.getByText("Your Cam Off")).toBeInTheDocument();
+
+        // 3rd person joins -> equal grid layout activates
+        rerender(
+            <GroupVideoGrid
+                localStream={null}
+                localCamEnabled={false}
+                localMicEnabled={true}
+                localLabel="You (Host)"
+                remotePeers={[
+                    {
+                        peerKey: "STUDENT:701",
+                        role: "STUDENT",
+                        userId: 21,
+                        participantId: 701,
+                        displayName: "Nguyen Van An",
+                        stream: null,
+                        camEnabled: false,
+                        micEnabled: true,
+                    },
+                    {
+                        peerKey: "STUDENT:702",
+                        role: "STUDENT",
+                        userId: 22,
+                        participantId: 702,
+                        displayName: "Tran Thi Binh",
+                        stream: null,
+                        camEnabled: false,
+                        micEnabled: true,
+                    },
+                ]}
+            />,
+        );
+
+        expect(container.querySelector(".sm\\:grid-cols-2")).not.toBeNull();
+        expect(screen.getAllByText("Nguyen Van An").length).toBeGreaterThan(0);
+        expect(screen.getAllByText("Tran Thi Binh").length).toBeGreaterThan(0);
     });
 });

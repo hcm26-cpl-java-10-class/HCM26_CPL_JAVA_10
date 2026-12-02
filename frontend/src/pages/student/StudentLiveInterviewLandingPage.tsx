@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertCircle,
+    Archive,
     ArrowRight,
     CalendarClock,
     CheckCircle2,
@@ -37,6 +38,7 @@ export function StudentLiveInterviewContent() {
     const [codeInput, setCodeInput] = useState("");
     const [resolvedRoom, setResolvedRoom] = useState<InterviewJoinResolveDTO | null>(null);
     const [resolveError, setResolveError] = useState<string | null>(null);
+    const [viewTab, setViewTab] = useState<"ACTIVE" | "HISTORY">("ACTIVE");
 
     const sessionsQuery = useQuery({
         queryKey: ["interview-sessions-student"],
@@ -127,6 +129,17 @@ export function StudentLiveInterviewContent() {
     };
 
     const sessions = sessionsQuery.data ?? [];
+    const isHistorySession = (s: { archived?: boolean; status: string }) =>
+        Boolean(s.archived) || s.status === "COMPLETED" || s.status === "CANCELLED";
+    const activeSessions = useMemo(
+        () => sessions.filter((s) => !isHistorySession(s)),
+        [sessions],
+    );
+    const historySessions = useMemo(
+        () => sessions.filter((s) => isHistorySession(s)),
+        [sessions],
+    );
+    const visibleSessions = viewTab === "ACTIVE" ? activeSessions : historySessions;
 
     return (
         <div className="mx-auto max-w-6xl space-y-6">
@@ -317,14 +330,43 @@ export function StudentLiveInterviewContent() {
 
             {/* Student's Invited / Participating Interview Sessions */}
             <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h2 className="text-base font-semibold text-foreground">
-                            My Live Interviews
-                        </h2>
-                        <p className="text-xs text-muted-foreground">
-                            Interviews you have been invited to or have already joined.
-                        </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-2">
+                        <div>
+                            <h2 className="text-base font-semibold text-foreground">
+                                My Live Interviews ({visibleSessions.length})
+                            </h2>
+                            <p className="text-xs text-muted-foreground">
+                                Active interviews appear here; completed or cancelled ones are saved under History.
+                            </p>
+                        </div>
+                        {sessions.length > 0 && (
+                            <div className="inline-flex items-center gap-1 rounded-lg border bg-muted/40 p-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setViewTab("ACTIVE")}
+                                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                                        viewTab === "ACTIVE"
+                                            ? "bg-background text-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                >
+                                    Active ({activeSessions.length})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setViewTab("HISTORY")}
+                                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                                        viewTab === "HISTORY"
+                                            ? "bg-background text-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                >
+                                    <Archive className="size-3.5" />
+                                    History ({historySessions.length})
+                                </button>
+                            </div>
+                        )}
                     </div>
                     <Button
                         type="button"
@@ -370,9 +412,22 @@ export function StudentLiveInterviewContent() {
                             </CardDescription>
                         </CardHeader>
                     </Card>
+                ) : visibleSessions.length === 0 ? (
+                    <Card className="border-dashed">
+                        <CardHeader>
+                            <CardTitle className="text-base">
+                                {viewTab === "ACTIVE" ? "No Active Interviews" : "No Past Interviews"}
+                            </CardTitle>
+                            <CardDescription>
+                                {viewTab === "ACTIVE"
+                                    ? `You have ${historySessions.length} completed or cancelled interview(s) stored in History.`
+                                    : "Completed or cancelled interviews will appear here."}
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
                 ) : (
                     <div className="grid gap-4 md:grid-cols-2">
-                        {sessions.map((session) => {
+                        {visibleSessions.map((session) => {
                             const statusMeta = SESSION_STATUS_META[session.status];
                             return (
                                 <Card key={session.id} className="flex flex-col justify-between">

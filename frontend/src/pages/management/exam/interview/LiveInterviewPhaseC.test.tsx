@@ -33,6 +33,9 @@ vi.mock("@/api", () => ({
         acceptInvitation: vi.fn(),
         rejectInvitation: vi.fn(),
         cancelSession: vi.fn(),
+        archiveSession: vi.fn(),
+        unarchiveSession: vi.fn(),
+        deleteSession: vi.fn(),
     },
     questionApi: {
         getPage: vi.fn(),
@@ -238,5 +241,77 @@ describe("Phase C — Live Interview Landing & Create Flow", () => {
         expect(screen.getByText("SPRG2026")).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Copy Code/i })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Copy Link/i })).toBeInTheDocument();
+    });
+
+    it("separates Active and Archive / History interviews and supports Archive and Delete", async () => {
+        vi.mocked(usePermissions).mockReturnValue({
+            activeRole: "TEACHER",
+            hasPermission: (p: string) => p === "EXAM_UPDATE",
+        } as ReturnType<typeof usePermissions>);
+
+        vi.mocked(interviewSessionApi.listTeachingSessions).mockResolvedValue([
+            {
+                id: 10,
+                title: "Active Interview Room",
+                description: null,
+                ownerId: 1,
+                ownerName: "Teacher A",
+                roomCode: "ACT1010",
+                joinPath: "/interviews/join?code=ACT1010",
+                scheduledStart: null,
+                scheduledEnd: null,
+                durationMinutes: 20,
+                status: "WAITING",
+                roomMode: "ONE_TO_ONE",
+                archived: false,
+                questionCount: 2,
+                participantCount: 0,
+                invitationCount: 1,
+                myInvitationStatus: null,
+                myParticipantStatus: null,
+                createdAt: null,
+            },
+            {
+                id: 11,
+                title: "Old Cancelled Session",
+                description: null,
+                ownerId: 1,
+                ownerName: "Teacher A",
+                roomCode: "OLD1111",
+                joinPath: "/interviews/join?code=OLD1111",
+                scheduledStart: null,
+                scheduledEnd: null,
+                durationMinutes: 20,
+                status: "CANCELLED",
+                roomMode: "ONE_TO_ONE",
+                archived: false,
+                questionCount: 1,
+                participantCount: 0,
+                invitationCount: 0,
+                myInvitationStatus: null,
+                myParticipantStatus: null,
+                createdAt: null,
+            },
+        ]);
+        vi.mocked(interviewSessionApi.archiveSession).mockResolvedValue({} as never);
+        vi.mocked(interviewSessionApi.deleteSession).mockResolvedValue(undefined);
+
+        const user = userEvent.setup();
+        renderWithProviders(<LiveInterviewLandingPage />);
+
+        expect(await screen.findByText("Active Interview Room")).toBeInTheDocument();
+        expect(screen.queryByText("Old Cancelled Session")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Active \(1\)/i })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Archive \/ History \(1\)/i })).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: /^Archive$/i }));
+        await waitFor(() => expect(interviewSessionApi.archiveSession).toHaveBeenCalledWith(10));
+
+        await user.click(screen.getByRole("button", { name: /Archive \/ History \(1\)/i }));
+        expect(await screen.findByText("Old Cancelled Session")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: /^Delete$/i }));
+        await user.click(await screen.findByRole("button", { name: /Confirm Delete/i }));
+        await waitFor(() => expect(interviewSessionApi.deleteSession).toHaveBeenCalledWith(11));
     });
 });

@@ -9,6 +9,7 @@ import {
     LoaderCircle,
     Video,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { interviewSessionApi } from "@/api";
@@ -28,7 +29,6 @@ import { Label } from "@/components/ui/label";
 import { usePermissions } from "@/hooks/usePermissions";
 import type {
     CreateInterviewSessionRequest,
-    InterviewRoomMode,
     InterviewSessionDTO,
     InterviewSessionStatus,
 } from "@/types/features/interview-session";
@@ -62,6 +62,7 @@ export function CreateInterviewModal({
     onCreated,
     onInviteClick,
 }: CreateInterviewModalProps) {
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { hasPermission } = usePermissions();
     const canReadQuestionBank = hasPermission("QUESTION_READ");
@@ -74,7 +75,6 @@ export function CreateInterviewModal({
     const [durationMinutes, setDurationMinutes] = useState("");
     const [allowQuestionNavigation, setAllowQuestionNavigation] = useState(false);
     const [initialStatus, setInitialStatus] = useState<InterviewSessionStatus>("WAITING");
-    const [roomMode, setRoomMode] = useState<InterviewRoomMode>("ONE_TO_ONE");
     const [draftQuestions, setDraftQuestions] = useState<DraftInterviewQuestion[]>([]);
     const [formError, setFormError] = useState<string | null>(null);
     const [createdSession, setCreatedSession] = useState<InterviewSessionDTO | null>(null);
@@ -89,7 +89,6 @@ export function CreateInterviewModal({
         setDurationMinutes("");
         setAllowQuestionNavigation(false);
         setInitialStatus("WAITING");
-        setRoomMode("ONE_TO_ONE");
         setDraftQuestions([]);
         setFormError(null);
         setCreatedSession(null);
@@ -137,7 +136,7 @@ export function CreateInterviewModal({
                 durationMinutes: durationMinutes.trim() ? Number(durationMinutes) : undefined,
                 allowQuestionNavigation,
                 initialStatus,
-                roomMode,
+                roomMode: "GROUP",
                 initialQuestions: draftQuestions.map((q) => ({
                     sourceQuestionId: q.sourceQuestionId ?? undefined,
                     questionText: q.sourceQuestionId ? undefined : q.questionText,
@@ -334,50 +333,6 @@ export function CreateInterviewModal({
                                         <option value="SCHEDULED">Scheduled (opens at start time)</option>
                                         <option value="DRAFT">Draft (not open to candidates)</option>
                                     </select>
-                                </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <Label>Room Call Mode</Label>
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    <label
-                                        className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm ${
-                                            roomMode === "ONE_TO_ONE" ? "border-primary bg-primary/5" : ""
-                                        }`}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="interview-room-mode"
-                                            checked={roomMode === "ONE_TO_ONE"}
-                                            onChange={() => setRoomMode("ONE_TO_ONE")}
-                                            className="mt-1 accent-primary"
-                                        />
-                                        <div>
-                                            <span className="font-medium">1-on-1 Queue Interview</span>
-                                            <p className="text-xs text-muted-foreground">
-                                                Call and interview one candidate at a time from the waiting room.
-                                            </p>
-                                        </div>
-                                    </label>
-                                    <label
-                                        className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm ${
-                                            roomMode === "GROUP" ? "border-primary bg-primary/5" : ""
-                                        }`}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="interview-room-mode"
-                                            checked={roomMode === "GROUP"}
-                                            onChange={() => setRoomMode("GROUP")}
-                                            className="mt-1 accent-primary"
-                                        />
-                                        <div>
-                                            <span className="font-medium">Group / Class Meeting</span>
-                                            <p className="text-xs text-muted-foreground">
-                                                Call multiple students or an entire Course into the same live video room.
-                                            </p>
-                                        </div>
-                                    </label>
                                 </div>
                             </div>
 
@@ -634,6 +589,20 @@ export function CreateInterviewModal({
 
                     {step === "created" && (
                         <>
+                            {createdSession && (
+                                <Button
+                                    type="button"
+                                    variant="default"
+                                    onClick={() => {
+                                        const id = createdSession.id;
+                                        handleClose(false);
+                                        navigate(`/interviews/${id}/room`);
+                                    }}
+                                >
+                                    <Video className="mr-1.5 size-4" />
+                                    Open Live Room
+                                </Button>
+                            )}
                             {createdSession && onInviteClick && (
                                 <Button
                                     type="button"
@@ -647,7 +616,7 @@ export function CreateInterviewModal({
                                     Invite Candidates
                                 </Button>
                             )}
-                            <Button type="button" onClick={() => handleClose(false)}>
+                            <Button type="button" variant="outline" onClick={() => handleClose(false)}>
                                 Done
                             </Button>
                         </>

@@ -90,6 +90,7 @@ export interface InterviewSessionDTO {
     durationMinutes: number | null;
     status: InterviewSessionStatus;
     roomMode?: InterviewRoomMode;
+    archived?: boolean;
     allowQuestionNavigation: boolean;
     questionCount: number;
     participantCount: number;
@@ -112,6 +113,7 @@ export interface InterviewSessionSummaryDTO {
     durationMinutes: number | null;
     status: InterviewSessionStatus;
     roomMode?: InterviewRoomMode;
+    archived?: boolean;
     questionCount: number;
     participantCount: number;
     invitationCount: number;
@@ -316,5 +318,20 @@ export interface EvaluateInterviewQuestionRequest {
 
 export interface SaveOverallEvaluationRequest {
     overallFeedback: string;
+}
+
+export interface InterviewRoomMessageDTO {
+    id: number;
+    sessionId: number;
+    senderId: number | null;
+    senderName: string;
+    senderRole: "HOST" | "PARTICIPANT" | string;
+    fromMe: boolean;
+    messageText: string;
+    sentAt: string;
+}
+
+export interface SendInterviewRoomMessageRequest {
+    messageText: string;
 }
 

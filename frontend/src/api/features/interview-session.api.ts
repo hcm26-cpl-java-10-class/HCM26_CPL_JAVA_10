@@ -17,6 +17,7 @@ import type {
     InterviewSessionSummaryDTO,
     JoinInterviewByCodeRequest,
     ParticipantEvaluationSummaryDTO,
+    InterviewRoomMessageDTO,
     SaveInterviewAnswerRequest,
     SaveOverallEvaluationRequest,
     UpdateInterviewSessionRequest,
@@ -88,6 +89,24 @@ export const interviewSessionApi = {
             `/interviews/${sessionId}/cancel`,
         );
         return res.data;
+    },
+
+    async archiveSession(sessionId: number): Promise<InterviewSessionDTO> {
+        const res = await axiosInstance.post<InterviewSessionDTO>(
+            `/interviews/${sessionId}/archive`,
+        );
+        return res.data;
+    },
+
+    async unarchiveSession(sessionId: number): Promise<InterviewSessionDTO> {
+        const res = await axiosInstance.post<InterviewSessionDTO>(
+            `/interviews/${sessionId}/unarchive`,
+        );
+        return res.data;
+    },
+
+    async deleteSession(sessionId: number): Promise<void> {
+        await axiosInstance.delete(`/interviews/${sessionId}`);
     },
 
     async leaveSession(sessionId: number): Promise<void> {
@@ -345,6 +364,24 @@ export const interviewSessionApi = {
         const res = await axiosInstance.put<ParticipantEvaluationSummaryDTO>(
             `/interviews/${sessionId}/my-answers/${questionId}`,
             payload,
+        );
+        return res.data;
+    },
+
+    async listRoomMessages(sessionId: number): Promise<InterviewRoomMessageDTO[]> {
+        const res = await axiosInstance.get<InterviewRoomMessageDTO[]>(
+            `/interviews/${sessionId}/messages`,
+        );
+        return res.data;
+    },
+
+    async sendRoomMessage(
+        sessionId: number,
+        messageText: string,
+    ): Promise<InterviewRoomMessageDTO> {
+        const res = await axiosInstance.post<InterviewRoomMessageDTO>(
+            `/interviews/${sessionId}/messages`,
+            { messageText },
         );
         return res.data;
     },

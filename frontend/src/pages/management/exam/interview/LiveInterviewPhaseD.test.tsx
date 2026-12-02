@@ -441,7 +441,9 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
         expect(await screen.findByText("Architecture Oral Exam")).toBeInTheDocument();
         expect(screen.getByText("#3")).toBeInTheDocument();
         expect(screen.getByText("INT-8888")).toBeInTheDocument();
-        expect(screen.getByText("Explain CAP theorem.")).toBeInTheDocument();
+        expect(screen.getByText("Waiting for the host to accept you")).toBeInTheDocument();
+        expect(screen.queryByText("Explain CAP theorem.")).not.toBeInTheDocument();
+        expect(screen.queryByText(/Room Comments \/ Chat/i)).not.toBeInTheDocument();
         expect(interviewSessionApi.getMyParticipation).toHaveBeenCalledWith(88);
     });
 

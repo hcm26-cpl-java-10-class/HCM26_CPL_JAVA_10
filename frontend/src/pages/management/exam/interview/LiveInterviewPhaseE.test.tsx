@@ -185,9 +185,7 @@ describe("Phase E — Live Interview 1-1 Room & WebRTC Lifecycle", () => {
         expect(interviewSessionApi.getRoomState).not.toHaveBeenCalled();
     });
 
-    it("StudentInterviewWaitingPage shows Join Live Call when CALLED and enables 2-way WebRTC when IN_INTERVIEW", async () => {
-        const user = userEvent.setup();
-
+    it("StudentInterviewWaitingPage auto-enters live call when CALLED and enables 2-way WebRTC when IN_INTERVIEW", async () => {
         vi.mocked(interviewSessionApi.getMyParticipation)
             .mockResolvedValueOnce({
                 sessionId: 88,
@@ -234,14 +232,11 @@ describe("Phase E — Live Interview 1-1 Room & WebRTC Lifecycle", () => {
             "/student/interviews/88",
         );
 
-        const joinBtn = await screen.findByRole("button", { name: /Join Live Call/i });
-        expect(joinBtn).toBeInTheDocument();
-
-        await user.click(joinBtn);
-
         await waitFor(() => {
             expect(interviewSessionApi.enterLiveCall).toHaveBeenCalledWith(88);
         });
+
+        expect(screen.queryByRole("button", { name: /Join Live Call/i })).not.toBeInTheDocument();
 
         await waitFor(() => {
             expect(useLiveInterviewRtc).toHaveBeenLastCalledWith(

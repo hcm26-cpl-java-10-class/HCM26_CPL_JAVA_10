@@ -11,7 +11,6 @@ import {
     Clock,
     Hash,
     LogOut,
-    MessageSquare,
     MessageSquareText,
     Mic,
     MicOff,
@@ -30,6 +29,7 @@ import { interviewSessionApi } from "@/api/features/interview-session.api";
 import { useGroupInterviewRtc } from "@/hooks/useGroupInterviewRtc";
 import { useLiveInterviewRtc, type LiveInterviewRtcStatus } from "@/hooks/useLiveInterviewRtc";
 import { GroupVideoGrid } from "@/pages/management/exam/interview/components/GroupVideoGrid";
+import { InterviewRoomChatCard } from "@/pages/management/exam/interview/components/InterviewRoomChatCard";
 import type {
     InterviewAnswerStatus,
     InterviewJoinResponseDTO,
@@ -52,6 +52,7 @@ export const StudentInterviewWaitingPage: React.FC = () => {
 
     const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
     const localVideoRef = useRef<HTMLVideoElement | null>(null);
+    const autoEnteredCallRef = useRef(false);
     const [draftAnswers, setDraftAnswers] = useState<Record<number, string>>({});
 
     const participationQuery = useQuery<InterviewJoinResponseDTO>({
@@ -70,7 +71,7 @@ export const StudentInterviewWaitingPage: React.FC = () => {
             ) {
                 return false;
             }
-            return 3000;
+            return 2000;
         },
     });
 
@@ -81,13 +82,23 @@ export const StudentInterviewWaitingPage: React.FC = () => {
     const isInLiveCall = Boolean(
         data && !isSessionEnded && data.participantStatus === "IN_INTERVIEW",
     );
+    const isCompletedView = Boolean(
+        data &&
+            (data.participantStatus === "COMPLETED" || data.sessionStatus === "COMPLETED"),
+    );
+    const canViewSessionRoomContent = Boolean(
+        data &&
+            (isInLiveCall ||
+                data.participantStatus === "CALLED" ||
+                isCompletedView),
+    );
 
     const qaQuery = useQuery({
         queryKey: ["student-interview-my-qa", numericSessionId],
         queryFn: () => interviewSessionApi.getMyQa(numericSessionId),
         enabled:
             isValidSessionId &&
-            Boolean(data) &&
+            canViewSessionRoomContent &&
             typeof interviewSessionApi.getMyQa === "function",
         retry: false,
         refetchInterval: isSessionEnded ? false : 3000,
@@ -173,19 +184,40 @@ export const StudentInterviewWaitingPage: React.FC = () => {
 
     const enterCallMutation = useMutation({
         mutationFn: () => interviewSessionApi.enterLiveCall(numericSessionId),
-        onSuccess: () => {
+        onSuccess: (updated) => {
+            queryClient.setQueryData(
+                ["student-interview-participation", numericSessionId],
+                (prev: InterviewJoinResponseDTO | undefined) =>
+                    prev
+                        ? {
+                              ...prev,
+                              participantStatus: updated.status,
+                          }
+                        : prev,
+            );
             void queryClient.invalidateQueries({
                 queryKey: ["student-interview-participation", numericSessionId],
             });
             void queryClient.invalidateQueries({
                 queryKey: ["student-interview-my-qa", numericSessionId],
             });
-            toast.success("Joined live interview call");
         },
         onError: () => {
             toast.error("Unable to join the live call right now.");
         },
     });
+
+    useEffect(() => {
+        if (!data || isSessionEnded) return;
+        if (data.participantStatus === "CALLED") {
+            if (!autoEnteredCallRef.current && typeof interviewSessionApi.enterLiveCall === "function") {
+                autoEnteredCallRef.current = true;
+                enterCallMutation.mutate();
+            }
+        } else {
+            autoEnteredCallRef.current = false;
+        }
+    }, [data?.participantStatus, isSessionEnded]);
 
     const leaveCallMutation = useMutation({
         mutationFn: () => interviewSessionApi.leaveLiveCall(numericSessionId),
@@ -376,7 +408,7 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                                 Participant: {data.participantStatus}
                             </span>
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300">
-                                {isGroupMode ? "Group / Class Call" : "1-on-1"}
+                                {isGroupMode ? "Live Meeting" : "1-on-1"}
                             </span>
                         </div>
                         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
@@ -399,7 +431,7 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
                     <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-1">
                         <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                             <Users className="w-3.5 h-3.5" />
@@ -417,51 +449,50 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                         </div>
                         <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {data.participantStatus === "CALLED"
-                                ? "You are being called by the teacher"
+                                ? "You are being called by the host"
                                 : data.participantStatus === "IN_INTERVIEW"
-                                  ? "Interview in progress"
-                                  : "Waiting for the teacher to admit you"}
+                                  ? "Live call in progress"
+                                  : isCompletedView
+                                    ? "Interview completed"
+                                    : isSessionEnded
+                                      ? "Session closed"
+                                      : "Waiting for the host to accept you"}
                         </div>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-1">
-                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            Prepared Questions
-                        </div>
-                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            {data.allowQuestionNavigation
-                                ? `${data.questions.length} question(s) visible`
-                                : "Teacher-controlled during live call"}
-                        </div>
+                        {!canViewSessionRoomContent && !isSessionEnded && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 pt-0.5">
+                                You will enter the live room with your camera and microphone automatically as soon as the host clicks Accept.
+                            </p>
+                        )}
                     </div>
                 </div>
             </div>
 
-            {/* Incoming Call Banner */}
+            {/* Auto-connect banner when legacy CALLED state arrives */}
             {!isSessionEnded && data.participantStatus === "CALLED" && (
                 <div className="rounded-xl border-2 border-slate-900 dark:border-slate-100 bg-white dark:bg-slate-900 p-6 flex flex-wrap items-center justify-between gap-4">
                     <div className="space-y-1">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
                             <PhoneCall className="w-3.5 h-3.5" />
-                            {isGroupMode ? "Incoming Group / Class Meeting" : "Incoming 1-1 Interview Call"}
+                            {isGroupMode ? "Admitted to Live Meeting" : "Admitted to Interview"}
                         </span>
                         <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                            The teacher is calling you into the live interview room
+                            The host accepted you — connecting you into the live room...
                         </h2>
                         <p className="text-xs text-slate-600 dark:text-slate-400">
-                            Click below to enable your camera and microphone and start the WebRTC call.
+                            Enabling your camera and microphone automatically.
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => enterCallMutation.mutate()}
-                        disabled={enterCallMutation.isPending}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 text-sm font-semibold disabled:opacity-50"
-                    >
-                        <Video className="w-4 h-4" />
-                        {enterCallMutation.isPending ? "Joining Call..." : "Join Live Call"}
-                    </button>
+                    {enterCallMutation.isError && (
+                        <button
+                            type="button"
+                            onClick={() => enterCallMutation.mutate()}
+                            disabled={enterCallMutation.isPending}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 text-sm font-semibold disabled:opacity-50"
+                        >
+                            <Video className="w-4 h-4" />
+                            Retry Connection
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -473,7 +504,7 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-xs">
                                 <span className="inline-flex items-center gap-1.5">
                                     <Radio className="w-3 h-3" />
-                                    Group Meeting ({1 + rtcGroup.remotePeers.length} participants)
+                                    Live Meeting ({1 + rtcGroup.remotePeers.length} participants)
                                 </span>
                                 <span className="text-slate-400">{RTC_STATUS_LABEL[activeRtcStatus]}</span>
                             </div>
@@ -483,6 +514,9 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                                 localMicEnabled={rtcGroup.micEnabled}
                                 localLabel="You (Student)"
                                 remotePeers={rtcGroup.remotePeers}
+                                statusLabel={RTC_STATUS_LABEL[activeRtcStatus]}
+                                waitingTitle={`Waiting for ${data.ownerName || "host"}`}
+                                waitingSubtitle="Video and audio will connect automatically once the host stream is ready."
                             />
                         </div>
                     ) : (
@@ -597,6 +631,15 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                 </div>
             )}
 
+            {/* Two-way Room Comments / Chat (only after host admits student into the call) */}
+            {canViewSessionRoomContent && (
+                <InterviewRoomChatCard
+                    sessionId={numericSessionId}
+                    enabled={Boolean(data)}
+                    disabled={isSessionEnded}
+                />
+            )}
+
             {/* Completed Banner */}
             {(data.participantStatus === "COMPLETED" || data.sessionStatus === "COMPLETED") && (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-2">
@@ -610,8 +653,10 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                 </div>
             )}
 
-            {/* Phase G: Teacher Overall Comment & Score Summary */}
-            {qaData && (qaData.totalScore != null || qaData.overallFeedback) && (
+            {/* Phase G: Teacher Overall Comment & Score Summary (only after admitted) */}
+            {canViewSessionRoomContent &&
+                qaData &&
+                (qaData.totalScore != null || qaData.overallFeedback) && (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
@@ -636,7 +681,8 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                 </div>
             )}
 
-            {/* Phase F & G: Student Questions, Answer Persistence & Per-Question Teacher Comments */}
+            {/* Phase F & G: Student Questions, Answer Persistence & Per-Question Teacher Comments (hidden while waiting) */}
+            {canViewSessionRoomContent && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {qaItems.length > 0 ? "Interview Questions & Answers" : "Interview Questions Preview"}
@@ -801,6 +847,7 @@ export const StudentInterviewWaitingPage: React.FC = () => {
                     </ol>
                 )}
             </div>
+            )}
         </div>
     );
 };

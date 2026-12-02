@@ -152,6 +152,15 @@ export function useGroupInterviewRtc({
             void rec.audioSender?.replaceTrack(audioTrack).catch(() => undefined);
             void rec.videoSender?.replaceTrack(videoTrack).catch(() => undefined);
         });
+        if (localStream) {
+            signalingRef.current?.send({
+                type: "media-state",
+                payload: {
+                    camEnabled: camEnabledRef.current,
+                    micEnabled: micEnabledRef.current,
+                },
+            });
+        }
     }, [localStream]);
 
     useEffect(() => {
