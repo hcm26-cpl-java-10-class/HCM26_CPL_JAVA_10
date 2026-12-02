@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Activity } from "lucide-react";
+import { Activity, Monitor, Smartphone, Tablet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,29 +29,62 @@ const formatDateTime = (dateStr: string | null | undefined): string | null => {
   }).format(d);
 };
 
-const summarizeUserAgent = (ua?: string | null): string => {
-  if (!ua || !ua.trim()) return "Unknown device";
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /Chrome\//.test(ua)
-      ? "Chrome"
-      : /Firefox\//.test(ua)
-        ? "Firefox"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : "Browser";
-  const os = /Windows/.test(ua)
-    ? "Windows"
-    : /Mac OS/.test(ua)
-      ? "macOS"
-      : /Android/.test(ua)
-        ? "Android"
-        : /iPhone|iPad/.test(ua)
-          ? "iOS"
-          : /Linux/.test(ua)
-            ? "Linux"
-            : "";
-  return os ? `${browser} on ${os}` : browser;
+type DeviceKind = "desktop" | "mobile" | "tablet" | "unknown";
+
+const describeSessionDevice = (ua?: string | null): { label: string; kind: DeviceKind } => {
+  if (!ua || !ua.trim()) {
+    return { label: "Unknown device", kind: "unknown" };
+  }
+
+  let kind: DeviceKind = "desktop";
+  let os = "";
+
+  if (/iPhone|iPod/.test(ua)) {
+    kind = "mobile";
+    os = "iOS";
+  } else if (/iPad/.test(ua)) {
+    kind = "tablet";
+    os = "iOS";
+  } else if (/Android/.test(ua)) {
+    kind = /Mobile/.test(ua) ? "mobile" : "tablet";
+    os = "Android";
+  } else if (/Windows Phone|IEMobile/.test(ua)) {
+    kind = "mobile";
+    os = "Windows";
+  } else if (/Windows/.test(ua)) {
+    kind = "desktop";
+    os = "Windows";
+  } else if (/Mac OS|Macintosh/.test(ua)) {
+    kind = "desktop";
+    os = "macOS";
+  } else if (/CrOS/.test(ua)) {
+    kind = "desktop";
+    os = "ChromeOS";
+  } else if (/Linux|X11/.test(ua)) {
+    kind = "desktop";
+    os = "Linux";
+  } else if (/Mobile|Mobi/i.test(ua)) {
+    kind = "mobile";
+  } else if (/Tablet/i.test(ua)) {
+    kind = "tablet";
+  }
+
+  const deviceLabel =
+    kind === "mobile" ? "Mobile" : kind === "tablet" ? "Tablet" : "Desktop";
+  return {
+    label: os ? `${deviceLabel} on ${os}` : deviceLabel,
+    kind,
+  };
+};
+
+const renderDeviceIcon = (kind: DeviceKind) => {
+  if (kind === "mobile") {
+    return <Smartphone className="size-3.5 shrink-0 text-muted-foreground" />;
+  }
+  if (kind === "tablet") {
+    return <Tablet className="size-3.5 shrink-0 text-muted-foreground" />;
+  }
+  return <Monitor className="size-3.5 shrink-0 text-muted-foreground" />;
 };
 
 export const RecentAccountActivityCard: React.FC<RecentAccountActivityCardProps> = ({
@@ -104,17 +137,19 @@ export const RecentAccountActivityCard: React.FC<RecentAccountActivityCardProps>
           <div className="divide-y divide-border rounded-md border border-border">
             {recentSessions.map((session) => {
               const timestamp = formatDateTime(session.lastUsedAt || session.createdAt);
+              const device = describeSessionDevice(session.userAgent);
               return (
                 <div
                   key={session.sessionId}
                   className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                 >
                   <div className="flex min-w-0 items-center gap-2">
+                    {renderDeviceIcon(device.kind)}
                     <span
                       className="truncate font-medium text-foreground"
                       title={session.userAgent ?? ""}
                     >
-                      {summarizeUserAgent(session.userAgent)}
+                      {device.label}
                     </span>
                     {session.current && (
                       <Badge className="h-4 bg-slate-900 px-1.5 text-[10px] text-white dark:bg-slate-100 dark:text-slate-900">
