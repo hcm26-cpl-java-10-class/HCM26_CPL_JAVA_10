@@ -2,11 +2,12 @@ import { AiPercentTag, AiSignalsList, aiLevelOf } from "@/components/AiPercentTa
 import { examApi } from "@/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { formatScore } from "@/utils/examScore";
 import type { CodingGradingItem, CodingRunResult } from "@/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, Play, RefreshCw, XCircle } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, Loader2, Play, Save, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -44,6 +45,12 @@ function CodingCard({
 }) {
     const queryClient = useQueryClient();
     const [result, setResult] = useState<CodingRunResult | null>(null);
+    const maxCap = item.maxScore ?? item.points;
+    const [scoreInput, setScoreInput] = useState<string>(item.score != null ? String(item.score) : "");
+
+    useEffect(() => {
+        setScoreInput(item.score != null ? String(item.score) : "");
+    }, [item.score]);
 
     const runMutation = useMutation({
         mutationFn: () => examApi.runCodingTests(examId, attemptId, item.questionId),
@@ -54,15 +61,30 @@ function CodingCard({
         onError: (error) => toast.error(messageOf(error, "Không chạy được test case.")),
     });
 
-    const regradeMutation = useMutation({
-        mutationFn: () => examApi.regradeCoding(examId, attemptId, item.questionId),
+    const saveScoreMutation = useMutation({
+        mutationFn: (score: number) => examApi.saveCodingScore(examId, attemptId, item.questionId, { score }),
         onSuccess: () => {
-            toast.success("Đã chấm lại và lưu điểm câu lập trình.");
+            toast.success("Đã lưu điểm câu lập trình.");
             void queryClient.invalidateQueries({ queryKey: ["essay-attempt", examId, attemptId] });
             void queryClient.invalidateQueries({ queryKey: ["essay-attempts", examId] });
+            void queryClient.invalidateQueries({ queryKey: ["exam-result-statistics", examId] });
+            void queryClient.invalidateQueries({ queryKey: ["exam-attempt-statistics", examId] });
         },
-        onError: (error) => toast.error(messageOf(error, "Không chấm lại được.")),
+        onError: (error) => toast.error(messageOf(error, "Không lưu được điểm.")),
     });
+
+    const handleSaveScore = () => {
+        const parsed = Number(scoreInput);
+        if (scoreInput.trim() === "" || Number.isNaN(parsed) || parsed < 0) {
+            toast.error("Vui lòng nhập điểm hợp lệ (>= 0).");
+            return;
+        }
+        if (parsed > maxCap) {
+            toast.error(`Điểm không được vượt quá ${formatScore(maxCap)}.`);
+            return;
+        }
+        saveScoreMutation.mutate(Math.round(parsed * 100) / 100);
+    };
 
     const spec = item.spec;
     const params = spec?.params ?? [];
@@ -89,7 +111,7 @@ function CodingCard({
     const signature = spec
         ? `public static ${spec.returnType} ${spec.functionName}(${params.map((p) => `${p.type} ${p.name}`).join(", ")})`
         : "";
-    const busy = runMutation.isPending || regradeMutation.isPending;
+    const busy = runMutation.isPending || saveScoreMutation.isPending;
 
     return (
         <article className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-sm">
@@ -116,6 +138,41 @@ function CodingCard({
                     )}
                     {item.feedback && <span className="text-muted-foreground">{item.feedback}</span>}
                 </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
+                <Button type="button" variant="outline" onClick={() => runMutation.mutate()} disabled={busy}>
+                    {runMutation.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Play className="mr-2 size-4" />}
+                    {runMutation.isPending ? "Đang chạy test..." : "Run test cases"}
+                </Button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <label htmlFor={`coding-score-${item.questionId}`} className="text-xs font-medium text-muted-foreground">
+                        Điểm (0 - {formatScore(maxCap)}):
+                    </label>
+                    <Input
+                        id={`coding-score-${item.questionId}`}
+                        type="number"
+                        min={0}
+                        max={maxCap}
+                        step="0.01"
+                        value={scoreInput}
+                        onChange={(e) => setScoreInput(e.target.value)}
+                        placeholder={`0 - ${formatScore(maxCap)}`}
+                        disabled={busy || scoreAdjusted}
+                        className="h-9 w-28 bg-background font-semibold"
+                    />
+                    <Button type="button" onClick={handleSaveScore} disabled={busy || scoreAdjusted}>
+                        {saveScoreMutation.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Save className="mr-2 size-4" />}
+                        {saveScoreMutation.isPending ? "Đang lưu..." : "Save score"}
+                    </Button>
+                </div>
+
+                {scoreAdjusted && (
+                    <span className="text-xs text-muted-foreground">
+                        Bài này đã được sửa điểm tay (điểm 1/điểm 2) nên đã khóa sửa tại đây.
+                    </span>
+                )}
             </div>
 
             <div>
@@ -150,22 +207,6 @@ function CodingCard({
                         Sinh viên chưa nộp code cho câu này.
                     </p>
                 )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" variant="outline" onClick={() => runMutation.mutate()} disabled={busy}>
-                    {runMutation.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Play className="mr-2 size-4" />}
-                    {runMutation.isPending ? "Đang chạy test..." : "Chạy thử test case"}
-                </Button>
-                <Button type="button" onClick={() => regradeMutation.mutate()} disabled={busy || scoreAdjusted}>
-                    {regradeMutation.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <RefreshCw className="mr-2 size-4" />}
-                    {regradeMutation.isPending ? "Đang chấm..." : "Chấm lại & lưu điểm"}
-                </Button>
-                <span className="text-xs text-muted-foreground">
-                    {scoreAdjusted
-                        ? "Bài này đã được sửa điểm tay (điểm 1/điểm 2) nên không thể chấm lại coding tự động."
-                        : '"Chạy thử" chỉ xem kết quả, không đổi điểm. "Chấm lại" chạy đủ 10 test và ghi điểm.'}
-                </span>
             </div>
 
             {shown && (

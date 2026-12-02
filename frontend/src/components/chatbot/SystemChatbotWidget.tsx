@@ -121,8 +121,11 @@ export const SystemChatbotWidget: React.FC = () => {
         ]);
     };
 
-    const hiddenPaths = ['/login', '/register', '/forgot-password', '/reset-password', '/oauth2'];
-    if (hiddenPaths.some((path) => location.pathname.startsWith(path))) {
+    const hiddenPaths = ['/login', '/register', '/forgot-password', '/reset-password', '/oauth2', '/anonymous-exam'];
+    const isExamTakingRoute =
+        /^\/student\/exams\/[^/]+\/(prepare|take)(\/|$)/.test(location.pathname) ||
+        /^\/exams\/[^/]+\/take(\/|$)/.test(location.pathname);
+    if (isExamTakingRoute || hiddenPaths.some((path) => location.pathname.startsWith(path))) {
         return null;
     }
 

@@ -122,6 +122,17 @@ public class ExamGradingController {
         return ResponseEntity.ok(service.regradeCoding(examId, attemptId, questionId));
     }
 
+    /** Giao vien nhap diem thu cong cho cau lap trinh. */
+    @PutMapping("/attempts/{attemptId}/coding/{questionId}/score")
+    public ResponseEntity<EssayGradingDTO.Detail> saveCodingScore(
+            @PathVariable Long examId,
+            @PathVariable Long attemptId,
+            @PathVariable Long questionId,
+            @RequestBody EssayGradingDTO.QuestionGrade request
+    ) {
+        return ResponseEntity.ok(service.gradeCodingManually(examId, attemptId, questionId, request));
+    }
+
     @PostMapping("/attempts/{attemptId}/ai-suggest")
     public ResponseEntity<EssayGradingDTO.AiGradingResponse> requestAiGrading(
             @PathVariable Long examId,

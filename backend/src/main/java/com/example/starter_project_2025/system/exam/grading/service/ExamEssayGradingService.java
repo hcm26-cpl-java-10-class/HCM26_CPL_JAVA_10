@@ -256,6 +256,54 @@ public class ExamEssayGradingService {
         return getDetail(examId, attemptId);
     }
 
+    @Transactional
+    public EssayGradingDTO.Detail gradeCodingManually(
+            Long examId,
+            Long attemptId,
+            Long questionId,
+            EssayGradingDTO.QuestionGrade request
+    ) {
+        requireExam(examId);
+        ExamAttempt attempt = requireSubmittedAttempt(examId, attemptId);
+        ExamAttemptQuestion question = requireCodingQuestion(attempt, questionId);
+        if (request == null || request.getScore() == null) {
+            throw new BadRequestException("Vui lòng nhập điểm cho câu lập trình.");
+        }
+        if (request.getScore().signum() < 0) {
+            throw new BadRequestException("Điểm không được âm.");
+        }
+        BigDecimal maxScore = ExamScoring.effectiveMax(attempt.getMaxScore());
+        BigDecimal cap = ExamScoring.gradingCap(maxScore, question.getPoints(), attempt.getTotalPoints());
+        if (request.getScore().compareTo(cap) > 0) {
+            throw new BadRequestException("Điểm vượt quá điểm tối đa (" + cap.stripTrailingZeros().toPlainString() + ").");
+        }
+        ExamAttemptAnswer answer = findAnswer(attempt, question);
+        if (answer == null) {
+            answer = new ExamAttemptAnswer();
+            answer.setAttempt(attempt);
+            answer.setQuestion(question);
+            answer.setTextAnswer("");
+            attempt.getAnswers().add(answer);
+        }
+        BigDecimal oldScore = answer.getScore() == null ? BigDecimal.ZERO : answer.getScore();
+        BigDecimal newScore = request.getScore().setScale(ExamScoring.STORE_SCALE, java.math.RoundingMode.HALF_UP);
+        answer.setScore(newScore);
+        if (request.getFeedback() != null && !request.getFeedback().isBlank()) {
+            answer.setFeedback(request.getFeedback().trim());
+        } else if (answer.getFeedback() == null || answer.getFeedback().isBlank()) {
+            answer.setFeedback("Giáo viên chấm điểm thủ công");
+        }
+        answer.setGradeAttempts(0);
+        answer.setNextGradeAt(null);
+
+        BigDecimal objective = (attempt.getObjectiveScore() == null ? BigDecimal.ZERO : attempt.getObjectiveScore())
+                .add(newScore).subtract(oldScore).max(BigDecimal.ZERO);
+        attempt.setObjectiveScore(objective.setScale(ExamScoring.STORE_SCALE, java.math.RoundingMode.HALF_UP));
+        recomputeFinalScore(attempt, maxScore);
+        attemptRepository.save(attempt);
+        return getDetail(examId, attemptId);
+    }
+
     private void recomputeFinalScore(ExamAttempt attempt, BigDecimal maxScore) {
         boolean hasEssay = attempt.getQuestions().stream().anyMatch(q -> q.getType() == QuestionType.ESSAY);
         boolean codePending = attempt.getQuestions().stream()

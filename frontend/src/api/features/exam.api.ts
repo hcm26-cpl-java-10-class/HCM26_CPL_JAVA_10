@@ -289,6 +289,18 @@ export const examApi = {
     );
     return response.data;
   },
+  saveCodingScore: async (
+    examId: number,
+    attemptId: number,
+    questionId: number,
+    payload: { score: number; feedback?: string }
+  ): Promise<EssayGradingDetail> => {
+    const response = await axiosInstance.put<EssayGradingDetail>(
+      `/exams/${examId}/grading/attempts/${attemptId}/coding/${questionId}/score`,
+      payload
+    );
+    return response.data;
+  },
   getExamSimilarity: async (examId: number): Promise<SimilarityReport> => {
     const response = await axiosInstance.get<SimilarityReport>(`/exams/${examId}/grading/similarity`);
     return response.data;

@@ -6,13 +6,15 @@ import { examApi } from "@/api";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { useState, useMemo } from "react";
+import { Fragment, useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
     AlertCircle,
     CheckCircle2,
+    ChevronDown,
     ChevronLeft,
+    ChevronUp,
     ClipboardCheck,
     Download,
     FileSpreadsheet,
@@ -659,10 +661,10 @@ export default function ResultStatisticsPage({
             );
             return response.data;
         },
-        onSuccess: async (updated) => {
+        onSuccess: async () => {
             toast.success("2nd grading score saved.");
-            setSelectedAttempt(updated);
-            setEditedScore(String(updated.finalScore ?? ""));
+            setSelectedAttempt(null);
+            setEditedScore("");
             setEditReason("");
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["exam-attempt-statistics", examId] }),
@@ -1118,20 +1120,6 @@ export default function ResultStatisticsPage({
                                             <RefreshCw className="mr-2 size-4" />
                                             Reload
                                         </Button>
-
-                                        <Button
-                                            onClick={() => {
-                                                setAttemptSearch("");
-                                                setSelectedAttempt(null);
-                                                setEditedScore("");
-                                                setEditReason("");
-                                                setEditDialogOpen(true);
-                                            }}
-                                            disabled={attempts.length === 0}
-                                        >
-                                            <Pencil className="mr-2 size-4" />
-                                            Edit
-                                        </Button>
                                     </div>
                                 </div>
 
@@ -1173,9 +1161,11 @@ export default function ResultStatisticsPage({
                                                 </tr>
                                                 </thead>
                                                 <tbody>
-                                                {paginatedAttempts.map((attempt, index) => (
+                                                {paginatedAttempts.map((attempt, index) => {
+                                                    const isInlineEditOpen = selectedAttempt?.attemptId === attempt.attemptId && !editDialogOpen;
+                                                    return (
+                                                    <Fragment key={attempt.attemptId}>
                                                     <tr
-                                                        key={attempt.attemptId}
                                                         className="border-b border-border last:border-0"
                                                     >
                                                         <td className="p-3">
@@ -1268,15 +1258,23 @@ export default function ResultStatisticsPage({
                                                                         {attempt.editable ? (
                                                                             <Button
                                                                                 size="sm"
-                                                                                variant="outline"
+                                                                                variant={isInlineEditOpen ? "default" : "outline"}
                                                                                 onClick={() => {
-                                                                                    setAttemptSearch("");
-                                                                                    selectEditAttempt(attempt);
-                                                                                    setEditDialogOpen(true);
+                                                                                    setEditDialogOpen(false);
+                                                                                    if (isInlineEditOpen) {
+                                                                                        setSelectedAttempt(null);
+                                                                                    } else {
+                                                                                        selectEditAttempt(attempt);
+                                                                                    }
                                                                                 }}
                                                                             >
                                                                                 <Pencil className="mr-1 size-3" />
                                                                                 Edit
+                                                                                {isInlineEditOpen ? (
+                                                                                    <ChevronUp className="ml-1 size-3" />
+                                                                                ) : (
+                                                                                    <ChevronDown className="ml-1 size-3" />
+                                                                                )}
                                                                             </Button>
                                                                         ) : !g ? (
                                                                             <span
@@ -1292,7 +1290,105 @@ export default function ResultStatisticsPage({
                                                             })()}
                                                         </td>
                                                     </tr>
-                                                ))}
+                                                    {isInlineEditOpen && (
+                                                        <tr className="border-b border-border bg-muted/30">
+                                                            <td colSpan={10} className="p-4">
+                                                                <div className="rounded-lg border border-border bg-card p-4 shadow-xs">
+                                                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                                                        <div>
+                                                                            <h4 className="text-sm font-semibold">
+                                                                                Edit 2nd Score — {attempt.studentName || "Student"} (Attempt #{attempt.attemptNumber ?? "--"})
+                                                                            </h4>
+                                                                            <p className="text-xs text-muted-foreground">
+                                                                                1st grading: {formatScore(attempt.firstScore ?? attempt.finalScore)}
+                                                                                {attempt.secondScore != null && ` · Current 2nd: ${formatScore(attempt.secondScore)}`}
+                                                                                {attempt.maxScore != null && ` · Max: ${attempt.maxScore}`}
+                                                                            </p>
+                                                                        </div>
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            variant="ghost"
+                                                                            onClick={() => setSelectedAttempt(null)}
+                                                                        >
+                                                                            <X className="size-4" />
+                                                                        </Button>
+                                                                    </div>
+
+                                                                    <div className="grid gap-3 md:grid-cols-12 md:items-start">
+                                                                        <div className="space-y-1 md:col-span-3">
+                                                                            <label
+                                                                                htmlFor={`inline-score-${attempt.attemptId}`}
+                                                                                className="text-xs font-medium"
+                                                                            >
+                                                                                2nd grading score
+                                                                            </label>
+                                                                            <input
+                                                                                id={`inline-score-${attempt.attemptId}`}
+                                                                                type="number"
+                                                                                min={0}
+                                                                                max={attempt.maxScore ?? undefined}
+                                                                                step="0.01"
+                                                                                value={editedScore}
+                                                                                onChange={(event) => setEditedScore(event.target.value)}
+                                                                                placeholder="Enter score"
+                                                                                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                                                                            />
+                                                                            {scoreError && editedScore !== "" && (
+                                                                                <p className="text-xs text-red-600">{scoreError}</p>
+                                                                            )}
+                                                                        </div>
+
+                                                                        <div className="space-y-1 md:col-span-6">
+                                                                            <label
+                                                                                htmlFor={`inline-reason-${attempt.attemptId}`}
+                                                                                className="text-xs font-medium"
+                                                                            >
+                                                                                Reason <span className="text-red-600">*</span>
+                                                                            </label>
+                                                                            <input
+                                                                                id={`inline-reason-${attempt.attemptId}`}
+                                                                                type="text"
+                                                                                maxLength={1000}
+                                                                                value={editReason}
+                                                                                onChange={(event) => setEditReason(event.target.value)}
+                                                                                placeholder="Why is this score being changed? (required)"
+                                                                                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                                                                            />
+                                                                        </div>
+
+                                                                        <div className="flex items-end gap-2 pt-5 md:col-span-3 md:justify-end">
+                                                                            <Button
+                                                                                type="button"
+                                                                                size="sm"
+                                                                                variant="outline"
+                                                                                onClick={() => setSelectedAttempt(null)}
+                                                                            >
+                                                                                Cancel
+                                                                            </Button>
+                                                                            <Button
+                                                                                type="button"
+                                                                                size="sm"
+                                                                                disabled={!canSave}
+                                                                                onClick={() =>
+                                                                                    adjustScoreMutation.mutate({
+                                                                                        attemptId: attempt.attemptId,
+                                                                                        score: scoreNumber,
+                                                                                        reason: editReason.trim(),
+                                                                                    })
+                                                                                }
+                                                                            >
+                                                                                {adjustScoreMutation.isPending ? "Saving..." : "Save"}
+                                                                            </Button>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                    </Fragment>
+                                                    );
+                                                })}
 
                                                 {attempts.length === 0 && (
                                                     <tr>
