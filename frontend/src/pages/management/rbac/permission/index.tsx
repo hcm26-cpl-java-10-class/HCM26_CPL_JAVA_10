@@ -7,6 +7,8 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Sheet,
   SheetContent,
@@ -18,7 +20,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { RbacTextarea } from "@/pages/management/rbac/components/RbacTextarea";
+import { Combobox, type ComboboxOption } from "@/pages/management/rbac/components/combobox";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -27,6 +30,7 @@ import {
   type EntitySchema,
   type FieldSchema,
   type Pagination,
+  type EntityCardRendererProps,
 } from "@/types";
 import type { PageResponse } from "@/types/common/pageable";
 import type {
@@ -41,15 +45,15 @@ const PERMISSION_NAME_MAX_LENGTH = 100;
 const PERMISSION_RESOURCE_MAX_LENGTH = 50;
 const PERMISSION_ACTION_MAX_LENGTH = 50;
 const PERMISSION_DESCRIPTION_MAX_LENGTH = 255;
-const PERMISSION_TOKEN_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+const PERMISSION_TOKEN_PATTERN = /^[A-Z0-9_]+$/;
 
 const ACTION_SUGGESTIONS = [
   "CREATE",
   "READ",
   "UPDATE",
   "DELETE",
+  "IMPORT",
   "EXPORT",
-  "APPROVE",
 ] as const;
 
 const actionBadgeStyles: Record<string, string> = {
@@ -60,10 +64,7 @@ const actionBadgeStyles: Record<string, string> = {
 };
 
 function normalizePermissionToken(value: string) {
-  const upperCaseValue = value.toUpperCase();
-  return upperCaseValue.trim()
-    ? upperCaseValue.replace(/\s+/g, "_")
-    : "";
+  return value.trim().toUpperCase();
 }
 
 function makePermissionName(resource: string, action: string) {
@@ -238,6 +239,7 @@ export default function PermissionManagementPage() {
   const table = useProTable(permissionTableApi, entityConfig.schema);
   const { activeRole } = usePermissions();
   const [cloneSource, setCloneSource] = useState<PermissionDTO | null>(null);
+  const [resourceFilter, setResourceFilter] = useState("");
   const permissionsForValidationQuery = useQuery({
     queryKey: ["permission", "name-validation"],
     queryFn: async () =>
@@ -266,6 +268,10 @@ export default function PermissionManagementPage() {
       table.setSearch(search);
     },
   };
+  const resourceOptions: ComboboxOption[] = [...new Set((permissionsForValidationQuery.data ?? [])
+    .map((permission) => permission.resource?.trim().toUpperCase())
+    .filter((value): value is string => Boolean(value)))].sort().map((value) => ({ value, label: value }));
+  const filterOptions: ComboboxOption[] = [{ value: "", label: "All Resources" }, ...resourceOptions];
 
   const createAction = table.permission?.canCreate ? (
     <PermissionGate permission={table.permission?.keys?.create}>
@@ -284,13 +290,90 @@ export default function PermissionManagementPage() {
 
   return (
     <MainLayout pathName={{ permissions: "Permission" }}>
+      <div className="permission-card-grid-scope w-full min-w-0 max-w-full">
+        <style>{`
+          .permission-card-grid-scope > .grid {
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            grid-template-columns: minmax(0, 1fr);
+          }
+          .permission-card-grid-scope > .grid > .grid.items-center.gap-2.w-full {
+            display: flex;
+            min-width: 0;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            justify-content: space-between;
+          }
+          .permission-card-grid-scope > .grid > .grid.items-center.gap-2.w-full > div:first-child {
+            display: flex;
+            min-width: 0;
+            flex: 1 1 38rem;
+            flex-flow: row wrap;
+            align-items: center;
+            justify-content: flex-start;
+          }
+          .permission-card-grid-scope > .grid > .grid.items-center.gap-2.w-full > div:last-child {
+            display: flex;
+            min-width: 0;
+            max-width: 100%;
+            flex: 0 1 auto;
+            flex-flow: row wrap;
+            align-items: center;
+            justify-content: flex-end;
+          }
+          .permission-card-grid-scope .permission-resource-filter {
+            width: 12rem;
+            min-width: 10rem;
+            max-width: 100%;
+            flex: 0 1 12rem;
+          }
+          .permission-card-grid-scope .grid.gap-3.p-3.overflow-y-auto {
+            grid-template-columns: minmax(0, 1fr);
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+          }
+          @media (min-width: 768px) {
+            .permission-card-grid-scope .grid.gap-3.p-3.overflow-y-auto {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+          }
+          @media (min-width: 1536px) {
+            .permission-card-grid-scope .grid.gap-3.p-3.overflow-y-auto {
+              grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+          }
+          .permission-card-grid-scope .grid.gap-3.p-3.overflow-y-auto > div {
+            min-width: 0;
+            width: 100%;
+            max-width: 100%;
+          }
+        `}</style>
       <ProTable<PermissionDTO>
         table={tableWithResetFilters}
+        extraHeaderActions={(
+          <div className="permission-resource-filter">
+            <Combobox
+              options={filterOptions}
+              value={resourceFilter}
+              onValueChange={(value) => {
+                setResourceFilter(value);
+                table.setPage(0);
+                table.setFilters((current: PermissionTableFilter) => ({ ...current, resource: value || undefined }));
+              }}
+              placeholder="All Resources"
+              searchPlaceholder="Search resources..."
+              aria-label="Filter permissions by resource"
+            />
+          </div>
+        )}
         mode={browseMode ? "browse" : "default"}
         hideActions={browseMode}
         hideCreate
         headerActions={createAction}
         browseActions={createAction}
+        renderCard={renderPermissionCard}
         renderExtraRowActions={(row) => (
           <PermissionGate permission={table.permission?.keys?.create}>
             <ActionButton
@@ -314,6 +397,7 @@ export default function PermissionManagementPage() {
               initial={initial}
               isSubmitting={false}
               existingPermissions={permissionsForValidationQuery.data ?? []}
+              resourceOptions={resourceOptions}
               permissionNamesReady={
                 permissionsForValidationQuery.isSuccess &&
                 !permissionsForValidationQuery.isFetching
@@ -331,7 +415,66 @@ export default function PermissionManagementPage() {
           );
         }}
       />
+      </div>
     </MainLayout>
+  );
+}
+
+function renderPermissionCard({
+  row,
+  index,
+  idField,
+  isSelected,
+  selectable,
+  showIndex,
+  showActions,
+  onSelect,
+  renderRowActions,
+}: EntityCardRendererProps) {
+  const action = String(row.action ?? "").toUpperCase();
+
+  return (
+    <Card className="flex h-full min-w-0 w-full max-w-full flex-col overflow-hidden">
+      <CardHeader className="min-w-0 gap-3 p-4">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {selectable && (
+              <Checkbox
+                checked={isSelected}
+                onCheckedChange={() => onSelect(row[idField])}
+                aria-label={`Select permission ${row.name ?? ""}`}
+              />
+            )}
+            {showIndex && <span className="text-xs text-muted-foreground">#{index + 1}</span>}
+          </div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-1">
+            {row.resource && (
+              <Badge variant="outline" className="max-w-full border-indigo-200 bg-indigo-50 font-mono text-xs text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+                {row.resource}
+              </Badge>
+            )}
+            {action && (
+              <Badge variant="outline" className={`font-mono text-xs ${getActionBadgeStyle(action)}`}>
+                {action}
+              </Badge>
+            )}
+          </div>
+        </div>
+        <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-base font-semibold leading-snug">
+          {row.name || "Unnamed permission"}
+        </h3>
+      </CardHeader>
+      <CardContent className="min-w-0 flex-1 px-4 pb-4">
+        <p className="break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">
+          {row.description || "No description provided."}
+        </p>
+      </CardContent>
+      {showActions && (
+        <CardFooter className="mt-auto min-w-0 justify-end gap-1 border-t px-4 py-3">
+          {renderRowActions?.(row)}
+        </CardFooter>
+      )}
+    </Card>
   );
 }
 
@@ -341,6 +484,7 @@ function PermissionFormDrawer({
   initial,
   isSubmitting,
   existingPermissions,
+  resourceOptions,
   permissionNamesReady,
   permissionNamesError,
   onRetryPermissionNames,
@@ -352,6 +496,7 @@ function PermissionFormDrawer({
   initial: PermissionDTO | null;
   isSubmitting: boolean;
   existingPermissions: PermissionDTO[];
+  resourceOptions: ComboboxOption[];
   permissionNamesReady: boolean;
   permissionNamesError: unknown;
   onRetryPermissionNames: () => void;
@@ -368,8 +513,9 @@ function PermissionFormDrawer({
     String(initial?.action ?? "").slice(0, PERMISSION_ACTION_MAX_LENGTH),
   );
   const [description, setDescription] = useState(
-    String(initial?.description ?? "").slice(0, PERMISSION_DESCRIPTION_MAX_LENGTH),
+    String(initial?.description ?? ""),
   );
+  const [descriptionLimitAttempted, setDescriptionLimitAttempted] = useState(false);
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   const [nameEdited, setNameEdited] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>(
@@ -380,6 +526,10 @@ function PermissionFormDrawer({
   );
   const [submitted, setSubmitted] = useState(false);
   const canSuggestName = mode !== "edit";
+  const actionOptions: ComboboxOption[] = [...new Set([
+    ...ACTION_SUGGESTIONS,
+    ...existingPermissions.map((permission) => permission.action?.trim().toUpperCase()).filter((value): value is string => Boolean(value)),
+  ])].map((value) => ({ value, label: value }));
 
   const errors: Record<string, string> = {};
   if (!name.trim()) {
@@ -410,7 +560,7 @@ function PermissionFormDrawer({
     maxLength: number,
   ) => {
     if (!value.trim()) {
-      if (required) {
+      if (required || field === "resource" || field === "action") {
         errors[field] = field === "resource"
           ? "Resource is required"
           : "Action is required";
@@ -421,8 +571,7 @@ function PermissionFormDrawer({
       errors[field] =
         `${field === "resource" ? "Resource" : "Action"} must not exceed ${maxLength} characters`;
     } else if (!PERMISSION_TOKEN_PATTERN.test(value)) {
-      errors[field] =
-        "Only uppercase letters, numbers, and underscores are allowed";
+      errors[field] = "Use uppercase letters, numbers, and underscores only. Spaces and special characters are not allowed.";
     }
   };
   validateOptionalToken(
@@ -437,13 +586,13 @@ function PermissionFormDrawer({
     mode !== "edit",
     PERMISSION_ACTION_MAX_LENGTH,
   );
-  if (description.trim().length > PERMISSION_DESCRIPTION_MAX_LENGTH) {
+  if (descriptionLimitAttempted) {
     errors.description =
       `Description must not exceed ${PERMISSION_DESCRIPTION_MAX_LENGTH} characters`;
   }
 
   const showError = (field: string) =>
-    (touched[field] || submitted) && errors[field]
+    (touched[field] || submitted || (field === "description" && descriptionLimitAttempted)) && errors[field]
       ? errors[field]
       : undefined;
   const saveDisabled =
@@ -592,27 +741,17 @@ function PermissionFormDrawer({
 
               <div className="space-y-2">
                 <Label htmlFor="permission-resource">
-                  Resource {mode !== "edit" && <span className="text-destructive">*</span>}
+                  Resource <span className="text-destructive">*</span>
                 </Label>
-                <Input
-                  id="permission-resource"
+                <Combobox
+                  options={resourceOptions}
                   value={resource}
-                  onChange={(event) => updateResource(event.target.value)}
-                  onBlur={() => markTouched("resource")}
-                  onPaste={(event) =>
-                    updateResource(
-                      getPastedValue(
-                        event,
-                        resource,
-                        PERMISSION_RESOURCE_MAX_LENGTH,
-                        normalizePermissionToken,
-                      ),
-                    )
-                  }
-                  maxLength={PERMISSION_RESOURCE_MAX_LENGTH}
-                  placeholder="E.g. LESSON_PROGRESS"
-                  aria-invalid={Boolean(showError("resource"))}
-                  className={showError("resource") ? "border-red-500 focus-visible:ring-red-500" : ""}
+                  onValueChange={updateResource}
+                  allowCustom
+                  placeholder="Select or type a resource..."
+                  searchPlaceholder="Search or type a resource..."
+                  invalid={Boolean(showError("resource"))}
+                  aria-label="Permission resource"
                 />
                 <p className="text-xs tabular-nums text-muted-foreground">
                   {resource.length} / {PERMISSION_RESOURCE_MAX_LENGTH}
@@ -626,27 +765,17 @@ function PermissionFormDrawer({
 
               <div className="space-y-2">
                 <Label htmlFor="permission-action">
-                  Action {mode !== "edit" && <span className="text-destructive">*</span>}
+                  Action <span className="text-destructive">*</span>
                 </Label>
-                <Input
-                  id="permission-action"
+                <Combobox
+                  options={actionOptions}
                   value={action}
-                  onChange={(event) => updateAction(event.target.value)}
-                  onBlur={() => markTouched("action")}
-                  onPaste={(event) =>
-                    updateAction(
-                      getPastedValue(
-                        event,
-                        action,
-                        PERMISSION_ACTION_MAX_LENGTH,
-                        normalizePermissionToken,
-                      ),
-                    )
-                  }
-                  maxLength={PERMISSION_ACTION_MAX_LENGTH}
-                  placeholder="E.g. CREATE"
-                  aria-invalid={Boolean(showError("action"))}
-                  className={showError("action") ? "border-red-500 focus-visible:ring-red-500" : ""}
+                  onValueChange={updateAction}
+                  allowCustom
+                  placeholder="Select or type an action..."
+                  searchPlaceholder="Search or type an action..."
+                  invalid={Boolean(showError("action"))}
+                  aria-label="Permission action"
                 />
                 <p className="text-xs tabular-nums text-muted-foreground">
                   {action.length} / {PERMISSION_ACTION_MAX_LENGTH}
@@ -656,51 +785,23 @@ function PermissionFormDrawer({
                     {showError("action")}
                   </p>
                 )}
-                <div className="flex flex-wrap gap-2">
-                  {ACTION_SUGGESTIONS.map((suggestion) => (
-                    <Button
-                      key={suggestion}
-                      type="button"
-                      size="sm"
-                      variant={action === suggestion ? "secondary" : "outline"}
-                      onClick={() => updateAction(suggestion)}
-                    >
-                      {suggestion}
-                    </Button>
-                  ))}
-                </div>
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="permission-description">Description</Label>
-                <Textarea
+                <RbacTextarea
                   id="permission-description"
                   value={description}
-                  onChange={(event) =>
-                    setDescription(
-                      event.target.value.slice(
-                        0,
-                        PERMISSION_DESCRIPTION_MAX_LENGTH,
-                      ),
-                    )
-                  }
+                  characterLimit={PERMISSION_DESCRIPTION_MAX_LENGTH}
+                  onLimitAttempt={setDescriptionLimitAttempted}
+                  onValueClamp={setDescription}
+                  onChange={(event) => setDescription(event.target.value)}
                   onBlur={() => markTouched("description")}
-                  onPaste={(event) =>
-                    setDescription(
-                      getPastedValue(
-                        event,
-                        description,
-                        PERMISSION_DESCRIPTION_MAX_LENGTH,
-                      ),
-                    )
-                  }
-                  maxLength={PERMISSION_DESCRIPTION_MAX_LENGTH}
                   placeholder="Describe what this permission allows."
-                  rows={4}
                   aria-invalid={Boolean(showError("description"))}
-                  className={showError("description") ? "border-red-500 focus-visible:ring-red-500" : ""}
+                  className={`w-full h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words ${showError("description") ? "border-destructive focus-visible:ring-destructive" : ""}`}
                 />
-                <p className="text-xs tabular-nums text-muted-foreground">
+                <p className={`text-xs tabular-nums ${showError("description") ? "text-destructive" : "text-muted-foreground"}`}>
                   {description.length} / {PERMISSION_DESCRIPTION_MAX_LENGTH}
                 </p>
                 {showError("description") && (

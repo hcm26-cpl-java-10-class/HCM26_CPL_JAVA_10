@@ -1,10 +1,7 @@
 package com.example.starter_project_2025.system.auth.authentication;
 
+import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.security.UserPrincipal;
-import com.example.starter_project_2025.system.auth.audit.AuthAuditAction;
-import com.example.starter_project_2025.system.auth.audit.AuthAuditLog;
-import com.example.starter_project_2025.system.auth.audit.AuthAuditService;
-import com.example.starter_project_2025.system.auth.authentication.dto.request.ChangePasswordRequest;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.ForgotPasswordRequest;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.LoginRequest;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.RegisterRequest;
@@ -22,16 +19,10 @@ import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtException;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -41,33 +32,37 @@ import java.util.Map;
 @RequiredArgsConstructor
 @RequestMapping("/api/auth")
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
-@Tag(name = "Authentication", description = "APIs for user authentication, session management and registration")
+@Tag(name = "Authentication", description = "APIs for user authentication and registration")
 public class AuthController {
 
     AuthService authService;
     RefreshTokenService refreshTokenService;
-    AuthAuditService authAuditService;
     CookieUtil cookieUtil;
     VerificationService verificationService;
 
     @PostMapping("/login")
     public ResponseEntity<AuthenticationResponse> login(
             @Valid @RequestBody LoginRequest request,
-            HttpServletRequest httpRequest,
+            HttpServletRequest servletRequest,
             HttpServletResponse response
     ) {
+        String deviceId = cookieUtil.getOrCreateDeviceId(servletRequest);
         AuthenticationResponse authenticationResponse = authService.login(
                 request,
-                resolveClientIp(httpRequest),
-                httpRequest.getHeader("User-Agent")
+                servletRequest.getRemoteAddr(),
+                servletRequest.getHeader("User-Agent"),
+                deviceId
         );
 
-        cookieUtil.setRefreshTokenCookie(
-                response,
-                authenticationResponse.getRefreshToken(),
-                authenticationResponse.isRememberMe()
-        );
-        authenticationResponse.setRefreshToken(null);
+        if (Boolean.TRUE.equals(authenticationResponse.getTwoFactorRequired())) {
+            cookieUtil.setPreAuthTokenCookie(response, authenticationResponse.getPreAuthToken());
+            cookieUtil.clearRefreshTokenCookie(response);
+            authenticationResponse.setPreAuthToken(null);
+        } else {
+            cookieUtil.setRefreshTokenCookie(response, authenticationResponse.getRefreshToken());
+            authenticationResponse.setRefreshToken(null);
+        }
+        cookieUtil.setDeviceIdCookie(response, deviceId);
 
         return ResponseEntity.ok(authenticationResponse);
     }
@@ -84,94 +79,40 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<AuthenticationResponse> refreshToken(
             @CookieValue(value = "refreshToken", required = false) String refreshToken,
-            HttpServletRequest httpRequest,
             HttpServletResponse response
     ) {
         if (refreshToken == null || refreshToken.isBlank()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        AuthenticationResponse authenticationResponse = authService.refresh(
-                new TokenRequest(refreshToken),
-                resolveClientIp(httpRequest),
-                httpRequest.getHeader("User-Agent")
-        );
+        AuthenticationResponse authenticationResponse = authService.refresh(new TokenRequest(refreshToken));
 
-        cookieUtil.setRefreshTokenCookie(
-                response,
-                authenticationResponse.getRefreshToken(),
-                authenticationResponse.isRememberMe()
-        );
+        cookieUtil.setRefreshTokenCookie(response, authenticationResponse.getRefreshToken());
         authenticationResponse.setRefreshToken(null);
 
         return ResponseEntity.ok(authenticationResponse);
     }
 
-    @PostMapping("/logout")
-    public ResponseEntity<Void> logout(
-            @AuthenticationPrincipal UserPrincipal principal,
-            HttpServletRequest request,
-            HttpServletResponse response
-    ) {
-        String refreshToken = cookieUtil.getRefreshTokenFromCookie(request).orElse(null);
-        String sessionId = extractSessionId(request);
-        Long actorId = principal != null ? principal.getUser().getId() : null;
-        String actorEmail = principal != null ? principal.getUser().getEmail() : null;
-
-        authService.logout(
-                refreshToken,
-                sessionId,
-                actorId,
-                actorEmail,
-                resolveClientIp(request),
-                request.getHeader("User-Agent")
-        );
-        cookieUtil.clearRefreshTokenCookie(response);
-
-        return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping("/change-password")
-    @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<Void> changePassword(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody ChangePasswordRequest request,
-            HttpServletRequest httpRequest
-    ) {
-        authService.changePassword(
-                principal.getUser().getId(),
-                extractSessionId(httpRequest),
-                request,
-                resolveClientIp(httpRequest),
-                httpRequest.getHeader("User-Agent")
-        );
-        return ResponseEntity.noContent().build();
-    }
-
     @GetMapping("/sessions")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<List<UserSessionDTO>> listSessions(
+    public ResponseEntity<List<UserSessionDTO>> activeSessions(
             @AuthenticationPrincipal UserPrincipal principal,
-            HttpServletRequest httpRequest
+            HttpServletRequest request
     ) {
-        return ResponseEntity.ok(
-                authService.listActiveSessions(principal.getUser().getId(), extractSessionId(httpRequest))
-        );
+        Long userId = principal.getUser().getId();
+        String currentSessionId = cookieUtil.getRefreshTokenFromCookie(request)
+                .map(token -> refreshTokenService.getSessionIdForUser(token, userId))
+                .orElse(null);
+        return ResponseEntity.ok(refreshTokenService.getActiveSessions(userId, currentSessionId));
     }
 
     @DeleteMapping("/sessions/{sessionId}")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> revokeSession(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable String sessionId,
-            HttpServletRequest httpRequest
+            @PathVariable String sessionId
     ) {
-        authService.revokeSession(
-                principal.getUser().getId(),
-                sessionId,
-                resolveClientIp(httpRequest),
-                httpRequest.getHeader("User-Agent")
-        );
+        refreshTokenService.revokeSession(principal.getUser().getId(), sessionId);
         return ResponseEntity.noContent().build();
     }
 
@@ -179,25 +120,32 @@ public class AuthController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Map<String, Integer>> revokeOtherSessions(
             @AuthenticationPrincipal UserPrincipal principal,
-            HttpServletRequest httpRequest
+            HttpServletRequest request
     ) {
-        int revokedCount = authService.revokeOtherSessions(
-                principal.getUser().getId(),
-                extractSessionId(httpRequest),
-                resolveClientIp(httpRequest),
-                httpRequest.getHeader("User-Agent")
-        );
+        Long userId = principal.getUser().getId();
+        String currentSessionId = cookieUtil.getRefreshTokenFromCookie(request)
+                .map(token -> refreshTokenService.getSessionIdForUser(token, userId))
+                .orElseThrow(() -> new BadRequestException(
+                        "The current authenticated session could not be identified"));
+        int revokedCount = refreshTokenService.revokeOtherSessions(
+                userId, currentSessionId, "USER_REVOKED_OTHER_SESSIONS");
         return ResponseEntity.ok(Map.of("revokedCount", revokedCount));
     }
 
-    @GetMapping("/audit-logs")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Page<AuthAuditLog>> listAuditLogs(
-            @RequestParam(required = false) AuthAuditAction action,
-            @RequestParam(required = false) String email,
-            @PageableDefault(size = 20) Pageable pageable
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            HttpServletRequest request,
+            HttpServletResponse response
     ) {
-        return ResponseEntity.ok(authAuditService.search(action, email, pageable));
+        String refreshToken = cookieUtil.getRefreshTokenFromCookie(request)
+                .orElse(null);
+
+        if (refreshToken != null) {
+            authService.logout(new TokenRequest(refreshToken));
+            cookieUtil.clearRefreshTokenCookie(response);
+        }
+
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/forgot-password")
@@ -226,24 +174,4 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    private String extractSessionId(HttpServletRequest request) {
-        String bearer = request.getHeader("Authorization");
-        if (!StringUtils.hasText(bearer) || !bearer.startsWith("Bearer ")) {
-            return null;
-        }
-        try {
-            Jwt jwt = refreshTokenService.decodeAccessToken(bearer.substring(7));
-            return jwt.getClaimAsString("sid");
-        } catch (JwtException ex) {
-            return null;
-        }
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (StringUtils.hasText(xff)) {
-            return xff.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
-    }
 }

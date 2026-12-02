@@ -25,7 +25,10 @@ vi.mock("@/hooks/useSidebarMenus", () => ({ useActiveModuleGroups: () => ({
         { id: 3, name: "Training Operations", modules: [{ id: 4, title: "Class List", url: "/classes", requiredPermission: "SESSION_READ" }] },
         { id: 4, name: "System Management", modules: [
             { id: 5, title: "Modules", url: "/menus", requiredPermission: "USER_READ" },
-            { id: 6, title: "Module Groups", url: "/menu-groups", requiredPermission: "USER_READ" }] },
+            { id: 6, title: "Module Groups", url: "/menu-groups", requiredPermission: "USER_READ" },
+            { id: 10, title: "Abnormal Account Activity", url: "/ai-abnormal-user-detection", requiredPermission: "USER_READ" }] },
+        { id: 5, name: "RBAC Management", modules: [
+            { id: 11, title: "User Management Report", url: "/user-management-report", requiredPermission: "USER_READ" }] },
     ], isLoading: false, isError: menuState.error, error: menuState.error ? httpError(500) : null, refetch: vi.fn(),
 }) }));
 // Exercise the real Sidebar, links, registry, pages, AppRoutes and ProtectedRoute together.
@@ -41,6 +44,15 @@ const cls = { id: 4, code: "INTERNAL_4", name: "Internal test class", traineeSou
 beforeEach(() => {
     fakeHttp.reset(); menuState.hide = false; menuState.error = false;
     fakeHttp.on("get", /.*/, pageOf([]));
+    fakeHttp.on("get", "/user-management-report", {
+        totalUsers: 0,
+        activeUsers: 0,
+        inactiveUsers: 0,
+        lockedUsers: 0,
+        roleDistribution: [],
+        departmentDistribution: [],
+        monthlyRegistrations: [],
+    });
     fakeHttp.on("get", "/programs/regions", []);
     fakeHttp.on("get", "/classes", pageOf([cls]));
     fakeHttp.on("get", "/classes/4", cls);
@@ -123,7 +135,39 @@ it("opens Mock Interviews from the Training Management menu and displays its emp
     expect(await screen.findByText("No interviews yet")).toBeInTheDocument();
 });
 
-it.each(["/programs", "/subjects", "/technical-groups", "/class-setup", "/menus", "/menu-groups"])("missing permissions at %s produce 403 rather than 404", async path => {
+it("opens abnormal account activity from a notification without a backend menu entry", async () => {
+    menuState.hide = true;
+    fakeHttp.on("get", "/ai-abnormal-user-detection", {
+        analyzedAt: "2030-01-01T00:00:00Z",
+        lookbackDays: 30,
+        observedAccounts: 0,
+        totalLockoutsLast30Days: 0,
+        currentlyLockedAccounts: 0,
+        flaggedAccounts: 0,
+        thresholds: { failures15Minutes: 5, failures24Hours: 10, failures7Days: 20 },
+        candidates: [],
+        aiAnalysis: null,
+    });
+
+    renderApp("/ai-abnormal-user-detection", rights, "ADMIN");
+
+    expect(await screen.findByRole("heading", { name: "Abnormal Account Activity" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/ai-abnormal-user-detection");
+    expect(screen.queryByText("Page Not Found")).not.toBeInTheDocument();
+});
+
+it("opens User Management Report from the RBAC menu instead of rendering 404", async () => {
+    const { user } = renderApp("/programs");
+    const reportLink = await screen.findByRole("link", { name: "User Management Report" });
+    expect(reportLink).toHaveAttribute("href", "/user-management-report");
+    await user.click(reportLink);
+
+    expect(await screen.findByRole("heading", { name: "User Management Report" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/user-management-report");
+    expect(screen.queryByText("Page Not Found")).not.toBeInTheDocument();
+});
+
+it.each(["/programs", "/subjects", "/technical-groups", "/class-setup", "/menus", "/menu-groups", "/ai-abnormal-user-detection", "/user-management-report"])("missing permissions at %s produce 403 rather than 404", async path => {
     renderApp(path, [], "STAFF");
     expect(await screen.findByText("403")).toBeInTheDocument();
     expect(screen.queryByText("Page Not Found")).not.toBeInTheDocument();

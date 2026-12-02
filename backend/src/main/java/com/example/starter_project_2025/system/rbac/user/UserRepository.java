@@ -6,10 +6,14 @@ import com.example.starter_project_2025.system.demo.department.DepartmentMemberD
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,10 +21,25 @@ import java.util.Optional;
 public interface UserRepository extends BaseCrudRepository<User, Long> {
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForLoginLockout(@Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id in :ids order by u.id")
     List<User> lockForContribution(@Param("ids") java.util.Collection<Long> ids);
 
     Optional<User> findByEmail(String email);
+
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("select u from User u where lower(u.email) in :emails")
+    List<User> findAllByEmailLowerIn(@Param("emails") java.util.Collection<String> emails);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.email = :email")
+    Optional<User> findByEmailForLoginAttempt(@Param("email") String email);
 
     // Tìm User theo email, không phân biệt chữ hoa và chữ thường.
     Optional<User> findByEmailIgnoreCase(String email);
@@ -42,6 +61,10 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
             @Param("actorName") String actorName
     );
 
+    @EntityGraph(attributePaths = {"roles", "departments"})
+    @Query("select distinct u from User u where u.id in :ids")
+    List<User> findAllByIdInWithRelations(@Param("ids") java.util.Collection<Long> ids);
+
     List<User> findByEmailEndingWithIgnoreCase(String emailSuffix);
 
     List<User> findByTenantIdAndIsActiveTrue(Long tenantId);
@@ -52,13 +75,79 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
 
     boolean existsByUserCode(String userCode);
 
+    @Query("select lower(u.username), u.id from User u where lower(u.username) in :usernames")
+    List<Object[]> findUsernameOwners(@Param("usernames") java.util.Collection<String> usernames);
+
+    @Query("select lower(u.employeeCode), u.id from User u where lower(u.employeeCode) in :codes")
+    List<Object[]> findEmployeeCodeOwners(@Param("codes") java.util.Collection<String> codes);
+
+    @Query("select u.userCode from User u where u.userCode in :codes")
+    List<String> findExistingUserCodes(@Param("codes") java.util.Collection<String> codes);
+
     Optional<User> findByUsernameIgnoreCase(String username);
 
     Optional<User> findByEmployeeCodeIgnoreCase(String employeeCode);
 
     Long countByIsActive(Boolean isActive);
 
+    Long countByLocked(Boolean locked);
+
+    long countByLockedTrue();
+
+    @Query("""
+            select u from User u
+            where u.locked = true
+              and (:requiresAdminUnlock = false or u.lockedUntil is null)
+              and (:loginProtectionRequiresAdminUnlock = false
+                   or (u.lockSource = :loginProtectionLockSource and u.lockedUntil is null))
+              and (:search is null
+                   or lower(u.email) like lower(concat('%', :search, '%'))
+                   or lower(coalesce(u.firstName, '')) like lower(concat('%', :search, '%'))
+                   or lower(coalesce(u.lastName, '')) like lower(concat('%', :search, '%')))
+            """)
+    Page<User> searchLockedAccounts(
+            @Param("requiresAdminUnlock") boolean requiresAdminUnlock,
+            @Param("loginProtectionRequiresAdminUnlock") boolean loginProtectionRequiresAdminUnlock,
+            @Param("loginProtectionLockSource") User.LockSource loginProtectionLockSource,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update User u set u.locked = false, u.lockedUntil = null "
+            + "where u.locked = true and u.lockedUntil is not null and u.lockedUntil <= :now")
+    int unlockExpiredLoginLocks(@Param("now") Instant now);
+
+    @Query("select count(u) from User u where u.locked = true or u.temporaryLockedUntil > :now")
+    long countCurrentlyLockedAccounts(@Param("now") Instant now);
+
+    @Query("""
+            select u from User u
+            where (u.locked = true or u.temporaryLockedUntil > :now)
+              and (:requiresAdminUnlock = false or u.locked = true)
+              and (:loginProtectionRequiresAdminUnlock = false
+                   or (u.locked = true and u.lockReason = :loginProtectionReason))
+              and (:search is null
+                   or lower(u.email) like lower(concat('%', :search, '%'))
+                   or lower(concat(coalesce(u.firstName, ''), ' ', coalesce(u.lastName, '')))
+                      like lower(concat('%', :search, '%')))
+            """)
+    Page<User> findLockedAccounts(
+            @Param("now") Instant now,
+            @Param("requiresAdminUnlock") boolean requiresAdminUnlock,
+            @Param("loginProtectionRequiresAdminUnlock") boolean loginProtectionRequiresAdminUnlock,
+            @Param("loginProtectionReason") UserLockReason loginProtectionReason,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
     List<User> findAllByDepartments_Id(Long departmentId);
+
+    @Query("""
+            select distinct u.id from User u join u.roles role
+            where upper(role.name) = 'ADMIN' and u.id in :userIds
+            """)
+    List<Long> findAdminUserIds(@Param("userIds") java.util.Collection<Long> userIds);
 
     List<User> findAllByDepartments_IdAndIsActiveTrue(Long departmentId);
 

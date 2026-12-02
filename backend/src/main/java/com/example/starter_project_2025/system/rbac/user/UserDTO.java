@@ -8,6 +8,8 @@ import jakarta.validation.constraints.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.time.LocalDate;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,7 +35,6 @@ public class UserDTO extends BaseDTO {
             message = "Username must be 3-50 characters: letters, digits, '.', '_' or '-'")
     String username;
 
-    @NotBlank(groups = OnCreate.class, message = "Employee code is required")
     @Size(max = 50, groups = {OnCreate.class, OnUpdate.class}, message = "Employee code must not exceed 50 characters")
     String employeeCode;
 
@@ -47,6 +48,12 @@ public class UserDTO extends BaseDTO {
     @JsonProperty(access = WRITE_ONLY)
     @Size(min = 8, groups = {OnCreate.class, OnUpdate.class}, message = "Password must be at least 8 characters long")
     String password;
+
+    @NotNull(groups = OnCreate.class, message = "Date of birth is required")
+    LocalDate dateOfBirth;
+
+    @NotNull(groups = OnCreate.class, message = "Gender is required")
+    Gender gender;
 
     @NotBlank(groups = OnCreate.class, message = "First name is required")
     String firstName;
@@ -72,4 +79,15 @@ public class UserDTO extends BaseDTO {
 
     @JsonProperty(access = READ_ONLY)
     Boolean isGuest;
+
+    @JsonProperty(access = READ_ONLY)
+    Instant temporaryLockedUntil;
+
+    public Instant getTemporaryLockedUntil() {
+        return !"LOCKED".equals(status)
+                && temporaryLockedUntil != null
+                && temporaryLockedUntil.isAfter(Instant.now())
+                ? temporaryLockedUntil
+                : null;
+    }
 }

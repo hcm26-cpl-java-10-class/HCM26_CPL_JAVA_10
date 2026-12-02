@@ -34,7 +34,16 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
             Instant now
     );
 
+    List<RefreshToken> findAllBySessionIdAndUser_IdAndRevokedFalseAndExpiryDateAfter(
+            String sessionId,
+            Long userId,
+            Instant now
+    );
+
     List<RefreshToken> findAllBySessionIdAndRevokedFalse(String sessionId);
 
+    List<RefreshToken> findAllBySessionId(String sessionId);
+
     boolean existsBySessionIdAndRevokedFalseAndExpiryDateAfter(String sessionId, Instant now);
+
 }

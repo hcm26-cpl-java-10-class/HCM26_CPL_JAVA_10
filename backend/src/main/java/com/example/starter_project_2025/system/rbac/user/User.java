@@ -21,6 +21,9 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -45,6 +48,11 @@ import java.util.Set;
         permission = "USER_READ"
 )
 public class User extends BaseEntity {
+
+    public enum LockSource {
+        ADMIN,
+        LOGIN_PROTECTION
+    }
 
     @Column(unique = true, nullable = false)
     @ImportField(name = "Email", required = true)
@@ -84,6 +92,16 @@ public class User extends BaseEntity {
     @ExportField(name = "Last Name")
     String lastName;
 
+    @Column(name = "date_of_birth")
+    @ImportField(name = "Date of Birth")
+    @ExportField(name = "Date of Birth")
+    LocalDate dateOfBirth;
+
+    @Column(length = 10)
+    @ImportField(name = "Gender")
+    @ExportField(name = "Gender")
+    String gender;
+
     @Column(name = "tenant_id")
     Long tenantId;
 
@@ -118,6 +136,42 @@ public class User extends BaseEntity {
     @Builder.Default
     @Column(nullable = false)
     Boolean locked = false;
+
+    @Column(name = "failed_login_lockout_level", nullable = false)
+    @ColumnDefault("0")
+    int failedLoginLockoutLevel;
+
+    @Column(name = "locked_until")
+    Instant lockedUntil;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lock_source", length = 32)
+    LockSource lockSource;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lock_reason", length = 32)
+    UserLockReason lockReason;
+
+    @Column(name = "failed_login_attempts")
+    Integer failedLoginAttempts;
+
+    @Column(name = "failed_login_lockout_count")
+    Integer failedLoginLockoutCount;
+
+    @Builder.Default
+    @Column(name = "failed_login_lockout_total", nullable = false)
+    Integer failedLoginLockoutTotal = 0;
+
+    @Column(name = "failed_login_window_started_at")
+    Instant failedLoginWindowStartedAt;
+
+    @Column(name = "temporary_locked_until")
+    Instant temporaryLockedUntil;
+
+    @Builder.Default
+    @Column(name = "must_change_password", nullable = false)
+    @ColumnDefault("false")
+    Boolean mustChangePassword = false;
 
     @Column(name = "last_login_at")
     LocalDateTime lastLoginAt;
@@ -203,6 +257,14 @@ public class User extends BaseEntity {
 
         if (locked == null) {
             locked = false;
+        }
+
+        if (failedLoginLockoutTotal == null) {
+            failedLoginLockoutTotal = 0;
+        }
+
+        if (mustChangePassword == null) {
+            mustChangePassword = false;
         }
 
         if (departments == null) {

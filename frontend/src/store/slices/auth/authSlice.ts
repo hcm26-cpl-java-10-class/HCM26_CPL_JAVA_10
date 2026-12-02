@@ -31,6 +31,7 @@ const emptyAuthState: AuthState = {
     rolePermissions: {},
     isAuthenticated: false,
     isAuthInitialized: false,
+    mustChangePassword: false,
 };
 
 const authSlice = createSlice({
@@ -47,6 +48,7 @@ const authSlice = createSlice({
                 firstName,
                 lastName,
                 role,
+                mustChangePassword = false,
             } = action.payload;
 
             const normalized = normalizeAuthRolePayload({
@@ -67,6 +69,10 @@ const authSlice = createSlice({
             state.rolePermissions = normalized.rolePermissions;
             state.isAuthenticated = !!token;
             state.isAuthInitialized = true;
+            state.mustChangePassword = mustChangePassword;
+        },
+        passwordChanged: (state) => {
+            state.mustChangePassword = false;
         },
         setAuthInitialized: (state) => {
             state.isAuthInitialized = true;
@@ -82,6 +88,7 @@ const authSlice = createSlice({
             state.rolePermissions = {};
             state.isAuthenticated = false;
             state.isAuthInitialized = true;
+            state.mustChangePassword = false;
             clearRecommendationChats();
             sessionStorage.removeItem("fams.auth.tab");
             LEGACY_AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
@@ -96,5 +103,5 @@ const authSlice = createSlice({
     },
 });
 
-export const { setLogin, setLogout, setAuthInitialized, updateUserProfile } = authSlice.actions;
+export const { setLogin, setLogout, setAuthInitialized, updateUserProfile, passwordChanged } = authSlice.actions;
 export default authSlice.reducer;

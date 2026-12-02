@@ -23,7 +23,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
+import { RbacTextarea } from "@/pages/management/rbac/components/RbacTextarea";
 import { usePermissions } from "@/hooks/usePermissions";
 import type { EntitySchema } from "@/types";
 import { ADMIN_ROLE, normalizeRole } from "@/utils/rbac.utils";
@@ -228,6 +228,7 @@ export default function RoleDelegationsPage() {
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
   const [reason, setReason] = useState("");
+  const [reasonLimitAttempted, setReasonLimitAttempted] = useState(false);
   const [formError, setFormError] = useState("");
   const [viewingDelegation, setViewingDelegation] =
     useState<RoleDelegationDTO | null>(null);
@@ -235,6 +236,7 @@ export default function RoleDelegationsPage() {
     null,
   );
   const [revokeReason, setRevokeReason] = useState("");
+  const [revokeReasonLimitAttempted, setRevokeReasonLimitAttempted] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -297,6 +299,7 @@ export default function RoleDelegationsPage() {
       toast.success("Role delegation revoked.");
       setRevokeTarget(null);
       setRevokeReason("");
+      setRevokeReasonLimitAttempted(false);
       void table.refetch();
     },
     onError: (error) =>
@@ -311,6 +314,7 @@ export default function RoleDelegationsPage() {
     setStartAt(toLocalDateTimeInput(start));
     setEndAt(toLocalDateTimeInput(new Date(start.getTime() + 24 * 60 * 60 * 1000)));
     setReason("");
+    setReasonLimitAttempted(false);
     setFormError("");
   }
 
@@ -337,10 +341,7 @@ export default function RoleDelegationsPage() {
       setFormError("Reason is required.");
       return;
     }
-    if (reason.length > 1000) {
-      setFormError("Reason must be 1,000 characters or fewer.");
-      return;
-    }
+    if (reasonLimitAttempted) return;
     setFormError("");
     createMutation.mutate();
   };
@@ -348,9 +349,10 @@ export default function RoleDelegationsPage() {
   const submitRevoke = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!revokeTarget) return;
+    if (revokeReasonLimitAttempted) return;
     revokeMutation.mutate({
       id: revokeTarget.id,
-      revokeNote: revokeReason.slice(0, 500),
+      revokeNote: revokeReason.trim(),
     });
   };
 
@@ -423,6 +425,7 @@ export default function RoleDelegationsPage() {
                       onClick={() => {
                         setRevokeTarget(delegation);
                         setRevokeReason("");
+                        setRevokeReasonLimitAttempted(false);
                       }}
                     >
                       <X />
@@ -632,22 +635,27 @@ export default function RoleDelegationsPage() {
                   <Label htmlFor="delegation-reason">
                     Reason <span className="text-destructive">*</span>
                   </Label>
-                  <span className="text-xs tabular-nums text-muted-foreground">
+                  <span className={`text-xs tabular-nums ${reasonLimitAttempted ? "text-destructive" : "text-muted-foreground"}`}>
                     {reason.length} / 1000
                   </span>
                 </div>
-                <Textarea
+                <RbacTextarea
                   id="delegation-reason"
                   value={reason}
-                  maxLength={1000}
-                  rows={5}
+                  characterLimit={1000}
+                  onLimitAttempt={setReasonLimitAttempted}
+                  onValueClamp={setReason}
                   placeholder="Explain why this role is being delegated."
-                  aria-invalid={Boolean(formError && !reason.trim())}
+                  aria-invalid={reasonLimitAttempted || Boolean(formError && !reason.trim())}
+                  className={`w-full h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words ${reasonLimitAttempted || (formError && !reason.trim()) ? "border-destructive focus-visible:ring-destructive" : ""}`}
                   onChange={(event) => {
                     setReason(event.target.value);
                     setFormError("");
                   }}
                 />
+                {reasonLimitAttempted && (
+                  <p className="text-sm text-destructive" role="alert">Reason must not exceed 1,000 characters.</p>
+                )}
               </div>
               {formError && (
                 <p className="text-sm text-destructive">{formError}</p>
@@ -671,6 +679,7 @@ export default function RoleDelegationsPage() {
                   !startAt ||
                   !endAt ||
                   !reason.trim() ||
+                  reasonLimitAttempted ||
                   optionsQuery.isError
                 }
               >
@@ -764,18 +773,24 @@ export default function RoleDelegationsPage() {
             <div className="grid gap-2 py-4">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="delegation-revoke-reason">Revoke Reason</Label>
-                <span className="text-xs tabular-nums text-muted-foreground">
+                <span className={`text-xs tabular-nums ${revokeReasonLimitAttempted ? "text-destructive" : "text-muted-foreground"}`}>
                   {revokeReason.length} / 500
                 </span>
               </div>
-              <Textarea
+              <RbacTextarea
                 id="delegation-revoke-reason"
                 value={revokeReason}
-                maxLength={500}
-                rows={4}
+                characterLimit={500}
+                onLimitAttempt={setRevokeReasonLimitAttempted}
+                onValueClamp={setRevokeReason}
                 placeholder="Optional reason for revoking this delegation."
+                aria-invalid={revokeReasonLimitAttempted}
+                className={`w-full h-28 max-h-28 min-h-28 resize-none [field-sizing:fixed] overflow-y-auto overflow-x-hidden break-words ${revokeReasonLimitAttempted ? "border-destructive focus-visible:ring-destructive" : ""}`}
                 onChange={(event) => setRevokeReason(event.target.value)}
               />
+              {revokeReasonLimitAttempted && (
+                <p className="text-sm text-destructive" role="alert">Revoke reason must not exceed 500 characters.</p>
+              )}
             </div>
             <DialogFooter>
               <Button
@@ -789,7 +804,7 @@ export default function RoleDelegationsPage() {
               <Button
                 type="submit"
                 variant="destructive"
-                disabled={revokeMutation.isPending}
+                disabled={revokeMutation.isPending || revokeReasonLimitAttempted}
               >
                 {revokeMutation.isPending ? "Revoking..." : "Revoke Delegation"}
               </Button>

@@ -2,11 +2,10 @@ import { AutoCrudPage } from "@/pages/management/AutoCrudPage";
 import type { EntityConfig } from "@/types";
 import { createElement, type ComponentType } from "react";
 import { normalizeEntityActionPath } from "./entity-action.utils";
-import { resolveMenuPermission } from "./menu-permission.utils";
 
 type EntityModule = {
     entityConfig?: EntityConfig;
-    default?: ComponentType<any>;
+    default?: ComponentType<Record<string, never>>;
 };
 
 const entityModules = import.meta.glob("../pages/management/**/index.tsx", {
@@ -15,7 +14,7 @@ const entityModules = import.meta.glob("../pages/management/**/index.tsx", {
 
 type EntityRoute = {
     path: string;
-    component: ComponentType<any>;
+    component: ComponentType<Record<string, never>>;
     isModuleDriven: boolean;
     requiredPermission?: string;
 };
@@ -99,7 +98,6 @@ export function buildEntityRoutes(): EntityRoute[] {
                 ? entityModule.default
                 : () => createElement(AutoCrudPage, { entity }),
             isModuleDriven: true,
-            requiredPermission: resolveMenuPermission(entity.path, undefined),
         });
 
         for (const actionRoute of buildEntityActionRoutes(entity)) {
