@@ -1,6 +1,6 @@
 package com.example.starter_project_2025.system.demo.course;
 import com.example.starter_project_2025.system.demo.category.Category;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
+import com.example.starter_project_2025.system.syllabus.entity.Syllabus;
 
 import com.example.starter_project_2025.base.crud.domain.BaseEntity;
 import com.example.starter_project_2025.base.dataio.importer.annotation.ImportField;
@@ -76,6 +76,26 @@ public class Course extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "syllabus_id")
     Syllabus syllabus;
+
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "syllabus_course_links", joinColumns = @JoinColumn(name = "course_id"),
+            inverseJoinColumns = @JoinColumn(name = "syllabus_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"course_id", "syllabus_id"}))
+    Set<Syllabus> additionalSyllabuses = new HashSet<>();
+
+    @Builder.Default
+    @ElementCollection
+    @CollectionTable(name = "syllabus_course_topic_mappings", joinColumns = @JoinColumn(name = "course_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"course_id", "syllabus_id", "topic_id", "lesson_id"}))
+    Set<com.example.starter_project_2025.system.syllabus.entity.SyllabusTopicLessonMapping> syllabusTopicMappings = new HashSet<>();
+
+    /** Explicitly reviewed associations, including an intentionally empty mapping. */
+    @Builder.Default
+    @ElementCollection
+    @CollectionTable(name = "syllabus_course_mapping_reviews", joinColumns = @JoinColumn(name = "course_id"))
+    @Column(name = "syllabus_id", nullable = false)
+    Set<Long> reviewedSyllabusIds = new HashSet<>();
 
     /** Null for legacy/standard Courses. V1: SHA-256 of Topic IDs; V2: SHA-256 of Topic IDs AND normalized Course outline. */
     @Column(name = "source_topic_scope_key", length = 64)

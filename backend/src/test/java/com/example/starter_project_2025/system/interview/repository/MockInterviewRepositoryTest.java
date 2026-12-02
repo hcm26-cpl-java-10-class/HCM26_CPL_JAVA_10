@@ -1,10 +1,14 @@
 package com.example.starter_project_2025.system.interview.repository;
 
 import com.example.starter_project_2025.system.interview.domain.InterviewSessionStatus;
+import com.example.starter_project_2025.system.interview.domain.RecordedInterviewAnalysisStatus;
+import com.example.starter_project_2025.system.interview.domain.RecordedInterviewStatus;
+import com.example.starter_project_2025.system.rbac.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Instant;
 
@@ -22,6 +26,10 @@ class MockInterviewRepositoryTest {
 
     @Autowired
     private MockInterviewRepository repository;
+    @Autowired
+    private RecordedInterviewInvitationRepository invitationRepository;
+    @Autowired
+    private UserRepository userRepository;
 
     @Test
     void scheduleConflictQueryRunsAgainstJpaSchema() {
@@ -32,5 +40,22 @@ class MockInterviewRepositoryTest {
                 Instant.parse("2030-01-01T09:00:00Z"),
                 Instant.parse("2030-01-01T11:00:00Z"),
                 InterviewSessionStatus.CANCELLED).isEmpty());
+    }
+
+    @Test
+    void durableAnalysisQueueQueryRunsAgainstJpaSchema() {
+        assertTrue(invitationRepository.findNextAnalysisJobs(
+                RecordedInterviewStatus.SUBMITTED,
+                RecordedInterviewAnalysisStatus.QUEUED,
+                RecordedInterviewAnalysisStatus.RETRY_WAIT,
+                RecordedInterviewAnalysisStatus.PROCESSING,
+                Instant.now(),
+                PageRequest.of(0, 1)).isEmpty());
+    }
+
+    @Test
+    void activeReviewerSearchQueryRunsAgainstJpaSchema() {
+        assertTrue(userRepository.searchActiveInterviewReviewersByTenantId(
+                1L, null, PageRequest.of(0, 10)).isEmpty());
     }
 }

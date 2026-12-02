@@ -47,6 +47,19 @@
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
+  /* WS-GH-02: GitHub tab commit activity chart. */
+  --gh-chart-bar: #0284c7;
+  --gh-chart-bar-active: #0369a1;
+  --gh-chart-merged: #7c3aed;
+  /* WS-GH-03: merge commits stacked on the commit columns (validated with the commit and PR colours). */
+  --gh-chart-merge-commit: #f47230;
+  /* WS-GH-03: categorical slots of the report charts (validated per mode with the dataviz palette checker). */
+  --gh-cat-blue: #257de0;
+  --gh-cat-orange: #f47230;
+  --gh-cat-aqua: #00b894;
+  --gh-cat-yellow: #f2a600;
+  --gh-cat-violet: #6a4ce2;
+  --gh-chart-grid: #e2e8f0;
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -81,6 +94,16 @@
 
 .dark {
   --background: oklch(0.145 0 0);
+  --gh-chart-bar: #0284c7;
+  --gh-chart-bar-active: #0ea5e9;
+  --gh-chart-merged: #8b5cf6;
+  --gh-chart-merge-commit: #e76624;
+  --gh-cat-blue: #338ced;
+  --gh-cat-orange: #e76624;
+  --gh-cat-aqua: #00a888;
+  --gh-cat-yellow: #d28e05;
+  --gh-cat-violet: #9887ef;
+  --gh-chart-grid: #2a2a2a;
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);

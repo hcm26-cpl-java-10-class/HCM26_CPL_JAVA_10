@@ -64,7 +64,10 @@ public final class CourseFromSyllabusModels {
                                List<AiResource> resources, String researchStatus) {}
 
     public record CreateRequest(CourseDTO course, List<DraftSection> sections,
-                                List<Long> selectedTopicIds, List<AiResource> resources) {
+                                List<Long> selectedTopicIds, List<AiResource> resources, Boolean publish) {
+        public CreateRequest(CourseDTO course, List<DraftSection> sections, List<Long> selectedTopicIds, List<AiResource> resources) {
+            this(course, sections, selectedTopicIds, resources, false);
+        }
         public CreateRequest(CourseDTO course, List<DraftSection> sections) {
             this(course, sections, null, List.of()); // existing callers
         }

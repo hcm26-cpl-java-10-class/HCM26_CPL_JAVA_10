@@ -2,9 +2,17 @@ package com.example.starter_project_2025.system.interview.controller;
 
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewCreateRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewAnalysisDTO;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewInvitationCreateRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewQuestionOptionDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewRecipientPageDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewReviewerPageDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewConsentRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewScorecardDTO;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewScorecardRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewSubmitRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewTranscriptPreviewDTO;
 import com.example.starter_project_2025.system.interview.dto.InterviewUserOptionDTO;
 import com.example.starter_project_2025.system.interview.service.RecordedInterviewService;
 import jakarta.validation.Valid;
@@ -19,6 +27,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,14 +44,30 @@ public class RecordedInterviewController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
-    public List<RecordedInterviewDTO> list(@AuthenticationPrincipal UserPrincipal principal) {
-        return service.list(principal);
+    public List<RecordedInterviewDTO> list(
+            @RequestParam(defaultValue = "false") boolean archived,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.list(principal, archived);
     }
 
     @GetMapping("/recipients")
     @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
-    public List<InterviewUserOptionDTO> recipients(@AuthenticationPrincipal UserPrincipal principal) {
-        return service.recipientOptions(principal);
+    public RecordedInterviewRecipientPageDTO recipients(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.recipientOptions(search, page, size, principal);
+    }
+
+    @GetMapping("/reviewers")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    public RecordedInterviewReviewerPageDTO reviewers(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.reviewerOptions(search, page, size, principal);
     }
 
     @PostMapping
@@ -51,6 +76,43 @@ public class RecordedInterviewController {
             @Valid @RequestBody RecordedInterviewCreateRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
         return service.createInvitations(request, principal);
+    }
+
+    @GetMapping("/question-library")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    public List<RecordedInterviewQuestionOptionDTO> questionLibrary(
+            @RequestParam(required = false) String search,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.searchQuestionLibrary(search, principal);
+    }
+
+    @PostMapping("/invitations")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    public List<RecordedInterviewDTO> createQuestionInvitations(
+            @Valid @RequestBody RecordedInterviewInvitationCreateRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.createQuestionInvitations(request, principal);
+    }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void cancel(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        service.cancelInvitation(id, principal);
+    }
+
+    @PostMapping("/{id}/archive")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void archive(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        service.archiveInvitation(id, principal);
+    }
+
+    @PostMapping("/{id}/restore")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void restore(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        service.restoreArchivedInvitation(id, principal);
     }
 
     @GetMapping("/mine")
@@ -69,8 +131,22 @@ public class RecordedInterviewController {
     @PostMapping("/mine/{id}/consent")
     @PreAuthorize("hasAuthority('INTERVIEW_READ')")
     public com.example.starter_project_2025.system.interview.dto.RecordedInterviewPublicDTO consentMine(
-            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
-        return service.consentMine(id, principal);
+            @PathVariable Long id,
+            @Valid @RequestBody RecordedInterviewConsentRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        if (!request.recordingConsent()) {
+            throw new com.example.starter_project_2025.exception.BadRequestException(
+                    "Recording consent is required before starting.");
+        }
+        return service.consentMine(id, principal, request.aiProcessingConsent());
+    }
+
+    @PostMapping("/mine/{id}/transcript-preview")
+    @PreAuthorize("hasAuthority('INTERVIEW_READ')")
+    public RecordedInterviewTranscriptPreviewDTO previewMyTranscript(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.previewTranscriptMine(id, principal);
     }
 
     @PostMapping(value = "/mine/{id}/chunks/{chunkIndex}", consumes = "multipart/form-data")
@@ -85,8 +161,10 @@ public class RecordedInterviewController {
     @PostMapping("/mine/{id}/submit")
     @PreAuthorize("hasAuthority('INTERVIEW_READ')")
     public com.example.starter_project_2025.system.interview.dto.RecordedInterviewPublicDTO submitMine(
-            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
-        return service.submitMine(id, principal);
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) RecordedInterviewSubmitRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.submitMine(id, principal, request == null ? 0 : request.focusViolationCount());
     }
 
     @GetMapping("/{id}/video")
@@ -113,6 +191,21 @@ public class RecordedInterviewController {
     public RecordedInterviewScorecardDTO scorecard(
             @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
         return service.getScorecard(id, principal);
+    }
+
+    @GetMapping("/{id}/analysis")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    public RecordedInterviewAnalysisDTO analysis(
+            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        return service.getAnalysis(id, principal);
+    }
+
+    @PostMapping("/{id}/analyze")
+    @PreAuthorize("hasAuthority('INTERVIEW_SCORE') or hasAuthority('INTERVIEW_MANAGE')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.ACCEPTED)
+    public RecordedInterviewDTO analyze(
+            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        return service.analyze(id, principal);
     }
 
     @PutMapping("/{id}/scorecard")

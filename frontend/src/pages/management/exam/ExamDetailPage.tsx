@@ -69,6 +69,7 @@ export default function ExamDetailPage({ preview }: { preview?: PreviewDetail } 
   const returnQuery = returnTo === "/exams" ? "" : "?returnTo=" + encodeURIComponent(returnTo);
   const [editDirty, setEditDirty] = useState(false);
   const leave = (path: string) => {
+    if (preview) return;
     if (!editDirty || window.confirm("Discard unsaved assessment changes?")) navigate(path);
   };
   const examStatus = examQuery.data?.status ?? "PUBLISHED";
@@ -228,11 +229,11 @@ export default function ExamDetailPage({ preview }: { preview?: PreviewDetail } 
         </header>
 
         <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4 sm:px-6">
-          <div><Button variant="outline" size="sm" onClick={() => leave(returnTo)}>
+          {!preview && <div><Button variant="outline" size="sm" onClick={() => leave(returnTo)}>
             <ArrowLeft className="size-4" />
             {returnTo === "/exams" ? "Back to assessments" : returnTo.startsWith("/exams/curriculum") ? "Back to assessment links" : "Back to course detail"}
-          </Button></div>
-          {examQuery.isError ? (
+          </Button></div>}
+          {!preview && examQuery.isError ? (
               <ApiErrorState error={examQuery.error} onRetry={() => void examQuery.refetch()} onBack={() => navigate(returnTo)} />
           ) : (<>
             <div className={`grid gap-1 rounded-lg border bg-muted/40 p-1 ${preview ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-5"}`} role="tablist" aria-label="Assessment sections">

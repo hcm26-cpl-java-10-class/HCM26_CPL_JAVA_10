@@ -31,7 +31,6 @@ export function mergeUsersAndStudents(users: UserDTO[], students: StudentDTO[]):
     records.set(keyFor(user, "user", index), {
       id: user.id,
       email: user.email,
-      gender: user.gender,
       accountStatus: user.status,
       isActive: user.isActive,
     });
@@ -43,7 +42,7 @@ export function mergeUsersAndStudents(users: UserDTO[], students: StudentDTO[]):
     records.set(key, {
       id: student.id ?? user?.id,
       email: student.email ?? user?.email,
-      gender: student.gender ?? user?.gender,
+      gender: student.gender,
       accountStatus: student.accountStatus ?? user?.accountStatus,
       status: student.status ?? user?.status,
       isActive: student.isActive ?? user?.isActive,

@@ -4,19 +4,31 @@ import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.exception.ConflictException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.security.UserPrincipal;
+import com.example.starter_project_2025.system.interview.domain.InterviewCompetency;
+import com.example.starter_project_2025.system.interview.domain.InterviewQuestion;
 import com.example.starter_project_2025.system.interview.domain.InterviewType;
+import com.example.starter_project_2025.system.interview.domain.RecordedInterviewAnalysisStatus;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewInvitation;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewScorecard;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewStatus;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewAnalysisDTO;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewCreateRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewInvitationCreateRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewPublicDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewQuestionOptionDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewRecipientPageDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewReviewerPageDTO;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewScorecardDTO;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewScorecardRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewTranscriptPreviewDTO;
 import com.example.starter_project_2025.system.interview.dto.InterviewUserOptionDTO;
 import com.example.starter_project_2025.system.interview.repository.RecordedInterviewScorecardRepository;
 import com.example.starter_project_2025.system.interview.repository.InterviewTypeRepository;
 import com.example.starter_project_2025.system.interview.repository.RecordedInterviewInvitationRepository;
+import com.example.starter_project_2025.system.question.core.domain.Question;
+import com.example.starter_project_2025.system.question.core.domain.QuestionRepository;
+import com.example.starter_project_2025.system.question.core.domain.QuestionType;
 import com.example.starter_project_2025.system.notification.NotificationCategory;
 import com.example.starter_project_2025.system.notification.NotificationService;
 import com.example.starter_project_2025.system.notification.email.EmailOutboxService;
@@ -32,6 +44,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +62,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -72,12 +89,13 @@ public class RecordedInterviewService {
     private final RecordedInterviewInvitationRepository invitationRepository;
     private final RecordedInterviewScorecardRepository scorecardRepository;
     private final InterviewTypeRepository interviewTypeRepository;
+    private final QuestionRepository questionRepository;
     private final UserRepository userRepository;
     private final TenantRepository tenantRepository;
     private final EmailOutboxService emailOutboxService;
     private final ObjectMapper objectMapper;
     private final InterviewAuditWriter auditWriter;
-
+    private final RecordedInterviewAiService aiService;
     @Autowired(required = false)
     private NotificationService notificationService;
 
@@ -93,9 +111,98 @@ public class RecordedInterviewService {
         Long tenantId = requireActiveTenant(actor);
         InterviewType type = interviewTypeRepository.findByIdAndTenantId(request.interviewTypeId(), tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Interview type not found"));
+        List<RecordedInterviewInvitationCreateRequest.Recipient> recipients = request.recipients().stream()
+                .map(item -> new RecordedInterviewInvitationCreateRequest.Recipient(
+                        item.userId(), item.email(), item.name()))
+                .toList();
+        return createInvitationsForType(type, type.getName(), recipients, actor, tenantId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecordedInterviewQuestionOptionDTO> searchQuestionLibrary(String search, UserPrincipal principal) {
+        User actor = requireActor(principal);
+        requireActiveTenant(actor);
+        String query = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        Specification<Question> spec = (root, criteriaQuery, builder) -> builder.and(
+                builder.isTrue(root.get("isActive")),
+                builder.isNull(root.get("sourceQuestionId")),
+                builder.isNull(root.get("examId")),
+                builder.or(
+                        builder.isNull(root.get("source")),
+                        builder.notEqual(root.get("source"), "AI_GENERATED")),
+                builder.or(
+                        builder.isNull(root.get("isAiGenerated")),
+                        builder.isFalse(root.get("isAiGenerated"))),
+                query.isBlank()
+                        ? builder.conjunction()
+                        : builder.like(builder.lower(root.get("content")), "%" + query + "%"));
+        return questionRepository.findAll(spec, PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "createdAt")))
+                .map(question -> new RecordedInterviewQuestionOptionDTO(
+                        question.getId(),
+                        question.getContent(),
+                        question.getType(),
+                        question.getDifficulty(),
+                        question.getTopic(),
+                        question.getType() == QuestionType.MULTIPLE_CHOICE
+                                ? question.getOptions().stream()
+                                        .map(option -> option.getContent().trim())
+                                        .filter(option -> !option.isEmpty())
+                                        .toList()
+                                : List.of()))
+                .toList();
+    }
+
+    @Transactional
+    public List<RecordedInterviewDTO> createQuestionInvitations(
+            RecordedInterviewInvitationCreateRequest request, UserPrincipal principal) {
+        User actor = requireActor(principal);
+        Long tenantId = requireActiveTenant(actor);
+        String title = request.title().trim();
+        if (title.isEmpty()) throw new BadRequestException("Enter an interview invitation title.");
+
+        List<String> prompts = new ArrayList<>();
+        Set<Long> selectedQuestionIds = new HashSet<>();
+        for (RecordedInterviewInvitationCreateRequest.QuestionSource item : request.questions()) {
+            if (item == null || (item.questionBankId() == null) == (item.prompt() == null || item.prompt().isBlank())) {
+                throw new BadRequestException("Choose a question from the library or enter a custom question.");
+            }
+            if (item.questionBankId() != null) {
+                if (!selectedQuestionIds.add(item.questionBankId())) {
+                    throw new BadRequestException("The same question cannot be selected more than once.");
+                }
+                Question question = questionRepository.findById(item.questionBankId())
+                        .filter(this::isInterviewQuestion)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "A selected question is no longer available in the question library."));
+                prompts.add(interviewPrompt(question));
+            } else {
+                String prompt = item.prompt().trim();
+                if (prompt.length() > 2000) {
+                    throw new BadRequestException("Each custom question is limited to 2,000 characters.");
+                }
+                prompts.add(prompt);
+            }
+        }
+        if (prompts.isEmpty() || prompts.size() > 50) {
+            throw new BadRequestException("An interview invitation must contain between 1 and 50 questions.");
+        }
+
+        User assignedReviewer = resolveReviewer(request.reviewerUserId(), tenantId);
+        InterviewType backingType = createInvitationBackingType(title, prompts, tenantId);
+        return createInvitationsForType(
+                backingType, title, request.recipients(), actor, tenantId, assignedReviewer);
+    }
+
+    private List<RecordedInterviewDTO> createInvitationsForType(
+            InterviewType type,
+            String displayName,
+            List<RecordedInterviewInvitationCreateRequest.Recipient> recipients,
+            User actor,
+            Long tenantId,
+            User assignedReviewer) {
         List<RecordedInterviewDTO> results = new ArrayList<>();
         String batchId = "recorded-interview-" + UUID.randomUUID();
-        for (RecordedInterviewCreateRequest.Recipient recipient : request.recipients()) {
+        for (RecordedInterviewInvitationCreateRequest.Recipient recipient : recipients) {
             User target = resolveRecipient(recipient, tenantId);
             String email = (target == null ? recipient.email() : target.getEmail()).trim();
             String name = target == null
@@ -105,13 +212,14 @@ public class RecordedInterviewService {
             RecordedInterviewInvitation invitation = new RecordedInterviewInvitation();
             invitation.setTenantId(tenantId);
             invitation.setInterviewType(type);
-            invitation.setInterviewTypeNameSnapshot(type.getName());
+            invitation.setInterviewTypeNameSnapshot(displayName);
             invitation.setQuestionsSnapshot(serializeQuestions(type));
             invitation.setRubricSnapshot(serializeRubric(type));
             invitation.setRecipientUser(target);
             invitation.setRecipientName(name);
             invitation.setRecipientEmail(email);
             invitation.setInvitedBy(actor);
+            invitation.setAssignedReviewer(assignedReviewer);
             invitation.setTokenHash(hash(token));
             invitation.setStatus(RecordedInterviewStatus.INVITED);
             invitation.setTokenExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
@@ -127,17 +235,17 @@ public class RecordedInterviewService {
             if (target != null) {
                 if (notificationService != null) {
                     notificationService.createOnce(target.getId(), "recorded.interview.invitation." + invitation.getId(),
-                            "New recorded mock interview", "You have a recorded interview to complete: " + type.getName(),
+                            "New recorded mock interview", "You have a recorded interview to complete: " + displayName,
                             "/student/interviews/recorded/" + invitation.getId());
                 }
                 emailStatus = "IN_APP";
             } else {
                 String link = frontendUrl.replaceAll("/+$", "") + "/interviews/record/" + token;
-                String safeTypeName = type.getName().replaceAll("[\\r\\n]+", " ").trim();
+                String safeTypeName = displayName.replaceAll("[\\r\\n]+", " ").trim();
                 String subject = "Invitation: " + safeTypeName + " interview practice";
                 String body = "<p>Hello " + escapeHtml(name) + ",</p>"
                         + "<p>You are invited to complete a recorded interview practice for <strong>"
-                        + escapeHtml(type.getName()) + "</strong>.</p>"
+                        + escapeHtml(displayName) + "</strong>.</p>"
                         + "<p>Open your individual interview link: <a href=\"" + escapeHtml(link)
                         + "\">Start interview</a></p>"
                         + "<p>Your submitted video is available to authorized interview reviewers for 30 days.</p>";
@@ -157,34 +265,71 @@ public class RecordedInterviewService {
                         false));
                 emailStatus = "QUEUED";
             }
-            results.add(toDTO(invitation, emailStatus));
+            results.add(toDTO(invitation, emailStatus, actor.getId()));
         }
         return results;
     }
 
     @Transactional(readOnly = true)
-    public List<RecordedInterviewDTO> list(UserPrincipal principal) {
+    public List<RecordedInterviewDTO> list(UserPrincipal principal, boolean archived) {
         User actor = requireActor(principal);
         Long tenantId = requireActiveTenant(actor);
-        return toDTOs(invitationRepository.findAllByTenantIdOrderByCreatedAtDesc(tenantId), null);
+        return toDTOs(invitationRepository.findAllByTenantIdAndIsActiveOrderByCreatedAtDesc(
+                tenantId, !archived), null, actor.getId());
     }
 
     @Transactional(readOnly = true)
-    public List<InterviewUserOptionDTO> recipientOptions(UserPrincipal principal) {
+    public RecordedInterviewRecipientPageDTO recipientOptions(
+            String search, int page, int size, UserPrincipal principal) {
         User actor = requireActor(principal);
         Long tenantId = requireActiveTenant(actor);
-        return userRepository.findByTenantIdAndIsActiveTrue(tenantId).stream()
-                .filter(user -> !Boolean.TRUE.equals(user.getLocked()))
-                .filter(user -> user.getRoles().stream().anyMatch(role -> "STUDENT".equalsIgnoreCase(role.getName())))
+        if (page < 0 || size < 1 || size > 100) {
+            throw new BadRequestException("Recipient search page must be non-negative and page size must be 1 to 100.");
+        }
+        String query = trimToNull(search);
+        Page<User> matches = userRepository.searchActiveStudentsByTenantId(
+                tenantId,
+                query == null ? null : query.toLowerCase(Locale.ROOT),
+                PageRequest.of(page, size, Sort.by("firstName").ascending()
+                        .and(Sort.by("lastName").ascending())
+                        .and(Sort.by("id").ascending())));
+        List<InterviewUserOptionDTO> recipients = matches.getContent().stream()
                 .map(user -> new InterviewUserOptionDTO(user.getId(), user.getFullName(), user.getEmail()))
                 .toList();
+        return new RecordedInterviewRecipientPageDTO(
+                recipients, matches.getNumber(), matches.getSize(),
+                matches.getTotalElements(), matches.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public RecordedInterviewReviewerPageDTO reviewerOptions(
+            String search, int page, int size, UserPrincipal principal) {
+        User actor = requireActor(principal);
+        Long tenantId = requireActiveTenant(actor);
+        if (page < 0 || size < 1 || size > 100) {
+            throw new BadRequestException("Reviewer search page must be non-negative and page size must be 1 to 100.");
+        }
+        String query = trimToNull(search);
+        Page<User> matches = userRepository.searchActiveInterviewReviewersByTenantId(
+                tenantId,
+                query == null ? null : query.toLowerCase(Locale.ROOT),
+                PageRequest.of(page, size, Sort.by("firstName").ascending()
+                        .and(Sort.by("lastName").ascending())
+                        .and(Sort.by("id").ascending())));
+        List<InterviewUserOptionDTO> reviewers = matches.getContent().stream()
+                .map(user -> new InterviewUserOptionDTO(user.getId(), user.getFullName(), user.getEmail()))
+                .toList();
+        return new RecordedInterviewReviewerPageDTO(
+                reviewers, matches.getNumber(), matches.getSize(),
+                matches.getTotalElements(), matches.getTotalPages());
     }
 
     @Transactional(readOnly = true)
     public List<RecordedInterviewDTO> mine(UserPrincipal principal) {
         User actor = requireActor(principal);
         requireActiveTenant(actor);
-        return toDTOs(invitationRepository.findAllByRecipientUser_IdOrderByCreatedAtDesc(actor.getId()), "IN_APP");
+        return toDTOs(invitationRepository.findAllByRecipientUser_IdAndIsActiveTrueOrderByCreatedAtDesc(
+                actor.getId()), "IN_APP", actor.getId());
     }
 
     @Transactional(readOnly = true)
@@ -197,9 +342,24 @@ public class RecordedInterviewService {
 
     @Transactional
     public RecordedInterviewPublicDTO consentMine(Long id, UserPrincipal principal) {
+        return consentMine(id, principal, false);
+    }
+
+    @Transactional
+    public RecordedInterviewPublicDTO consentMine(Long id, UserPrincipal principal, boolean aiProcessingConsent) {
         RecordedInterviewInvitation invite = findOwnedInvitation(id, principal);
         resetForConsent(invite);
-        return getMine(id, principal);
+        if (aiProcessingConsent) {
+            invite.setAiProcessingConsentAt(Instant.now());
+            invitationRepository.saveAndFlush(invite);
+        }
+        return publicDTO(invite);
+    }
+
+    public RecordedInterviewTranscriptPreviewDTO previewTranscriptMine(Long id, UserPrincipal principal) {
+        RecordedInterviewInvitation invitation = findOwnedInvitation(id, principal);
+        ensureTokenUsable(invitation);
+        return previewTranscript(invitation);
     }
 
     @Transactional
@@ -210,20 +370,238 @@ public class RecordedInterviewService {
 
     @Transactional
     public RecordedInterviewPublicDTO submitMine(Long id, UserPrincipal principal) {
+        return submitMine(id, principal, 0);
+    }
+
+    @Transactional
+    public RecordedInterviewPublicDTO submitMine(Long id, UserPrincipal principal, int focusViolationCount) {
         RecordedInterviewInvitation invite = findOwnedInvitation(id, principal);
-        return submitInvitation(invite);
+        return submitInvitation(invite, focusViolationCount);
     }
 
     @Transactional
     public RecordedInterviewScorecardDTO getScorecard(Long id, UserPrincipal principal) {
+        RecordedInterviewInvitation invitation = findReviewerInvitation(id, principal);
+        return toScorecardDTO(getOrCreateScorecard(invitation));
+    }
+
+    @Transactional(readOnly = true)
+    public RecordedInterviewAnalysisDTO getAnalysis(Long id, UserPrincipal principal) {
+        RecordedInterviewInvitation invitation = findReviewerInvitation(id, principal);
+        if (invitation.getAiSuggestionsSnapshot() == null) {
+            throw new ResourceNotFoundException("AI transcript and suggestions are not available yet.");
+        }
+        try {
+            return objectMapper.readValue(
+                    invitation.getAiSuggestionsSnapshot(), RecordedInterviewAnalysisDTO.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not read the recorded interview AI analysis", e);
+        }
+    }
+
+    @Transactional
+    public RecordedInterviewDTO analyze(Long id, UserPrincipal principal) {
+        RecordedInterviewInvitation invitation = findReviewerInvitation(id, principal);
+        if (invitation.getAiProcessingConsentAt() == null) {
+            throw new BadRequestException("The student has not consented to AI processing of the recording.");
+        }
+        if (invitation.getRecordingFileName() == null
+                || invitation.getVideoExpiresAt() == null
+                || !invitation.getVideoExpiresAt().isAfter(Instant.now())) {
+            throw new BadRequestException("The submitted video has expired or is no longer available.");
+        }
+        if (invitation.getAiAnalysisStatus() == RecordedInterviewAnalysisStatus.COMPLETED
+                || invitation.getAiAnalysisStatus() == RecordedInterviewAnalysisStatus.QUEUED
+                || invitation.getAiAnalysisStatus() == RecordedInterviewAnalysisStatus.PROCESSING
+                || invitation.getAiAnalysisStatus() == RecordedInterviewAnalysisStatus.RETRY_WAIT) {
+            return toDTO(invitation, null);
+        }
+        invitation.setAiAnalysisStatus(RecordedInterviewAnalysisStatus.QUEUED);
+        invitation.setAiAnalysisAttempts(0);
+        invitation.setAiAnalysisNextAttemptAt(null);
+        invitation.setAiAnalysisLeaseExpiresAt(null);
+        invitation.setAiAnalysisError(null);
+        invitationRepository.saveAndFlush(invitation);
+        return toDTO(invitation, null);
+    }
+
+    @Transactional
+    public Long claimNextAnalysisJob() {
+        Instant now = Instant.now();
+        List<RecordedInterviewInvitation> candidates = invitationRepository.findNextAnalysisJobs(
+                RecordedInterviewStatus.SUBMITTED,
+                RecordedInterviewAnalysisStatus.QUEUED,
+                RecordedInterviewAnalysisStatus.RETRY_WAIT,
+                RecordedInterviewAnalysisStatus.PROCESSING,
+                now,
+                PageRequest.of(0, 1));
+        if (candidates.isEmpty()) return null;
+        RecordedInterviewInvitation invitation = candidates.get(0);
+        invitation.setAiAnalysisStatus(RecordedInterviewAnalysisStatus.PROCESSING);
+        invitation.setAiAnalysisAttempts(
+                (invitation.getAiAnalysisAttempts() == null ? 0 : invitation.getAiAnalysisAttempts()) + 1);
+        invitation.setAiAnalysisNextAttemptAt(null);
+        invitation.setAiAnalysisLeaseExpiresAt(now.plus(Duration.ofMinutes(15)));
+        invitation.setAiAnalysisError(null);
+        invitationRepository.saveAndFlush(invitation);
+        return invitation.getId();
+    }
+
+    @Transactional(readOnly = true)
+    public AnalysisRequest loadAnalysisRequest(Long id) {
+        RecordedInterviewInvitation invitation = invitationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        if (invitation.getStatus() != RecordedInterviewStatus.SUBMITTED
+                || invitation.getAiAnalysisStatus() != RecordedInterviewAnalysisStatus.PROCESSING
+                || invitation.getAiProcessingConsentAt() == null
+                || invitation.getRecordingFileName() == null) {
+            throw new ConflictException("The AI analysis job is no longer available.");
+        }
+        List<RecordedInterviewAiService.RubricItem> rubric = readRubric(invitation).stream()
+                .map(item -> new RecordedInterviewAiService.RubricItem(
+                        item.name(), item.description(), item.weight(), item.maxScore()))
+                .toList();
+        return new AnalysisRequest(
+                recordingPath(invitation.getRecordingFileName()),
+                questions(invitation),
+                rubric,
+                invitation.getFocusViolationCount() == null ? 0 : invitation.getFocusViolationCount());
+    }
+
+    @Transactional
+    public void completeAnalysis(Long id, RecordedInterviewAnalysisDTO analysis) {
+        RecordedInterviewInvitation invitation = invitationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        if (invitation.getAiAnalysisStatus() != RecordedInterviewAnalysisStatus.PROCESSING) return;
+        RecordedInterviewAnalysisDTO savedAnalysis = new RecordedInterviewAnalysisDTO(
+                analysis.transcripts(),
+                analysis.proposals(),
+                analysis.overallFeedbackSuggestion(),
+                analysis.recommendationSuggestion(),
+                analysis.model(),
+                Instant.now(),
+                invitation.getFocusViolationCount() == null ? 0 : invitation.getFocusViolationCount());
+        try {
+            invitation.setTranscriptSnapshot(objectMapper.writeValueAsString(savedAnalysis.transcripts()));
+            invitation.setAiSuggestionsSnapshot(objectMapper.writeValueAsString(savedAnalysis));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not save the recorded interview AI analysis", e);
+        }
+        invitation.setAiModelSnapshot(savedAnalysis.model());
+        invitation.setAiAnalyzedAt(savedAnalysis.analyzedAt());
+        invitation.setAiAnalysisStatus(RecordedInterviewAnalysisStatus.COMPLETED);
+        invitation.setAiAnalysisLeaseExpiresAt(null);
+        invitation.setAiAnalysisNextAttemptAt(null);
+        invitation.setAiAnalysisError(null);
+        invitationRepository.saveAndFlush(invitation);
+    }
+
+    @Transactional
+    public void failAnalysis(Long id, RuntimeException failure) {
+        RecordedInterviewInvitation invitation = invitationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        if (invitation.getAiAnalysisStatus() != RecordedInterviewAnalysisStatus.PROCESSING) return;
+        int attempts = invitation.getAiAnalysisAttempts() == null ? 1 : invitation.getAiAnalysisAttempts();
+        invitation.setAiAnalysisError(aiFailureMessage(failure));
+        invitation.setAiAnalysisLeaseExpiresAt(null);
+        if (attempts < 3) {
+            long delayMinutes = attempts == 1 ? 1 : 5;
+            invitation.setAiAnalysisStatus(RecordedInterviewAnalysisStatus.RETRY_WAIT);
+            invitation.setAiAnalysisNextAttemptAt(Instant.now().plus(Duration.ofMinutes(delayMinutes)));
+        } else {
+            invitation.setAiAnalysisStatus(RecordedInterviewAnalysisStatus.FAILED);
+            invitation.setAiAnalysisNextAttemptAt(null);
+        }
+        invitationRepository.saveAndFlush(invitation);
+    }
+
+    public record AnalysisRequest(
+            Path video,
+            List<String> questions,
+            List<RecordedInterviewAiService.RubricItem> rubric,
+            int focusViolationCount
+    ) { }
+
+    @Transactional
+    public void cancelInvitation(Long id, UserPrincipal principal) {
         User actor = requireActor(principal);
         Long tenantId = requireActiveTenant(actor);
         RecordedInterviewInvitation invitation = invitationRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        if (invitation.getStatus() == RecordedInterviewStatus.SUBMITTED) {
+            throw new ConflictException("A submitted interview cannot be cancelled.");
+        }
+        if (invitation.getStatus() == RecordedInterviewStatus.CANCELLED
+                || invitation.getStatus() == RecordedInterviewStatus.EXPIRED) return;
+        RecordedInterviewDTO before = toDTO(invitation, null);
+        deletePartial(invitation);
+        invitation.setStatus(RecordedInterviewStatus.CANCELLED);
+        invitation.setTokenExpiresAt(Instant.now());
+        invitation.setRecordingFileName(null);
+        invitation.setRecordingSizeBytes(null);
+        invitation.setUploadedChunks(0);
+        invitationRepository.saveAndFlush(invitation);
+        auditWriter.write(tenantId, null, actor.getId(), "RECORDED_INVITATION_CANCELLED", before,
+                toDTO(invitation, null));
+    }
+
+    @Transactional
+    public void archiveInvitation(Long id, UserPrincipal principal) {
+        User actor = requireActor(principal);
+        Long tenantId = requireActiveTenant(actor);
+        RecordedInterviewInvitation invitation = invitationRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        if (!Boolean.TRUE.equals(invitation.getIsActive())) return;
+        if (invitation.getSubmittedAt() != null || invitation.getStatus() == RecordedInterviewStatus.SUBMITTED) {
+            throw new ConflictException("Submitted interview invitations cannot be archived.");
+        }
+        if (invitation.getStatus() != RecordedInterviewStatus.CANCELLED
+                && invitation.getStatus() != RecordedInterviewStatus.EXPIRED) {
+            throw new ConflictException("Cancel or expire the invitation before archiving it.");
+        }
+
+        RecordedInterviewDTO before = toDTO(invitation, null);
+        deletePartial(invitation);
+        deleteVideo(invitation);
+        invitation.setRecordingFileName(null);
+        invitation.setRecordingMimeType(null);
+        invitation.setRecordingSizeBytes(null);
+        invitation.setUploadedChunks(0);
+        invitation.setTokenExpiresAt(Instant.now());
+        invitation.setIsActive(false);
+        RecordedInterviewInvitation archived = invitationRepository.saveAndFlush(invitation);
+        auditWriter.write(tenantId, null, actor.getId(), "RECORDED_INVITATION_ARCHIVED", before,
+                toDTO(archived, null));
+    }
+
+    @Transactional
+    public void restoreArchivedInvitation(Long id, UserPrincipal principal) {
+        User actor = requireActor(principal);
+        Long tenantId = requireActiveTenant(actor);
+        RecordedInterviewInvitation invitation = invitationRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        if (Boolean.TRUE.equals(invitation.getIsActive())) return;
+        if (invitation.getSubmittedAt() != null || invitation.getStatus() == RecordedInterviewStatus.SUBMITTED) {
+            throw new ConflictException("Submitted interview invitations cannot be restored from archive.");
+        }
+
+        RecordedInterviewDTO before = toDTO(invitation, null);
+        invitation.setIsActive(true);
+        RecordedInterviewInvitation restored = invitationRepository.saveAndFlush(invitation);
+        auditWriter.write(tenantId, null, actor.getId(), "RECORDED_INVITATION_RESTORED", before,
+                toDTO(restored, null));
+    }
+
+    private RecordedInterviewInvitation findReviewerInvitation(Long id, UserPrincipal principal) {
+        User actor = requireActor(principal);
+        Long tenantId = requireActiveTenant(actor);
+        RecordedInterviewInvitation invitation = invitationRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        ensureReviewerAccess(invitation, actor);
         if (invitation.getStatus() != RecordedInterviewStatus.SUBMITTED) {
             throw new BadRequestException("The student must submit the recording before it can be reviewed.");
         }
-        return toScorecardDTO(getOrCreateScorecard(invitation));
+        return invitation;
     }
 
     @Transactional
@@ -231,11 +609,7 @@ public class RecordedInterviewService {
             Long id, RecordedInterviewScorecardRequest request, UserPrincipal principal) {
         User actor = requireActor(principal);
         Long tenantId = requireActiveTenant(actor);
-        RecordedInterviewInvitation invitation = invitationRepository.findByIdAndTenantId(id, tenantId)
-                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
-        if (invitation.getStatus() != RecordedInterviewStatus.SUBMITTED) {
-            throw new BadRequestException("The student must submit the recording before it can be reviewed.");
-        }
+        RecordedInterviewInvitation invitation = findReviewerInvitation(id, principal);
         RecordedInterviewScorecard scorecard = getOrCreateScorecard(invitation);
         if (scorecard.getPublishedAt() != null || scorecard.getSubmittedAt() != null) {
             throw new ConflictException("The scorecard is locked after submission or publication.");
@@ -291,8 +665,7 @@ public class RecordedInterviewService {
     public RecordedInterviewScorecardDTO publishScorecard(Long id, UserPrincipal principal) {
         User actor = requireActor(principal);
         Long tenantId = requireActiveTenant(actor);
-        RecordedInterviewInvitation invitation = invitationRepository.findByIdAndTenantId(id, tenantId)
-                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        RecordedInterviewInvitation invitation = findReviewerInvitation(id, principal);
         RecordedInterviewScorecard scorecard = getOrCreateScorecard(invitation);
         if (scorecard.getSubmittedAt() == null) {
             throw new BadRequestException("Submit the scorecard before publishing feedback.");
@@ -342,7 +715,8 @@ public class RecordedInterviewService {
     public RecordedInterviewPublicDTO getPublicInterview(String token) {
         RecordedInterviewInvitation invite = findByToken(token);
         if (!invite.getTokenExpiresAt().isAfter(Instant.now())
-                || invite.getStatus() == RecordedInterviewStatus.EXPIRED) {
+                || invite.getStatus() == RecordedInterviewStatus.EXPIRED
+                || invite.getStatus() == RecordedInterviewStatus.CANCELLED) {
             throw new ResourceNotFoundException("Interview invitation is unavailable");
         }
         if (invite.getStatus() == RecordedInterviewStatus.SUBMITTED) return publicDTO(invite);
@@ -351,9 +725,18 @@ public class RecordedInterviewService {
 
     @Transactional
     public RecordedInterviewPublicDTO consent(String token) {
+        return consent(token, false);
+    }
+
+    @Transactional
+    public RecordedInterviewPublicDTO consent(String token, boolean aiProcessingConsent) {
         RecordedInterviewInvitation invite = findByToken(token);
         resetForConsent(invite);
-        return getPublicInterview(token);
+        if (aiProcessingConsent) {
+            invite.setAiProcessingConsentAt(Instant.now());
+            invitationRepository.saveAndFlush(invite);
+        }
+        return publicDTO(invite);
     }
 
     private void resetForConsent(RecordedInterviewInvitation invite) {
@@ -366,6 +749,13 @@ public class RecordedInterviewService {
             invite.setRecordingSizeBytes(null);
             invite.setUploadedChunks(0);
             invite.setCameraConsentAt(Instant.now());
+            invite.setAiProcessingConsentAt(null);
+            invite.setAiAnalysisStatus(RecordedInterviewAnalysisStatus.NOT_REQUESTED);
+            invite.setAiAnalysisAttempts(0);
+            invite.setAiAnalysisNextAttemptAt(null);
+            invite.setAiAnalysisLeaseExpiresAt(null);
+            invite.setAiAnalysisError(null);
+            invite.setFocusViolationCount(0);
             invite.setStatus(RecordedInterviewStatus.RECORDING);
             invitationRepository.saveAndFlush(invite);
         }
@@ -374,6 +764,31 @@ public class RecordedInterviewService {
     @Transactional
     public void appendChunk(String token, int chunkIndex, MultipartFile chunk) {
         appendChunk(findByToken(token), chunkIndex, chunk);
+    }
+
+    public RecordedInterviewTranscriptPreviewDTO previewTranscript(String token) {
+        RecordedInterviewInvitation invitation = findByToken(token);
+        ensureTokenUsable(invitation);
+        return previewTranscript(invitation);
+    }
+
+    private RecordedInterviewTranscriptPreviewDTO previewTranscript(RecordedInterviewInvitation invitation) {
+        if (invitation.getStatus() != RecordedInterviewStatus.RECORDING) {
+            throw new ConflictException("Transcript preview is available only before submitting the interview.");
+        }
+        if (invitation.getAiProcessingConsentAt() == null) {
+            throw new BadRequestException("The student has not consented to AI transcription.");
+        }
+        if (invitation.getRecordingFileName() == null
+                || invitation.getUploadedChunks() == null
+                || invitation.getUploadedChunks() == 0) {
+            throw new BadRequestException("Record and upload a video before previewing its transcript.");
+        }
+        Path partialRecording = recordingPath(invitation.getRecordingFileName() + ".part");
+        if (!Files.isRegularFile(partialRecording)) {
+            throw new BadRequestException("The uploaded interview video is not available for transcription.");
+        }
+        return aiService.transcribe(partialRecording, questions(invitation));
     }
 
     private void appendChunk(RecordedInterviewInvitation invite, int chunkIndex, MultipartFile chunk) {
@@ -435,10 +850,16 @@ public class RecordedInterviewService {
 
     @Transactional
     public RecordedInterviewPublicDTO submit(String token) {
-        return submitInvitation(findByToken(token));
+        return submitInvitation(findByToken(token), 0);
     }
 
-    private RecordedInterviewPublicDTO submitInvitation(RecordedInterviewInvitation invite) {
+    @Transactional
+    public RecordedInterviewPublicDTO submit(String token, int focusViolationCount) {
+        return submitInvitation(findByToken(token), focusViolationCount);
+    }
+
+    private RecordedInterviewPublicDTO submitInvitation(
+            RecordedInterviewInvitation invite, int focusViolationCount) {
         if (invite.getStatus() == RecordedInterviewStatus.SUBMITTED) return publicDTO(invite);
         ensureTokenUsable(invite);
         if (invite.getStatus() != RecordedInterviewStatus.RECORDING || invite.getUploadedChunks() == 0) {
@@ -456,6 +877,14 @@ public class RecordedInterviewService {
         }
         invite.setStatus(RecordedInterviewStatus.SUBMITTED);
         invite.setSubmittedAt(Instant.now());
+        invite.setFocusViolationCount(Math.max(0, Math.min(1000, focusViolationCount)));
+        invite.setAiAnalysisStatus(invite.getAiProcessingConsentAt() == null
+                ? RecordedInterviewAnalysisStatus.NOT_CONSENTED
+                : RecordedInterviewAnalysisStatus.QUEUED);
+        invite.setAiAnalysisAttempts(0);
+        invite.setAiAnalysisNextAttemptAt(null);
+        invite.setAiAnalysisLeaseExpiresAt(null);
+        invite.setAiAnalysisError(null);
         invite.setVideoExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
         invite.setTokenExpiresAt(invite.getVideoExpiresAt());
         invitationRepository.saveAndFlush(invite);
@@ -464,10 +893,7 @@ public class RecordedInterviewService {
 
     @Transactional(readOnly = true)
     public Resource video(Long id, UserPrincipal principal) {
-        User actor = requireActor(principal);
-        Long tenantId = requireActiveTenant(actor);
-        RecordedInterviewInvitation invite = invitationRepository.findByIdAndTenantId(id, tenantId)
-                .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
+        RecordedInterviewInvitation invite = findReviewerInvitation(id, principal);
         if (invite.getStatus() != RecordedInterviewStatus.SUBMITTED
                 || invite.getVideoExpiresAt() == null || !invite.getVideoExpiresAt().isAfter(Instant.now())) {
             throw new ResourceNotFoundException("Recorded video not found");
@@ -486,6 +912,9 @@ public class RecordedInterviewService {
                 .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
         if (invitation.getStatus() != RecordedInterviewStatus.SUBMITTED) {
             throw new ConflictException("Only submitted interview videos can be deleted.");
+        }
+        if (isAnalysisInProgress(invitation.getAiAnalysisStatus())) {
+            throw new ConflictException("Wait for the consented AI analysis to finish before deleting this video.");
         }
         if (invitation.getRecordingFileName() == null) return;
 
@@ -521,25 +950,41 @@ public class RecordedInterviewService {
         }
         for (RecordedInterviewInvitation invite : invitationRepository.findAllByStatusAndVideoExpiresAtBefore(
                 RecordedInterviewStatus.SUBMITTED, now)) {
+            RecordedInterviewDTO before = toDTO(invite, null);
+            if (isAnalysisInProgress(invite.getAiAnalysisStatus())) {
+                invite.setAiAnalysisStatus(RecordedInterviewAnalysisStatus.FAILED);
+                invite.setAiAnalysisError(
+                        "AI analysis could not finish before the recording retention deadline.");
+                invite.setAiAnalysisNextAttemptAt(null);
+                invite.setAiAnalysisLeaseExpiresAt(null);
+            }
             deletePartial(invite);
             deleteVideo(invite);
-            invite.setStatus(RecordedInterviewStatus.EXPIRED);
             invite.setRecordingFileName(null);
+            invite.setRecordingMimeType(null);
             invite.setRecordingSizeBytes(null);
+            invite.setUploadedChunks(0);
             invite.setVideoExpiresAt(null);
-            invitationRepository.save(invite);
+            RecordedInterviewInvitation saved = invitationRepository.saveAndFlush(invite);
+            auditWriter.write(invite.getTenantId(), null, null, "RECORDED_VIDEO_AUTO_DELETED", before,
+                    toDTO(saved, null));
             processed++;
         }
         return processed;
     }
 
-    private User resolveRecipient(RecordedInterviewCreateRequest.Recipient recipient, Long tenantId) {
+    private User resolveRecipient(
+            RecordedInterviewInvitationCreateRequest.Recipient recipient,
+            Long tenantId) {
         if ((recipient.userId() == null) == (recipient.email() == null || recipient.email().isBlank())) {
             throw new BadRequestException("Provide either an internal user ID or an email address for each recipient.");
         }
         if (recipient.userId() != null) {
             return userRepository.findByIdAndIsActiveTrue(recipient.userId())
                     .filter(user -> tenantId.equals(user.getTenantId()))
+                    .filter(user -> !Boolean.TRUE.equals(user.getLocked()))
+                    .filter(user -> user.getRoles().stream()
+                            .anyMatch(role -> "STUDENT".equalsIgnoreCase(role.getName())))
                     .orElseThrow(() -> new ResourceNotFoundException("Active recipient not found in this tenant"));
         }
         String email = recipient.email().trim();
@@ -547,25 +992,136 @@ public class RecordedInterviewService {
         return null;
     }
 
+    private User resolveReviewer(Long reviewerUserId, Long tenantId) {
+        if (reviewerUserId == null) return null;
+        return userRepository.findByIdAndIsActiveTrue(reviewerUserId)
+                .filter(user -> tenantId.equals(user.getTenantId()))
+                .filter(user -> !Boolean.TRUE.equals(user.getLocked()))
+                .filter(this::canReviewRecordedInterviews)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "The selected reviewer is inactive or does not have interview review permission."));
+    }
+
+    private boolean canReviewRecordedInterviews(User user) {
+        return user.getRoles().stream()
+                .filter(role -> Boolean.TRUE.equals(role.getIsActive()))
+                .flatMap(role -> role.getPermissions().stream())
+                .anyMatch(permission -> Boolean.TRUE.equals(permission.getIsActive())
+                        && ("INTERVIEW_SCORE".equals(permission.getName())
+                        || "INTERVIEW_MANAGE".equals(permission.getName())));
+    }
+
+    private void ensureReviewerAccess(RecordedInterviewInvitation invitation, User actor) {
+        Long actorId = actor.getId();
+        boolean createdByActor = invitation.getInvitedBy() != null
+                && actorId.equals(invitation.getInvitedBy().getId());
+        boolean assignedToActor = invitation.getAssignedReviewer() != null
+                && actorId.equals(invitation.getAssignedReviewer().getId());
+        if (!createdByActor && !assignedToActor) {
+            throw new AccessDeniedException(
+                    "Only the invitation creator or its assigned reviewer can access interview review data.");
+        }
+    }
+
+    private boolean isAnalysisInProgress(RecordedInterviewAnalysisStatus status) {
+        return status == RecordedInterviewAnalysisStatus.QUEUED
+                || status == RecordedInterviewAnalysisStatus.PROCESSING
+                || status == RecordedInterviewAnalysisStatus.RETRY_WAIT;
+    }
+
+    private String aiFailureMessage(RuntimeException failure) {
+        String message = failure instanceof BadRequestException && failure.getMessage() != null
+                ? failure.getMessage()
+                : "AI analysis failed. A retry will be attempted.";
+        return message.length() <= 500 ? message : message.substring(0, 500);
+    }
+
+    private boolean isInterviewQuestion(Question question) {
+        return Boolean.TRUE.equals(question.getIsActive())
+                && question.getSourceQuestionId() == null
+                && question.getExamId() == null
+                && !"AI_GENERATED".equalsIgnoreCase(question.getSource())
+                && !Boolean.TRUE.equals(question.getIsAiGenerated());
+    }
+
+    private String interviewPrompt(Question question) {
+        String prompt = question.getContent().trim();
+        if (question.getType() != QuestionType.MULTIPLE_CHOICE || question.getOptions().isEmpty()) {
+            return prompt;
+        }
+
+        List<String> options = question.getOptions().stream()
+                .map(option -> option.getContent().trim())
+                .filter(option -> !option.isEmpty())
+                .toList();
+        if (options.isEmpty()) return prompt;
+
+        StringBuilder questionWithOptions = new StringBuilder(prompt).append("\n\nAnswer choices:");
+        for (int index = 0; index < options.size(); index++) {
+            questionWithOptions.append('\n').append(index + 1).append(". ").append(options.get(index));
+        }
+        return questionWithOptions.toString();
+    }
+
+    private InterviewType createInvitationBackingType(String title, List<String> prompts, Long tenantId) {
+        InterviewType type = new InterviewType();
+        type.setTenantId(tenantId);
+        type.setName(createUniqueBackingTypeName(title));
+        type.setDescription("System-generated format for a recorded interview invitation.");
+        type.setDurationMinutes(15);
+        type.setIsActive(false);
+        for (int index = 0; index < prompts.size(); index++) {
+            InterviewCompetency competency = new InterviewCompetency();
+            competency.setName("Question " + (index + 1));
+            competency.setDescription(prompts.get(index));
+            competency.setWeight(BigDecimal.ONE);
+            competency.setMaxScore(10);
+            competency.setDisplayOrder(index);
+            type.addCompetency(competency);
+
+            InterviewQuestion question = new InterviewQuestion();
+            question.setPrompt(prompts.get(index));
+            question.setCompetency(competency);
+            question.setDisplayOrder(index);
+            type.addQuestion(question);
+        }
+        return interviewTypeRepository.saveAndFlush(type);
+    }
+
+    private String createUniqueBackingTypeName(String title) {
+        String suffix = " [recorded-" + UUID.randomUUID().toString().substring(0, 8) + "]";
+        int maxTitleLength = 120 - suffix.length();
+        String normalized = title.trim();
+        if (normalized.length() > maxTitleLength) normalized = normalized.substring(0, maxTitleLength);
+        return normalized + suffix;
+    }
+
     private RecordedInterviewInvitation findByToken(String token) {
         if (token == null || token.length() < 32 || token.length() > 100) {
             throw new ResourceNotFoundException("Interview invitation not found");
         }
         String tokenHash = hash(token);
-        return invitationRepository.findByTokenHashOrFeedbackTokenHash(tokenHash, tokenHash)
-                .orElseThrow(() -> new ResourceNotFoundException("Interview invitation not found"));
+        RecordedInterviewInvitation invitation = invitationRepository.findByTokenHashOrFeedbackTokenHash(
+                tokenHash, tokenHash).orElseThrow(
+                () -> new ResourceNotFoundException("Interview invitation not found"));
+        if (!Boolean.TRUE.equals(invitation.getIsActive())) {
+            throw new ResourceNotFoundException("Interview invitation is unavailable");
+        }
+        return invitation;
     }
 
     private RecordedInterviewInvitation findOwnedInvitation(Long id, UserPrincipal principal) {
         User actor = requireActor(principal);
         Long tenantId = requireActiveTenant(actor);
-        return invitationRepository.findByIdAndTenantIdAndRecipientUser_Id(id, tenantId, actor.getId())
+        return invitationRepository.findByIdAndTenantIdAndRecipientUser_IdAndIsActiveTrue(
+                        id, tenantId, actor.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Recorded interview not found"));
     }
 
     private void ensureTokenUsable(RecordedInterviewInvitation invite) {
         if (!invite.getTokenExpiresAt().isAfter(Instant.now())
                 || invite.getStatus() == RecordedInterviewStatus.EXPIRED
+                || invite.getStatus() == RecordedInterviewStatus.CANCELLED
                 || invite.getStatus() == RecordedInterviewStatus.SUBMITTED) {
             throw new ResourceNotFoundException("Interview invitation is unavailable");
         }
@@ -584,32 +1140,66 @@ public class RecordedInterviewService {
                 && invite.getVideoExpiresAt().isAfter(Instant.now())
                 && Files.isRegularFile(recordingPath(invite.getRecordingFileName()));
         return new RecordedInterviewPublicDTO(invite.getRecipientName(), typeName(invite), questions(invite),
-                invite.getStatus().name(), videoAvailable, published ? scorecard.getPublishedAt() : null,
+                invite.getStatus().name(), videoAvailable, invite.getAiProcessingConsentAt() != null,
+                published ? scorecard.getPublishedAt() : null,
                 published ? scorecard.getOverallFeedback() : null,
                 published ? scorecard.getRecommendation() : null, publishedScores);
     }
 
     private RecordedInterviewDTO toDTO(RecordedInterviewInvitation invite, String emailStatus) {
-        return toDTO(invite, emailStatus, scorecardRepository.findByInvitation_Id(invite.getId()).orElse(null));
+        return toDTO(invite, emailStatus, scorecardRepository.findByInvitation_Id(invite.getId()).orElse(null), null);
     }
 
-    private List<RecordedInterviewDTO> toDTOs(List<RecordedInterviewInvitation> invitations, String emailStatus) {
+    private RecordedInterviewDTO toDTO(
+            RecordedInterviewInvitation invite, String emailStatus, Long viewerId) {
+        return toDTO(invite, emailStatus, scorecardRepository.findByInvitation_Id(invite.getId()).orElse(null), viewerId);
+    }
+
+    private List<RecordedInterviewDTO> toDTOs(
+            List<RecordedInterviewInvitation> invitations, String emailStatus, Long viewerId) {
         if (invitations.isEmpty()) return List.of();
         List<Long> ids = invitations.stream().map(RecordedInterviewInvitation::getId).toList();
         Map<Long, RecordedInterviewScorecard> scorecards = scorecardRepository.findAllByInvitation_IdIn(ids).stream()
                 .collect(java.util.stream.Collectors.toMap(row -> row.getInvitation().getId(), row -> row));
-        return invitations.stream().map(invite -> toDTO(invite, emailStatus, scorecards.get(invite.getId()))).toList();
+        return invitations.stream()
+                .map(invite -> toDTO(invite, emailStatus, scorecards.get(invite.getId()), viewerId))
+                .toList();
     }
 
     private RecordedInterviewDTO toDTO(
-            RecordedInterviewInvitation invite, String emailStatus, RecordedInterviewScorecard scorecard) {
+            RecordedInterviewInvitation invite,
+            String emailStatus,
+            RecordedInterviewScorecard scorecard,
+            Long viewerId) {
         boolean videoAvailable = invite.getStatus() == RecordedInterviewStatus.SUBMITTED
+                && invite.getRecordingFileName() != null
                 && invite.getVideoExpiresAt() != null && invite.getVideoExpiresAt().isAfter(Instant.now());
+        RecordedInterviewAnalysisStatus analysisStatus = invite.getAiAnalysisStatus();
+        if (analysisStatus == null) analysisStatus = RecordedInterviewAnalysisStatus.NOT_REQUESTED;
+        if (invite.getStatus() == RecordedInterviewStatus.SUBMITTED
+                && analysisStatus == RecordedInterviewAnalysisStatus.NOT_REQUESTED
+                && invite.getAiProcessingConsentAt() == null) {
+            analysisStatus = RecordedInterviewAnalysisStatus.NOT_CONSENTED;
+        }
         return new RecordedInterviewDTO(invite.getId(), invite.getRecipientName(), invite.getRecipientEmail(),
                 typeName(invite), invite.getStatus(), invite.getCreatedAt(), invite.getSubmittedAt(),
-                invite.getVideoExpiresAt(), videoAvailable,
+                invite.getVideoExpiresAt(), videoAvailable, invite.getTranscriptSnapshot() != null,
+                invite.getFocusViolationCount() == null ? 0 : invite.getFocusViolationCount(),
                 scorecard != null && scorecard.getSubmittedAt() != null,
-                scorecard != null && scorecard.getPublishedAt() != null, emailStatus);
+                scorecard != null && scorecard.getPublishedAt() != null,
+                !Boolean.TRUE.equals(invite.getIsActive()), emailStatus,
+                canReviewInvitation(invite, viewerId),
+                invite.getAssignedReviewer() == null ? null : invite.getAssignedReviewer().getFullName(),
+                analysisStatus,
+                invite.getAiAnalysisAttempts() == null ? 0 : invite.getAiAnalysisAttempts(),
+                invite.getAiAnalysisError());
+    }
+
+    private boolean canReviewInvitation(RecordedInterviewInvitation invitation, Long viewerId) {
+        return viewerId != null
+                && ((invitation.getInvitedBy() != null && viewerId.equals(invitation.getInvitedBy().getId()))
+                || (invitation.getAssignedReviewer() != null
+                && viewerId.equals(invitation.getAssignedReviewer().getId())));
     }
 
     private RecordedInterviewScorecard getOrCreateScorecard(RecordedInterviewInvitation invitation) {

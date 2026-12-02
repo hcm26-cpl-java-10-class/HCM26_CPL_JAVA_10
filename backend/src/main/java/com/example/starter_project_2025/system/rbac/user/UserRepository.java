@@ -71,6 +71,90 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
 
     Optional<User> findByIdAndIsActiveTrue(Long id);
 
+    @Query(
+            value = """
+                    select u from User u
+                    where u.tenantId = :tenantId
+                      and u.isActive = true
+                      and u.locked = false
+                      and exists (
+                          select role.id from User member join member.roles role
+                          where member.id = u.id and role.name = 'STUDENT'
+                      )
+                      and (
+                          :search is null
+                          or lower(concat(coalesce(u.firstName, ''), ' ', coalesce(u.lastName, '')))
+                              like lower(concat('%', :search, '%'))
+                          or lower(coalesce(u.email, '')) like lower(concat('%', :search, '%'))
+                          or lower(coalesce(u.userCode, '')) like lower(concat('%', :search, '%'))
+                      )
+                    """,
+            countQuery = """
+                    select count(u) from User u
+                    where u.tenantId = :tenantId
+                      and u.isActive = true
+                      and u.locked = false
+                      and exists (
+                          select role.id from User member join member.roles role
+                          where member.id = u.id and role.name = 'STUDENT'
+                      )
+                      and (
+                          :search is null
+                          or lower(concat(coalesce(u.firstName, ''), ' ', coalesce(u.lastName, '')))
+                              like lower(concat('%', :search, '%'))
+                          or lower(coalesce(u.email, '')) like lower(concat('%', :search, '%'))
+                          or lower(coalesce(u.userCode, '')) like lower(concat('%', :search, '%'))
+                      )
+                    """
+    )
+    Page<User> searchActiveStudentsByTenantId(
+            @Param("tenantId") Long tenantId,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+    @Query(
+            value = """
+                    select distinct u from User u
+                    join u.roles role
+                    join role.permissions permission
+                    where u.tenantId = :tenantId
+                      and u.isActive = true
+                      and u.locked = false
+                      and role.isActive = true
+                      and permission.isActive = true
+                      and permission.name in ('INTERVIEW_SCORE', 'INTERVIEW_MANAGE')
+                      and (
+                          :search is null
+                          or lower(concat(coalesce(u.firstName, ''), ' ', coalesce(u.lastName, '')))
+                              like lower(concat('%', :search, '%'))
+                          or lower(coalesce(u.email, '')) like lower(concat('%', :search, '%'))
+                      )
+                    """,
+            countQuery = """
+                    select count(distinct u.id) from User u
+                    join u.roles role
+                    join role.permissions permission
+                    where u.tenantId = :tenantId
+                      and u.isActive = true
+                      and u.locked = false
+                      and role.isActive = true
+                      and permission.isActive = true
+                      and permission.name in ('INTERVIEW_SCORE', 'INTERVIEW_MANAGE')
+                      and (
+                          :search is null
+                          or lower(concat(coalesce(u.firstName, ''), ' ', coalesce(u.lastName, '')))
+                              like lower(concat('%', :search, '%'))
+                          or lower(coalesce(u.email, '')) like lower(concat('%', :search, '%'))
+                      )
+                    """
+    )
+    Page<User> searchActiveInterviewReviewersByTenantId(
+            @Param("tenantId") Long tenantId,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
     boolean existsByEmail(String email);
 
     boolean existsByUserCode(String userCode);

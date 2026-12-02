@@ -28,7 +28,8 @@ public record CourseDetailDTO(
         SyllabusInfo syllabus,
         com.example.starter_project_2025.system.demo.course.CourseType courseType,
         List<AssessmentItem> assessments,
-        CourseStatus status
+        CourseStatus status,
+        List<SyllabusInfo> linkedSyllabuses
 ) {
     /** Public outline metadata only: no questions, answers, passwords or student scores. */
     public record AssessmentItem(Long id,String title,

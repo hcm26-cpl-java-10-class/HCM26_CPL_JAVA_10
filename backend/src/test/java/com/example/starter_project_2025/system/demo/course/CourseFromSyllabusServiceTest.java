@@ -25,13 +25,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import com.example.starter_project_2025.system.demo.course.CourseFromSyllabusModels.*;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusSection;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusSectionRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusTopic;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusTopicRepository;
+import com.example.starter_project_2025.system.syllabus.entity.Syllabus;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusRepository;
+import com.example.starter_project_2025.system.syllabus.entity.SyllabusSection;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusSectionRepository;
+import com.example.starter_project_2025.system.syllabus.enums.SyllabusStatus;
+import com.example.starter_project_2025.system.syllabus.entity.SyllabusTopic;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusTopicRepository;
 
 @ExtendWith(MockitoExtension.class)
 class CourseFromSyllabusServiceTest {
@@ -118,6 +118,38 @@ class CourseFromSyllabusServiceTest {
             assertEquals(22L, captor.getValue().getSectionId());
             assertEquals(33L, captor.getValue().getLessonId());
             assertNull(captor.getValue().getQuestionIds());
+        } finally { org.springframework.security.core.context.SecurityContextHolder.setContext(previous); }
+    }
+
+    @Test
+    void publishRequiresUpdatePermissionAndInvokesNativeUpdateAfterCreation() {
+        var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+        try {
+            Syllabus syllabus = new Syllabus(); syllabus.setId(7L); syllabus.setStatus(SyllabusStatus.PUBLISHED); syllabus.setIsActive(true);
+            when(syllabuses.findById(7L)).thenReturn(Optional.of(syllabus));
+            var outline = new DraftSection("Database Basics", List.of("Relational databases"), null,
+                    List.of("Relational databases store structured information in tables with keys. Students practice designing tables, querying rows, and reviewing their results."));
+            var request = new CreateRequest(CourseDTO.builder().syllabusId(7L).name("Database Course").build(), List.of(outline), null, List.of(), true);
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.createCustomized(request));
+            verifyNoInteractions(courseService);
+            context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("teacher", "", List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("COURSE_UPDATE"))));
+            var created = CourseDTO.builder().build(); created.setId(11L);
+            var published = CourseDTO.builder().status(CourseStatus.PUBLISHED).build(); published.setId(11L);
+            var course = new Course(); course.setId(11L);
+            when(courseService.create(any())).thenReturn(created);
+            when(courses.findById(11L)).thenReturn(Optional.of(course));
+            when(courseMapper.toResponse(course)).thenReturn(created);
+            var section = SectionDTO.builder().build(); section.setId(22L);
+            when(sectionService.create(any())).thenReturn(section);
+            when(lessonService.create(any())).thenReturn(new LessonDTO());
+            when(courseService.update(eq(11L), any())).thenReturn(published);
+            assertSame(published, service.createCustomized(request));
+            var order = inOrder(courseService, lessonService);
+            order.verify(courseService).create(any());
+            order.verify(lessonService).create(any());
+            order.verify(courseService).update(eq(11L), argThat(dto -> dto.getStatus() == CourseStatus.PUBLISHED));
         } finally { org.springframework.security.core.context.SecurityContextHolder.setContext(previous); }
     }
 

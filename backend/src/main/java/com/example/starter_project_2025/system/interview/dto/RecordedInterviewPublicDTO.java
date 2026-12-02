@@ -10,6 +10,7 @@ public record RecordedInterviewPublicDTO(
         List<String> questions,
         String status,
         boolean videoAvailable,
+        boolean aiProcessingConsentGiven,
         Instant feedbackPublishedAt,
         String overallFeedback,
         String recommendation,

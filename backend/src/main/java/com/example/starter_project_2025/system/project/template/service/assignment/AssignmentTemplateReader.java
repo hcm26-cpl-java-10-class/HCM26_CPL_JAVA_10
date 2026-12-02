@@ -103,7 +103,12 @@ public class AssignmentTemplateReader {
     }
 
     public ProjectTemplateConstraints.RolePolicy roles(Node node) {
-        return ProjectTemplateConstraints.parseRolePolicy(json, constraintsTemplate(node.content()));
+        var policy = ProjectTemplateConstraints.parseRolePolicy(json, constraintsTemplate(node.content()));
+        // New assignments always have one PM, including when using an older immutable snapshot.
+        var quotas = new ArrayList<ProjectTemplateConstraints.RoleQuota>();
+        quotas.add(new ProjectTemplateConstraints.RoleQuota("PM", 1, 1));
+        policy.quotas().stream().filter(quota -> !"PM".equals(quota.role())).forEach(quotas::add);
+        return new ProjectTemplateConstraints.RolePolicy(policy.allowMultiRole(), List.copyOf(quotas));
     }
 
     private ProjectTemplate constraintsTemplate(ObjectNode content) {

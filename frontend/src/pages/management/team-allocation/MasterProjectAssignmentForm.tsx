@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import type { AssignmentModule, AssignmentOwner, AssignmentRole, AssignmentRolePolicy, AssignmentTeam, AssignmentTemplate, ProjectAssignmentMode, ProjectAssignmentRequest } from "@/types/features/project-assignment";
-import { AssignmentTeamRoles, assignmentMemberRoles, assignmentRoleErrors, type MemberRoleChoices } from "./AssignmentTeamRoles";
+import type { AssignmentModule, AssignmentOwner, AssignmentRolePolicy, AssignmentTeam, AssignmentTemplate, ProjectAssignmentMode, ProjectAssignmentRequest } from "@/types/features/project-assignment";
+import { AssignmentTeamRoles } from "./AssignmentTeamRoles";
+import { assignmentMemberRoles, assignmentRoleErrors, changeAssignmentMemberRoles, mergeAssignmentRolePolicies, type MemberRoleChoices } from "./assignment-roles.utils";
 import { MasterBriefDialog } from "./master-catalog/MasterBriefDialog";
 import { LevelPill } from "./master-catalog/CatalogBits";
 import { MasterTemplateCatalog } from "./master-catalog/MasterTemplateCatalog";
@@ -67,19 +68,6 @@ function ModuleBranch({ module }: { module: AssignmentModule }) {
       {module.modules.map(child => <ModuleBranch key={child.templateId} module={child} />)}
     </ul>}
   </li>;
-}
-
-function sharedRolePolicy(policies: AssignmentRolePolicy[]): AssignmentRolePolicy {
-  const quotas = new Map<AssignmentRole, AssignmentRolePolicy["quotas"][number]>();
-  for (const policy of policies) {
-    for (const quota of policy.quotas) {
-      const previous = quotas.get(quota.role);
-      quotas.set(quota.role, previous ? {
-        role: quota.role, min: Math.max(previous.min, quota.min), max: Math.min(previous.max, quota.max),
-      } : quota);
-    }
-  }
-  return { allowMultiRole: policies.every(policy => policy.allowMultiRole), quotas: [...quotas.values()] };
 }
 
 function TeamSelect({ id, teams, value, min, max, owners, checkingOwnership, onChange }: {
@@ -182,7 +170,7 @@ export function MasterProjectAssignmentForm({ classId, sessionId, initialTeamId,
     }
   }
   const roleTeams = [...briefsByTeam.values()].map(({ team, briefs }) => {
-    const policy = sharedRolePolicy(briefs.map(brief => brief.rolePolicy));
+    const policy = mergeAssignmentRolePolicies(briefs.map(brief => brief.rolePolicy));
     const projectName = briefs.map(brief => brief.name).join(" + ");
     const choices = roleChoices[team.id] ?? {};
     const leaderId = leaderChoices[team.id] === undefined ? team.leaderMemberId : leaderChoices[team.id];
@@ -425,7 +413,9 @@ export function MasterProjectAssignmentForm({ classId, sessionId, initialTeamId,
               assignment.reset();
             }}
             onChange={(memberId, roles) => {
-              setRoleChoices(previous => ({ ...previous, [roleTeam.team.id]: { ...previous[roleTeam.team.id], [memberId]: roles } }));
+              setRoleChoices(previous => ({ ...previous,
+                [roleTeam.team.id]: changeAssignmentMemberRoles(roleTeam.team, previous[roleTeam.team.id] ?? {}, memberId, roles),
+              }));
               assignment.reset();
             }} />
         </CardContent>

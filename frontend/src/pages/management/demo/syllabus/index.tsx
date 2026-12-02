@@ -40,6 +40,7 @@ import {
 import { useDebouncedValue } from "@/pages/management/demo/course/hooks/useDebouncedValue";
 import { usePermissions } from "@/hooks/usePermissions";
 import { SyllabusImportAction } from "./SyllabusImportAction";
+import { SyllabusExportAction } from "./SyllabusExportAction";
 import { SyllabusListToolbar, SyllabusListFooter, type SyllabusViewMode } from "./SyllabusListControls";
 import { SyllabusStatFilterCard } from "./SyllabusStatFilterCard";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -405,7 +406,8 @@ export default function SyllabusesPage() {
                         </Select>
                     </>}
                     actions={<>
-                        {import.meta.env.DEV && canCreate && canEdit && <SyllabusImportAction />}
+                        {hasPermission("SYLLABUS_READ") && <SyllabusExportAction search={search.trim()} status={status} />}
+                        {canCreate && canEdit && <SyllabusImportAction />}
                         {canCreate && (
                             <Button size="sm" onClick={openCreate}>
                                 <Plus className="size-4" /> Create Syllabus

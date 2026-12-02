@@ -2,9 +2,9 @@ package com.example.starter_project_2025.system.demo.course;
 
 import com.example.starter_project_2025.system.demo.category.Category;
 import com.example.starter_project_2025.system.demo.category.CategoryRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
+import com.example.starter_project_2025.system.syllabus.entity.Syllabus;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusRepository;
+import com.example.starter_project_2025.system.syllabus.enums.SyllabusStatus;
 import com.example.starter_project_2025.system.demo.curriculum.CurriculumValidationResult;
 import com.example.starter_project_2025.system.demo.curriculum.CurriculumValidator;
 import com.example.starter_project_2025.base.crud.domain.BaseCrudRepository;
@@ -235,6 +235,10 @@ public class CourseServiceImpl
 
     private void resolveSyllabus(Course course, CourseDTO request, ValidationContext ctx) {
         if (Boolean.TRUE.equals(request.getClearSyllabus())) {
+            if (course.getCourseType() == CourseType.FROM_SYLLABUS && course.getSyllabus() != null) {
+                ctx.add("syllabusId", "The source Syllabus cannot be removed from a generated Course");
+                return;
+            }
             if (course.getStatus() == CourseStatus.PUBLISHED) {
                 ctx.add("syllabusId", "Published Courses cannot be unlinked from their Syllabus");
                 return;
@@ -242,6 +246,7 @@ public class CourseServiceImpl
             if (request.getSyllabusId() != null) {
                 ctx.add("syllabusId", "Cannot select and clear a syllabus together");
             } else {
+                clearPrimaryMapping(course);
                 course.setSyllabus(null);
                 course.setSourceTopicScopeKey(null);
                 course.setSourceTopicIds(null);
@@ -261,11 +266,22 @@ public class CourseServiceImpl
                     if (!isSelectable(syllabus)) {
                         ctx.add("syllabusId", "Only Published and Active syllabuses can be assigned");
                     } else {
+                        if (course.getSyllabus() == null || !syllabus.getId().equals(course.getSyllabus().getId())) {
+                            clearPrimaryMapping(course);
+                            course.getAdditionalSyllabuses().removeIf(s -> syllabus.getId().equals(s.getId()));
+                        }
                         course.setSyllabus(syllabus);
                     }
                 },
                 () -> ctx.add("syllabusId", "Syllabus not found")
         );
+    }
+
+    private void clearPrimaryMapping(Course course) {
+        if (course.getSyllabus() == null) return;
+        Long id = course.getSyllabus().getId();
+        course.getSyllabusTopicMappings().removeIf(m -> id.equals(m.getSyllabusId()));
+        course.getReviewedSyllabusIds().remove(id);
     }
 
     private void validateThumbnailUrl(String thumbnailUrl, ValidationContext ctx) {

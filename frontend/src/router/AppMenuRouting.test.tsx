@@ -71,6 +71,9 @@ beforeEach(() => {
     fakeHttp.on("get", "/interviews/sessions", []);
     fakeHttp.on("get", "/interviews/options/students", []);
     fakeHttp.on("get", "/interviews/options/interviewers", []);
+    fakeHttp.on("get", "/interviews/recorded", []);
+    fakeHttp.on("get", "/interviews/recorded/question-library", []);
+    fakeHttp.on("get", "/interviews/recorded/recipients", pageOf([]));
 });
 function renderApp(path: string, permissions = rights, role = "ADMIN") {
     window.history.replaceState({}, "", path);
@@ -126,13 +129,13 @@ it("navigates via the real Sidebar from Programs to Topics & Syllabus", async ()
     await waitFor(() => expect(window.location.pathname).toBe("/subjects"));
 });
 
-it("opens Mock Interviews from the Training Management menu and displays its empty state", async () => {
+it("opens Mock Interviews from the Training Management menu and displays the invitation form", async () => {
     const { user } = renderApp("/programs");
     const interviewsLink = await screen.findByRole("link", { name: "Mock Interviews" });
     await user.click(interviewsLink);
     await waitFor(() => expect(window.location.pathname).toBe("/interviews"));
     expect(await screen.findByRole("heading", { name: "Mock Interviews" })).toBeInTheDocument();
-    expect(await screen.findByText("No interviews yet")).toBeInTheDocument();
+    expect(await screen.findByText("Create interview invitation")).toBeInTheDocument();
 });
 
 it("opens abnormal account activity from a notification without a backend menu entry", async () => {

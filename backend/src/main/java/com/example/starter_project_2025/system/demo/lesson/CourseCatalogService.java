@@ -9,8 +9,8 @@ import com.example.starter_project_2025.system.demo.course.CourseRepository;
 import com.example.starter_project_2025.system.demo.course.CourseStatus;
 import com.example.starter_project_2025.system.demo.course_review.CourseReviewRepository;
 import com.example.starter_project_2025.system.demo.course_review.dto.response.CourseReviewStats;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
+import com.example.starter_project_2025.system.syllabus.entity.Syllabus;
+import com.example.starter_project_2025.system.syllabus.enums.SyllabusStatus;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.demo.section.Section;
@@ -300,7 +300,8 @@ public class CourseCatalogService {
                 syllabusInfo(course),
                 course.getCourseType(),
                 assessments,
-                course.getStatus()
+                course.getStatus(),
+                linkedSyllabusInfos(course)
         );
     }
 
@@ -311,6 +312,17 @@ public class CourseCatalogService {
             return null;
         }
         return new CourseDetailDTO.SyllabusInfo(s.getId(), s.getCode(), s.getName());
+    }
+
+    private static List<CourseDetailDTO.SyllabusInfo> linkedSyllabusInfos(Course course) {
+        var result = new java.util.LinkedHashMap<Long, CourseDetailDTO.SyllabusInfo>();
+        var primary = syllabusInfo(course);
+        if (primary != null) result.put(primary.id(), primary);
+        course.getAdditionalSyllabuses().stream()
+            .filter(s -> s.getStatus() == SyllabusStatus.PUBLISHED && Boolean.TRUE.equals(s.getIsActive()))
+            .sorted(java.util.Comparator.comparing(Syllabus::getId))
+            .forEach(s -> result.putIfAbsent(s.getId(), new CourseDetailDTO.SyllabusInfo(s.getId(), s.getCode(), s.getName())));
+        return List.copyOf(result.values());
     }
 
     private static List<Category> sortedCategories(Course course) {

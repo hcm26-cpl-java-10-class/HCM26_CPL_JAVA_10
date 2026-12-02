@@ -46,6 +46,11 @@ export function resolveTopicCourseReferences(
         // Enforce BOTH titles to avoid linking a topic from an unselected Section,
         // including when a same-named Lesson exists elsewhere in the Course.
         const allLessons = (outline?.sections ?? []).flatMap((section) => section.lessons);
+        const explicit = course.mappings;
+        if (explicit != null) {
+            const ids = new Set(explicit.filter(m => m.topicId === topicId).map(m => m.lessonId));
+            return allLessons.filter(l => ids.has(l.id)).map(l => ({ courseId: course.id, courseName: course.name, lessonId: l.id, lessonTitle: l.title }));
+        }
         const idMappingsExist = allLessons.some((lesson) => lesson.sourceTopicId != null);
         const matches = idMappingsExist
             ? (topicId == null ? [] : allLessons.filter((lesson) => lesson.sourceTopicId === topicId))
