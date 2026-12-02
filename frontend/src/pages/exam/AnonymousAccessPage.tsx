@@ -11,20 +11,34 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Clock3, Lock, Mail, QrCode, Scan, User } from "lucide-react";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const ACCESS_CODE_KEY = "anonymous_access_code";
 
+function readSavedGuestIdentity() {
+    const savedCode = sessionStorage.getItem(ACCESS_CODE_KEY) ?? "";
+    const urlCode = (new URLSearchParams(window.location.search).get("code") ?? "").toUpperCase();
+    if (urlCode && savedCode && urlCode !== savedCode) {
+        return { name: "", email: "" };
+    }
+
+    return {
+        name: sessionStorage.getItem(SESSION_NAME_KEY) ?? "",
+        email: sessionStorage.getItem(SESSION_EMAIL_KEY) ?? "",
+    };
+}
+
 export default function AnonymousAccessPage() {
+    const [savedIdentity] = useState(readSavedGuestIdentity);
     const [accessCode, setAccessCode] = useState(() => {
         const params = new URLSearchParams(window.location.search);
         return (params.get("code") ?? "").toUpperCase();
     });
-    const [studentName, setStudentName] = useState("");
-    const [studentEmail, setStudentEmail] = useState("");
+    const [studentName, setStudentName] = useState(savedIdentity.name);
+    const [studentEmail, setStudentEmail] = useState(savedIdentity.email);
     const [qrMode, setQrMode] = useState(false);
     const [sessionInfo, setSessionInfo] = useState<AnonymousSessionResponse | null>(() => {
         const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
@@ -97,7 +111,7 @@ export default function AnonymousAccessPage() {
     const emailValid = EMAIL_PATTERN.test(studentEmail.trim());
     const canEnter = Boolean(accessCode.trim()) && nameValid && emailValid;
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
         const code = accessCode.trim().toUpperCase();
         if (!code) {
@@ -126,37 +140,37 @@ export default function AnonymousAccessPage() {
     };
 
     return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 p-6">
+        <div className="flex min-h-screen flex-col items-center justify-center bg-background p-6 text-foreground">
             <div className="w-full max-w-md space-y-6">
                 <div className="text-center">
-                    <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-primary/10">
-                        <Lock className="size-7 text-primary" />
+                    <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-muted">
+                        <Lock className="size-7 text-foreground" />
                     </div>
-                    <h1 className="text-2xl font-bold text-slate-900">Truy cập kỳ thi</h1>
+                    <h1 className="text-2xl font-bold text-foreground">Truy cập kỳ thi</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
                         Nhập thông tin của bạn để vào thi — không cần tài khoản
                     </p>
                 </div>
 
                 {sessionInfo?.valid ? (
-                    <Card className="border-green-200 bg-green-50">
+                    <Card className="border-border bg-card text-card-foreground">
                         <CardHeader className="pb-3">
                             <div className="flex items-center gap-2">
-                                <CheckCircle2 className="size-5 text-green-600" />
-                                <CardTitle className="text-base text-green-800">
+                                <CheckCircle2 className="size-5 text-foreground" />
+                                <CardTitle className="text-base text-foreground">
                                     Đã xác nhận phiên thi
                                 </CardTitle>
                             </div>
-                            <CardDescription className="text-green-700">
+                            <CardDescription className="text-muted-foreground">
                                 Bạn đã được xác nhận tham gia kỳ thi
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-3">
-                            <div className="rounded-md border border-green-200 bg-white p-4 text-center">
+                            <div className="rounded-md border bg-muted/30 p-4 text-center">
                                 <p className="text-sm text-muted-foreground">Kỳ thi</p>
-                                <p className="text-lg font-semibold text-slate-900">{sessionInfo.examTitle}</p>
+                                <p className="text-lg font-semibold text-foreground">{sessionInfo.examTitle}</p>
                             </div>
-                            <div className="space-y-1 text-sm text-green-800">
+                            <div className="space-y-1 text-sm text-foreground">
                                 <p className="flex items-center gap-2">
                                     <User className="size-4" />
                                     {studentName.trim()}
@@ -199,7 +213,7 @@ export default function AnonymousAccessPage() {
                         </CardContent>
                     </Card>
                 ) : (
-                    <Card>
+                    <Card className="border-border bg-card text-card-foreground">
                         <CardHeader className="pb-4">
                             <CardTitle className="text-base">Thông tin của bạn</CardTitle>
                         </CardHeader>
@@ -261,7 +275,7 @@ export default function AnonymousAccessPage() {
                                 </div>
 
                                 {verifyMutation.data && !verifyMutation.data.valid && (
-                                    <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                    <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
                                         <AlertCircle className="size-4 shrink-0" />
                                         {verifyMutation.data.message}
                                     </div>
@@ -287,7 +301,7 @@ export default function AnonymousAccessPage() {
                 )}
 
                 {qrMode && (
-                    <Card>
+                    <Card className="border-border bg-card text-card-foreground">
                         <CardHeader className="pb-3">
                             <div className="flex items-center justify-between">
                                 <CardTitle className="text-base">Quét QR Code</CardTitle>

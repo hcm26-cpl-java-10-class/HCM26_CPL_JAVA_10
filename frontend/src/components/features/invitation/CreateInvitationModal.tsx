@@ -1,10 +1,11 @@
-import { invitationApi } from "@/api";
+import { invitationApi, userApi } from "@/api";
 import type {
     AnonymousInvitationRequest,
     InvitationCreateRequest,
     InvitationDTO,
     ReminderRequest,
     ReminderType,
+    StudentSummaryDTO,
 } from "@/types";
 import { BulkInviteByClassTab } from "@/components/features/invitation/BulkInviteByClassTab";
 import {
@@ -81,52 +82,78 @@ function UserPicker({
 }) {
     const [search, setSearch] = useState("");
 
-    const { data: users, isLoading } = useQuery({
-        queryKey: ["user-picker", search],
-        queryFn: async () => {
-            const { userApi } = await import("@/api");
-            return userApi.getPage({ page: 0, size: 20, sort: "firstName,asc" }, search);
-        },
-        enabled: search.length >= 2,
+    const studentsQuery = useQuery({
+        queryKey: ["invitation-students"],
+        queryFn: userApi.getStudents,
+        staleTime: 5 * 60 * 1000,
     });
+    const students = studentsQuery.data ?? [];
+    const selectedStudent = students.find((student) => String(student.id) === value);
+    const normalizedSearch = search.trim().toLocaleLowerCase();
+    const filteredStudents = students.filter((student) =>
+        `${student.fullName} ${student.email}`.toLocaleLowerCase().includes(normalizedSearch),
+    );
 
     return (
         <div className="space-y-2">
-            <Label>Học viên (Student)</Label>
-
+            <Label htmlFor="invitation-student-search">Học viên (Student)</Label>
             <Input
-                placeholder="Nhập tên hoặc email học viên để tìm kiếm..."
+                id="invitation-student-search"
+                type="search"
+                placeholder="Tìm theo tên hoặc email học viên..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                disabled={studentsQuery.isLoading || studentsQuery.isError}
             />
-            {isLoading && <p className="text-sm text-muted-foreground">Đang tìm kiếm...</p>}
-            {users?.content && users.content.length > 0 && (
-                <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
-                    {users.content.map((u) => (
-                        <button
-                            key={u.id}
-                            type="button"
-                            className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted ${
-                                value === String(u.id) ? "bg-muted font-medium" : ""
-                            }`}
-                            onClick={() => {
-                                onChange(String(u.id));
-                                setSearch("");
-                            }}
-                        >
-                            <span>
-                                {u.firstName} {u.lastName ?? ""}
-                            </span>
-                            <span className="text-muted-foreground">({u.email})</span>
-                        </button>
-                    ))}
+
+            {selectedStudent && (
+                <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                    <div className="min-w-0">
+                        <p className="truncate font-medium">{selectedStudent.fullName}</p>
+                        <p className="truncate text-xs text-muted-foreground">{selectedStudent.email}</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={() => onChange("")}>
+                        Bỏ chọn
+                    </Button>
                 </div>
             )}
-            {value && (
-                <p className="text-xs text-muted-foreground">
-                    Đã chọn ID: <span className="font-medium text-foreground">{value}</span>
-                </p>
-            )}
+
+            <div className="max-h-52 overflow-y-auto rounded-md border">
+                {studentsQuery.isLoading && (
+                    <p className="p-3 text-sm text-muted-foreground">Đang tải danh sách học viên...</p>
+                )}
+                {studentsQuery.isError && (
+                    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-3">
+                        <p className="text-sm text-destructive">Không thể tải danh sách học viên.</p>
+                        <Button type="button" variant="outline" size="sm" onClick={() => void studentsQuery.refetch()}>
+                            Thử lại
+                        </Button>
+                    </div>
+                )}
+                {!studentsQuery.isLoading && !studentsQuery.isError && students.length === 0 && (
+                    <p className="p-3 text-sm text-muted-foreground">Hiện chưa có học viên đang hoạt động.</p>
+                )}
+                {!studentsQuery.isLoading && !studentsQuery.isError && students.length > 0 && filteredStudents.length === 0 && (
+                    <p className="p-3 text-sm text-muted-foreground">Không tìm thấy học viên phù hợp.</p>
+                )}
+                {!studentsQuery.isLoading && !studentsQuery.isError && filteredStudents.map((student: StudentSummaryDTO) => (
+                    <button
+                        key={student.id}
+                        type="button"
+                        aria-pressed={value === String(student.id)}
+                        className={`flex w-full items-center justify-between gap-3 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted/60 ${
+                            value === String(student.id) ? "bg-muted font-medium" : ""
+                        }`}
+                        onClick={() => onChange(String(student.id))}
+                    >
+                        <span className="min-w-0 truncate">{student.fullName}</span>
+                        <span className="min-w-0 truncate text-xs text-muted-foreground">{student.email}</span>
+                    </button>
+                ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+                {value ? "Đã chọn học viên phía trên." : "Chọn một học viên trong danh sách để tiếp tục."}
+            </p>
         </div>
     );
 }
@@ -255,8 +282,8 @@ export function CreateInvitationModal({
 
     return (
         <Dialog open={open} onOpenChange={handleClose}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader>
+            <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-6xl">
+                <DialogHeader className="shrink-0 border-b bg-background pb-3">
                     <DialogTitle>Tạo Lời Mời Dự Thi (Exam Invitations)</DialogTitle>
                     <DialogDescription className="flex items-center gap-2">
                         <span>{examTitle}</span>
@@ -266,8 +293,8 @@ export function CreateInvitationModal({
                     </DialogDescription>
                 </DialogHeader>
 
-                <Tabs defaultValue="account" className="w-full">
-                    <TabsList className="grid w-full grid-cols-3">
+                <Tabs defaultValue="account" className="flex min-h-0 w-full flex-1 flex-col">
+                    <TabsList className="sticky top-0 z-10 grid w-full shrink-0 grid-cols-3 bg-background">
                         <TabsTrigger value="account" className="gap-2">
                             <Users className="size-4" />
                             Tài khoản cá nhân
@@ -282,7 +309,7 @@ export function CreateInvitationModal({
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="class">
+                    <TabsContent value="class" className="min-h-0 flex-1 overflow-y-auto">
                         <BulkInviteByClassTab
                             key={open ? "open" : "closed"}
                             examId={examId}
@@ -290,7 +317,7 @@ export function CreateInvitationModal({
                         />
                     </TabsContent>
 
-                    <TabsContent value="account" className="space-y-4 pt-4">
+                    <TabsContent value="account" className="min-h-0 flex-1 space-y-4 overflow-y-auto pt-4">
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -301,7 +328,7 @@ export function CreateInvitationModal({
                             <div className="space-y-2">
                                 <Label>Loại hình tổ chức (Format)</Label>
                                 <div className="grid grid-cols-2 gap-3">
-                                    <Label className={`flex items-center gap-2.5 rounded-lg border p-3 cursor-pointer transition-colors ${auth.invitationType === "ASSESSMENT" ? "border-primary bg-primary/5 font-medium" : "hover:bg-muted/50"}`}>
+                                    <Label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 transition-colors ${auth.invitationType === "ASSESSMENT" ? "border-slate-900 bg-muted/50 font-medium dark:border-slate-100" : "hover:bg-muted/50"}`}>
                                         <input
                                             type="radio"
                                             name="invitationType"
@@ -311,24 +338,24 @@ export function CreateInvitationModal({
                                         />
                                         <div className="flex flex-col">
                                             <div className="flex items-center gap-1.5 text-sm font-semibold">
-                                                <FileText className="size-4 text-primary" />
+                                                <FileText className="size-4 text-foreground" />
                                                 Làm bài thi (Exam Assessment)
                                             </div>
                                             <span className="text-xs text-muted-foreground">Thí sinh làm trắc nghiệm / tự luận / coding trên hệ thống</span>
                                         </div>
                                     </Label>
 
-                                    <Label className={`flex items-center gap-2.5 rounded-lg border p-3 cursor-pointer transition-colors ${auth.invitationType === "INTERVIEW" ? "border-emerald-600 bg-emerald-500/5 font-medium" : "hover:bg-muted/50"}`}>
+                                    <Label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 transition-colors ${auth.invitationType === "INTERVIEW" ? "border-slate-900 bg-muted/50 font-medium dark:border-slate-100" : "hover:bg-muted/50"}`}>
                                         <input
                                             type="radio"
                                             name="invitationType"
                                             checked={auth.invitationType === "INTERVIEW"}
                                             onChange={() => setAuth((f) => ({ ...f, invitationType: "INTERVIEW" }))}
-                                            className="accent-emerald-600"
+                                            className="accent-slate-900 dark:accent-slate-100"
                                         />
                                         <div className="flex flex-col">
-                                            <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                                                <Video className="size-4" />
+                                            <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                                <Video className="size-4 text-foreground" />
                                                 Phỏng vấn trực tiếp (Live Meet)
                                             </div>
                                             <span className="text-xs text-muted-foreground">Gặp mặt video 2 chiều, hỏi đáp & chấm điểm trực tiếp</span>
@@ -401,7 +428,7 @@ export function CreateInvitationModal({
                                 )}
                             </div>
 
-                            <DialogFooter>
+                            <DialogFooter className="sticky bottom-0 z-10 border-t bg-background py-3">
                                 <Button
                                     type="submit"
                                     disabled={!canSubmitAuth || createAuthMutation.isPending}
@@ -428,9 +455,9 @@ export function CreateInvitationModal({
                                     {authInvitations.map((inv) => (
                                         <div
                                             key={inv.id}
-                                            className="flex items-center justify-between rounded-md border bg-green-50 px-3 py-2 text-sm"
+                                            className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-sm"
                                         >
-                                            <span className="text-green-800">
+                                            <span className="text-foreground">
                                                 ✓ {inv.userFullName ?? inv.userEmail}
                                             </span>
                                             <Badge variant="secondary">{inv.status}</Badge>
@@ -441,7 +468,7 @@ export function CreateInvitationModal({
                         )}
                     </TabsContent>
 
-                    <TabsContent value="share" className="space-y-4 pt-4">
+                    <TabsContent value="share" className="min-h-0 flex-1 space-y-4 overflow-y-auto pt-4">
                         <div className="rounded-md border-2 border-dashed border-primary/30 bg-primary/5 p-4">
                             <div className="flex items-start gap-3">
                                 <Share2 className="size-5 text-primary shrink-0 mt-0.5" />
@@ -537,7 +564,7 @@ export function CreateInvitationModal({
                                 }
                             />
 
-                            <DialogFooter>
+                            <DialogFooter className="sticky bottom-0 z-10 shrink-0 border-t bg-background py-3">
                                 <Button
                                     type="submit"
                                     disabled={createAnonMutation.isPending}
@@ -613,14 +640,14 @@ function ShareLinkCard({ invitation, qrDataUrl }: ShareLinkCardProps) {
     };
 
     return (
-        <div className="rounded-md border p-3 space-y-3">
+        <div className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
             <div className="space-y-1">
                 <p className="text-xs text-muted-foreground">Mã truy cập (Access Code)</p>
                 <div className="flex items-center gap-2">
                     <div className="flex-1 rounded-md border bg-muted/50 px-4 py-2 font-mono text-lg font-bold tracking-widest text-center">
                         {invitation.accessCode}
                     </div>
-                    <Button variant="outline" size="icon" onClick={copyCode}>
+                    <Button variant="outline" size="icon" aria-label="Sao chép mã truy cập" onClick={copyCode}>
                         <Copy className="size-4" />
                     </Button>
                 </div>
@@ -632,7 +659,7 @@ function ShareLinkCard({ invitation, qrDataUrl }: ShareLinkCardProps) {
                     <div className="flex-1 overflow-hidden text-ellipsis rounded-md border bg-muted/50 px-3 py-2 font-mono text-xs">
                         {shareableUrl}
                     </div>
-                    <Button variant="outline" size="icon" onClick={copyLink}>
+                    <Button variant="outline" size="icon" aria-label="Sao chép link dự thi" onClick={copyLink}>
                         <Copy className="size-4" />
                     </Button>
                 </div>
