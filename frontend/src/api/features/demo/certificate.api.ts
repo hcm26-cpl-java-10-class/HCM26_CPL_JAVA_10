@@ -71,6 +71,10 @@ export const certificateApi = Object.assign({}, base, {
 
   getQrUrl: (verificationToken: string): string => {
     const baseURL = (axiosInstance.defaults.baseURL || "/api").replace(/\/+$/, "");
-    return `${baseURL}${path}/qr/${encodeURIComponent(verificationToken)}`;
+    const originParam =
+      typeof window !== "undefined" && window.location?.origin
+        ? `?origin=${encodeURIComponent(window.location.origin)}`
+        : "";
+    return `${baseURL}${path}/qr/${encodeURIComponent(verificationToken)}${originParam}`;
   },
 });
