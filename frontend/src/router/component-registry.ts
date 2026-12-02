@@ -196,6 +196,12 @@ export const routes: RouteConfig[] = [
   { path: "/locations", component: LocationPage, requiredPermission: "LOCATION_READ" },
   { path: "/management/rbac/locations", component: LocationPage, requiredPermission: "LOCATION_READ" },
   {
+    path: "/system-management/locations",
+    component: LocationPage,
+    requiredPermission: "LOCATION_READ",
+    isModuleDriven: true,
+  },
+  {
     path: "/student-transfers",
     component: StudentTransferPage,
     requiredPermissions: ["STUDENT_TRANSFER_READ", "STUDENT_TRANSFER_UPDATE"],
@@ -869,6 +875,12 @@ export const routes: RouteConfig[] = [
   // MANAGE STUDENT
   {
     path: "/manage-students",
+    component: DepartmentManagementPage,
+    requiredPermission: "DEPARTMENT_READ",
+    isModuleDriven: true,
+  },
+  {
+    path: "/system-management/departments",
     component: DepartmentManagementPage,
     requiredPermission: "DEPARTMENT_READ",
     isModuleDriven: true,
