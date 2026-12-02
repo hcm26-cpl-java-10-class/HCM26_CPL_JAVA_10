@@ -5,7 +5,7 @@ import ExcelJS from "exceljs";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { AnimatePresence, motion } from "framer-motion";
 import { SearchInput } from "@/components/datatable/toolbar/SearchInput";
-import { AuditFilterPopover } from "@/components/audit/AuditFilterPopover";
+import { AuditFilterDialog } from "@/components/audit/AuditFilterDialog";
 import { Pagination } from "@/components/datatable/table/Pagination";
 import {
     AuditHistoryExplorer,
@@ -1320,9 +1320,9 @@ export default function AuditLogPage() {
                                     </div>
 
                                     {/* 2. Filters */}
-                                    <AuditFilterPopover
+                                    <AuditFilterDialog
                                         filters={filters}
-                                        onChange={setFilters}
+                                        onApply={setFilters}
                                         actionOptions={actionOptions}
                                         entityTypeOptions={entityTypeOptions}
                                     />
