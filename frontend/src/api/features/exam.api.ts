@@ -39,6 +39,7 @@ export interface ExamQuestionPoolConfigResponse {
   randomSelectionEnabled: boolean;
   randomQuestionCount: number;
   shuffleQuestionOrder: boolean;
+  shuffleAnswerOrder?: boolean;
   totalQuestions: number;
   questionIds: number[];
 }

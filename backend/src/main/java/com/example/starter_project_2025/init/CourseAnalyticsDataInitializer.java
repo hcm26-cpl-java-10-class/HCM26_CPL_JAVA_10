@@ -373,6 +373,8 @@ public class CourseAnalyticsDataInitializer implements CommandLineRunner {
     private List<Course> loadCourses() {
         List<Course> courses = new ArrayList<>();
         for (Course course : courseRepository.findAll()) {
+            // Keep fabricated analytics on the original four demos only.
+            if (!Set.of("Java Fundamentals", "Spring Boot for Beginners", "Java Spring Boot", "Database Design").contains(course.getName())) continue;
             if (Boolean.FALSE.equals(course.getIsActive())) {
                 continue;
             }

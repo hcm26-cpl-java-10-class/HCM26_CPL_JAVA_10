@@ -246,54 +246,44 @@ public class CourseDataInitializer implements CommandLineRunner {
                         link("Software Testing with JUnit - Applied practice further learning", "https://junit.org/junit5/docs/current/user-guide/", 4, 300))
         );
 
-        // Bảo đảm mọi khóa học đã xuất bản trong hệ thống đều có chương trình học,
-        // để các initializer khác (Course Analytics, Exam) quét được toàn bộ khóa
-        // học chứ không chỉ 4 khóa demo mặc định ban đầu.
-        int curriculumFilled = ensureCurriculumForAllCourses(teacher);
+        Course interfaceDesign = upsertCourse("Human-Centered Interface Design",
+                "Explore user needs, accessible interfaces, and lightweight usability evaluation.", null, teacher, category("UI_UX"), CourseLevel.BEGINNER);
+        seedCurriculum(interfaceDesign,
+                section("Understanding User Needs", 0,
+                        // Sample viewing time in seconds, not the unverified video's runtime or subject.
+                        video("Supplied video - sample viewing activity", "https://www.youtube.com/watch?v=QDia3e12czc", 0, 600),
+                        audio("Sample audio playback (sound effect)", AUDIO_URL, 1, 2),
+                        text("Define a user task", "Choose a familiar public service. Describe one user goal, the steps needed to achieve it, and two barriers a first-time user might encounter. Rewrite one interface label in plain language.", 2, 420),
+                        assessment("Quiz - existing Java demo", LessonContentType.QUIZ, 3, 900),
+                        assessment("Midterm - existing Java demo", LessonContentType.EXAM, 4, 2700)),
+                section("Evaluating Interfaces", 1,
+                        video("Supplied video - sample viewing activity", "https://www.youtube.com/watch?v=QDia3e12czc", 0, 600),
+                        document("PDF viewing sample", DOCUMENT_URL, 1, 300),
+                        link("Further reading", "https://www.w3.org/WAI/fundamentals/accessibility-intro/", 2, 300),
+                        text("Review accessibility", "List keyboard focus order, visible labels, text alternatives, and readable contrast for your proposed interface. Describe a short usability session using a realistic task and record observations without inventing user feedback.", 3, 480),
+                        assessment("Final - existing Java demo", LessonContentType.EXAM, 4, 5400))
+        );
 
-        log.info("Published demo courses and curricula ensured (extra curricula filled: {}).", curriculumFilled);
-    }
+        Course machineLearning = upsertCourse("Machine Learning Workflow Essentials",
+                "Explore problem framing, data splits, and responsible model evaluation.", null, teacher, category("MACHINE_LEARNING"), CourseLevel.BEGINNER);
+        seedCurriculum(machineLearning,
+                section("Framing a Learning Problem", 0,
+                        // Sample viewing time in seconds, not the unverified video's runtime or subject.
+                        video("Supplied video - sample viewing activity", "https://www.youtube.com/watch?v=QDia3e12czc", 0, 600),
+                        audio("Sample audio playback (sound effect)", AUDIO_URL, 1, 2),
+                        text("Frame a prediction task", "Describe a prediction task using public or synthetic data. Identify the target, candidate features, and a simple baseline. Explain which information would be unavailable at prediction time and must be excluded to prevent leakage.", 2, 420),
+                        assessment("Quiz - existing Java demo", LessonContentType.QUIZ, 3, 900),
+                        assessment("Midterm - existing Java demo", LessonContentType.EXAM, 4, 2700)),
+                section("Evaluating a Model", 1,
+                        video("Supplied video - sample viewing activity", "https://www.youtube.com/watch?v=QDia3e12czc", 0, 600),
+                        document("PDF viewing sample", DOCUMENT_URL, 1, 300),
+                        link("Further reading", "https://scikit-learn.org/stable/getting_started.html", 2, 300),
+                        text("Plan evaluation", "Separate training, validation, and test data before fitting a model. Choose a metric appropriate to the task and explain one limitation. Document potential bias, uncertainty, and when a human should review a prediction.", 3, 480),
+                        assessment("Final - existing Java demo", LessonContentType.EXAM, 4, 5400))
+        );
 
-    /**
-     * Bổ sung chương trình học mặc định cho các khóa học đã xuất bản nhưng chưa
-     * có bài học nào.
-     *
-     * <p>Idempotent: khóa học đã có bài học thì không bị đụng tới. Nội dung mẫu
-     * dùng chung cho mọi khóa (generic) - chỉ mang tính chất "khung" để các API
-     * thống kê có dữ liệu tiến độ học tập để đọc.
-     */
-    private int ensureCurriculumForAllCourses(User teacher) {
-        int filled = 0;
-        for (Course course : courseRepository.findAll()) {
-            if (Boolean.FALSE.equals(course.getIsActive())) {
-                continue;
-            }
-            if (course.getStatus() != CourseStatus.PUBLISHED) {
-                continue;
-            }
-            if (!lessonRepository.findByCourseIdOrdered(course.getId()).isEmpty()) {
-                continue;
-            }
-            if (course.getInstructorUser() == null) {
-                course.setInstructorUser(teacher);
-                course.setInstructor(teacher.getFullName());
-                courseRepository.save(course);
-            }
-            seedCurriculum(course,
-                    section("Overview", 0,
-                            video(course.getName() + " - Tổng quan", "https://www.youtube.com/watch?v=iCYoaTvE9vo", 0, 600),
-                            text(course.getName() + " - Bài đọc", "Đọc và ghi chú các khái niệm nền tảng của khóa học.", 1, 420),
-                            document(course.getName() + " - Tài liệu tham khảo", DOCUMENT_URL, 2, 300),
-                            link(course.getName() + " - Tài liệu mở rộng", "https://docs.oracle.com/javase/tutorial/", 3, 300)),
-                    section("Applied Practice", 1,
-                            video(course.getName() + " - Thực hành", "https://www.youtube.com/watch?v=efC0Nw5rdA4", 0, 720),
-                            text(course.getName() + " - Bài tập", "Giải và trình bày bài tập cuối khóa.", 1, 480),
-                            document(course.getName() + " - Bài tập tài liệu", DOCUMENT_URL, 2, 300),
-                            link(course.getName() + " - Tài liệu mở rộng", "https://docs.spring.io/spring-boot/index.html", 3, 300))
-            );
-            filled++;
-        }
-        return filled;
+        // Only named starter records are seeded; imported courses are never backfilled here.
+        log.info("Ensured 12 starter courses and their curricula.");
     }
 
     private Course upsertCourse(
@@ -362,6 +352,12 @@ public class CourseDataInitializer implements CommandLineRunner {
 
     private static SectionSeed section(String title, int orderIndex, LessonSeed... lessons) {
         return new SectionSeed(title, orderIndex, lessons);
+    }
+
+    private static LessonSeed assessment(String title, LessonContentType type, int orderIndex, int duration) {
+        return new LessonSeed(title, type, null,
+                "Complete the linked existing Java demo assessment. These reused sample questions demonstrate the assessment workflow; they do not assess this course's subject.",
+                orderIndex, duration);
     }
 
     private static LessonSeed video(String title, String url, int orderIndex, int duration) {

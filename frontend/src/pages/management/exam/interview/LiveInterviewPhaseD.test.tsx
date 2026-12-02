@@ -74,13 +74,14 @@ vi.mock("@/api", () => ({
         accept: vi.fn(),
     },
     courseApi: {
-        getAllCourses: vi.fn(),
+        getPage: vi.fn(),
     },
     departmentApi: {
-        getAll: vi.fn(),
+        getAllMembers: vi.fn(),
+        getPage: vi.fn(),
     },
     userApi: {
-        getAll: vi.fn(),
+        getPage: vi.fn(),
     },
 }));
 
@@ -130,9 +131,9 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
         vi.mocked(interviewSessionApi.listMyInvitations).mockResolvedValue([]);
         vi.mocked(interviewSessionApi.listStudentSessions).mockResolvedValue([]);
         vi.mocked(invitationApi.getMyInvitations).mockResolvedValue([]);
-        vi.mocked(courseApi.getAllCourses).mockResolvedValue([] as never);
-        vi.mocked(departmentApi.getAll).mockResolvedValue([] as never);
-        vi.mocked(userApi.getAll).mockResolvedValue({ content: [] } as never);
+        vi.mocked(courseApi.getPage).mockResolvedValue({ content: [] } as never);
+        vi.mocked(departmentApi.getPage).mockResolvedValue({ content: [] } as never);
+        vi.mocked(userApi.getPage).mockResolvedValue({ content: [] } as never);
     });
 
     it("Teacher InterviewInviteModal invites by email and displays EMAIL_NOT_REGISTERED result", async () => {
@@ -189,6 +190,20 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
         expect(
             screen.getByText(/No registered active account for this email/i),
         ).toBeInTheDocument();
+    });
+
+    it("invites selected department members by the backend id field", async () => {
+        const user = userEvent.setup();
+        vi.mocked(departmentApi.getPage).mockResolvedValue({ content: [{ id: 7, name: "Engineering" }] } as never);
+        vi.mocked(departmentApi.getAllMembers).mockResolvedValue([{ id: 41, email: "member@example.test", firstName: "Student", lastName: "One" }]);
+        vi.mocked(interviewSessionApi.inviteByDepartment).mockResolvedValue({ totalRequested: 1, invitedCount: 1, skippedCount: 0, notRegisteredCount: 0, failedCount: 0, items: [] });
+        renderWithProviders(<InterviewInviteModal open={true} onOpenChange={vi.fn()} sessionId={5} sessionTitle="Interview" />);
+        await user.click(screen.getByRole("tab", { name: "By Department" }));
+        await screen.findByRole("option", { name: "Engineering" });
+        await user.selectOptions(screen.getByLabelText("Select department"), "7");
+        await user.click((await screen.findByRole("row", { name: /Student One/ })).querySelector('button[role="checkbox"]')!);
+        await user.click(screen.getByRole("button", { name: "Invite 1 Department Student(s)" }));
+        await waitFor(() => expect(interviewSessionApi.inviteByDepartment).toHaveBeenCalledWith(5, expect.objectContaining({ targetId: 7, userIds: [41] })));
     });
 
     it("StudentInvitationList separates Assessment and Live Interview invitations and supports Accept/Reject/Join", async () => {
@@ -548,11 +563,19 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
                 studentId: 12,
                 studentName: "Student A",
                 studentEmail: "student@example.com",
-                sourceType: "INDIVIDUAL",
+                invitationSource: "USER",
+                sessionDescription: null,
+                durationMinutes: null,
+                sourceCourseId: null,
+                sourceDepartmentId: null,
+                createdAt: null,
+                revokedAt: null,
+                revokedReason: null,
                 status: "PENDING",
                 note: null,
-                invitedAt: "2026-12-01T10:00:00",
-                respondedAt: null,
+                sentAt: "2026-12-01T10:00:00",
+                acceptedAt: null,
+                rejectedAt: null,
                 expiresAt: null,
                 scheduledStart: null,
                 scheduledEnd: null,

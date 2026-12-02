@@ -95,6 +95,7 @@ public class ExamDataInitializer implements CommandLineRunner {
     private final QuestionRepository questionRepository;
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
+    private final com.example.starter_project_2025.system.demo.lesson.LessonRepository lessonRepository;
     private final CourseEnrollmentRepository enrollmentRepository;
 
     @Override
@@ -110,6 +111,7 @@ public class ExamDataInitializer implements CommandLineRunner {
         Long creatorId = creator == null ? null : creator.getId();
 
         int createdExams = createSampleExams(creatorId, bank);
+        seedNewCourseAssessments();
         int linkedExams = linkExistingCourseExams();
         int seededAttempts = seedAttemptsForCourseExams();
 
@@ -237,10 +239,54 @@ public class ExamDataInitializer implements CommandLineRunner {
         return created;
     }
 
+    /** Reuse existing demo assessments without moving originals or creating learner activity. */
+    private void seedNewCourseAssessments() {
+        List<Exam> existing = examRepository.findAll();
+        Set<String> titles = existing.stream().map(Exam::getTitle).collect(Collectors.toSet());
+        String[] sources = {"Java Core - Quiz trắc nghiệm 15 phút (mẫu)", "Java OOP - Giữa kỳ (mẫu)", "Java tổng hợp - Cuối kỳ (mẫu)"};
+        String[] labels = {"Quiz", "Midterm", "Final"};
+        int[] weights = {20, 30, 50};
+        for (String name : List.of("Human-Centered Interface Design", "Machine Learning Workflow Essentials")) {
+            Course course = courseRepository.findByName(name).orElse(null);
+            if (course == null) continue;
+            List<com.example.starter_project_2025.system.demo.lesson.Lesson> lessons = lessonRepository.findByCourseIdOrdered(course.getId());
+            for (int index = 0; index < sources.length; index++) {
+                String label = labels[index];
+                String title = name + " - " + label + " (reused Java demo)";
+                if (titles.contains(title)) continue; // Preserve weights, publication, questions and links after edits.
+                int sectionIndex = index == 2 ? 1 : 0;
+                int lessonIndex = index == 0 ? 3 : 4;
+                var lesson = lessons.stream().filter(item -> item.getSection().getOrderIndex() == sectionIndex
+                        && item.getOrderIndex() == lessonIndex).findFirst().orElse(null);
+                if (lesson == null || existing.stream().anyMatch(exam -> exam.getLesson() != null
+                        && exam.getLesson().getId().equals(lesson.getId()))) continue;
+                String sourceTitle = sources[index];
+                Exam source = existing.stream().filter(exam -> sourceTitle.equals(exam.getTitle())).findFirst()
+                        .orElseThrow(() -> new IllegalStateException("Missing existing demo assessment: " + sourceTitle));
+                if (!com.example.starter_project_2025.system.demo.course.CourseAssessmentService.matches(lesson, source)) continue;
+                Long owner = course.getInstructorUser() == null ? null : course.getInstructorUser().getId();
+                if (create(titles, owner, title, source.getDurationMinutes(), source.getCategory(), source.getExamType(),
+                        source.getResultVisibility(), source.getShowAnswersAfterExam(), source.getPassScore().toPlainString(),
+                        false, new ArrayList<>(source.getQuestions()), course)) {
+                    Exam added = examRepository.findAll().stream().filter(exam -> title.equals(exam.getTitle())).findFirst().orElseThrow();
+                    added.setSection(lesson.getSection());
+                    added.setLesson(lesson);
+                    added.setMaxScore(source.getMaxScore());
+                    added.setCourseWeight(BigDecimal.valueOf(weights[index]));
+                    examRepository.save(added);
+                }
+            }
+        }
+    }
+
     /** Danh sách khóa học đã xuất bản và đang active. */
     private List<Course> loadPublishedCourses() {
         List<Course> courses = new ArrayList<>();
         for (Course course : courseRepository.findAll()) {
+            // Preserve the legacy starters' demo exams without extending synthetic attempts to new/imported courses.
+            if (!Set.of("Java Fundamentals", "Spring Boot for Beginners", "Java Spring Boot", "Database Design",
+                    "REST API Development", "SQL for Java Developers", "Frontend Basics with React",
+                    "TypeScript Fundamentals", "Git and Team Collaboration", "Software Testing with JUnit").contains(course.getName())) continue;
             if (Boolean.FALSE.equals(course.getIsActive())) {
                 continue;
             }
