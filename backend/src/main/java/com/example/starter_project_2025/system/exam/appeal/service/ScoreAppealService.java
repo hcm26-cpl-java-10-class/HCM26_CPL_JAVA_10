@@ -13,10 +13,12 @@ import com.example.starter_project_2025.system.exam.appeal.domain.ScoreAppealAdj
 import com.example.starter_project_2025.system.exam.appeal.domain.ScoreAppealAdjustmentRepository;
 import com.example.starter_project_2025.system.exam.appeal.domain.ScoreAppealRepository;
 import com.example.starter_project_2025.system.exam.appeal.domain.ScoreAppealStatus;
+import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealAttemptOptionDTO;
 import com.example.starter_project_2025.system.exam.result.domain.ScoreReleasePolicy;
 import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealAdjustmentDTO;
 import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealDTO;
 import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealDecision;
+import com.example.starter_project_2025.system.exam.result.service.ExamResultAccessService;
 import com.example.starter_project_2025.system.notification.service.EmailService;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import com.example.starter_project_2025.system.exam.grading.service.ExamScoring;
 
@@ -44,6 +47,7 @@ public class ScoreAppealService {
     private final ScoreAppealAdjustmentRepository adjustmentRepository;
     private final ExamAttemptRepository attemptRepository;
     private final ExamResultPublicationRepository publicationRepository;
+    private final ExamResultAccessService resultAccessService;
     private final UserRepository userRepository;
     private final EmailService emailService;
 
@@ -68,9 +72,7 @@ public class ScoreAppealService {
 
         ExamResultPublication publication = publicationRepository.findByExam_Id(attempt.getExam().getId())
                 .orElse(null);
-        if (publication == null || !publication.isPublished()
-                || publication.getReleasePolicy() == null
-                || publication.getReleasePolicy() == ScoreReleasePolicy.HIDDEN) {
+        if (!resultAccessService.isResultPublished(attempt.getExam())) {
             throw new BadRequestException(buildNotPublishedMessage(attempt, publication));
         }
 
@@ -147,6 +149,28 @@ public class ScoreAppealService {
     public List<ScoreAppealDTO> listMyAppeals(Long studentId) {
         return appealRepository.findByStudent_IdOrderByCreatedAtDesc(studentId).stream()
                 .map(this::toDTO)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScoreAppealAttemptOptionDTO> listMyAppealableAttempts(Long studentId) {
+        return attemptRepository.findAllByStudent_IdOrderByStartedAtDesc(studentId).stream()
+                .filter(attempt -> attempt.getId() != null
+                        && attempt.getExam() != null
+                        && attempt.getExam().getId() != null
+                        && attempt.getSubmittedAt() != null
+                        && attempt.getFinalScore() != null)
+                .filter(attempt -> resultAccessService.isResultPublished(attempt.getExam()))
+                .filter(attempt -> !appealRepository.existsByAttempt_Id(attempt.getId()))
+                .sorted(Comparator.comparing(ExamAttempt::getSubmittedAt).reversed())
+                .map(attempt -> new ScoreAppealAttemptOptionDTO(
+                        attempt.getId(),
+                        attempt.getExam().getId(),
+                        attempt.getExam().getTitle(),
+                        attempt.getAttemptNumber(),
+                        attempt.getFinalScore(),
+                        ExamScoring.effectiveMax(attempt.getMaxScore()),
+                        attempt.getSubmittedAt()))
                 .toList();
     }
 

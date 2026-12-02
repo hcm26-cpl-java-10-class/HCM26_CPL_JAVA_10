@@ -21,6 +21,16 @@ export interface ScoreAppealDTO {
   createdAt: string | null;
 }
 
+export interface ScoreAppealAttemptOption {
+  attemptId: number;
+  examId: number;
+  examTitle: string;
+  attemptNumber: number;
+  score: number;
+  maxScore: number;
+  submittedAt: string;
+}
+
 export interface ScoreAppealCreateRequest {
   reason: string;
   requestedScore?: number;

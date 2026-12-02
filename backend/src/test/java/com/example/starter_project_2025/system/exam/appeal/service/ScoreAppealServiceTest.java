@@ -8,6 +8,7 @@ import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttempt;
 import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptRepository;
 import com.example.starter_project_2025.system.exam.result.domain.ExamResultPublication;
 import com.example.starter_project_2025.system.exam.result.domain.ExamResultPublicationRepository;
+import com.example.starter_project_2025.system.exam.result.service.ExamResultAccessService;
 import com.example.starter_project_2025.system.exam.grading.domain.ScoreAdjustmentAction;
 import com.example.starter_project_2025.system.exam.appeal.domain.ScoreAppeal;
 import com.example.starter_project_2025.system.exam.appeal.domain.ScoreAppealAdjustment;
@@ -30,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -60,6 +62,9 @@ class ScoreAppealServiceTest {
 
     @Mock
     private ExamResultPublicationRepository publicationRepository;
+
+    @Mock
+    private ExamResultAccessService resultAccessService;
 
     @Mock
     private UserRepository userRepository;
@@ -101,6 +106,7 @@ class ScoreAppealServiceTest {
         attempt.setAttemptNumber(1);
         attempt.setFinalScore(new BigDecimal("6.00"));
         attempt.setMaxScore(BigDecimal.TEN);
+        attempt.setSubmittedAt(Instant.parse("2026-01-01T10:00:00Z"));
     }
 
     private ExamResultPublication publishedPublication() {
@@ -128,6 +134,7 @@ class ScoreAppealServiceTest {
     void createAppealSucceedsWhenResultPublished() {
         lenient().when(attemptRepository.findByIdAndStudent_Id(1L, 100L)).thenReturn(Optional.of(attempt));
         lenient().when(publicationRepository.findByExam_Id(10L)).thenReturn(Optional.of(publishedPublication()));
+        lenient().when(resultAccessService.isResultPublished(exam)).thenReturn(true);
         lenient().when(appealRepository.existsByAttempt_Id(1L)).thenReturn(false);
         lenient().when(appealRepository.save(any(ScoreAppeal.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userRepository.findActiveUsersByRoleName(anyString())).thenReturn(List.of());
@@ -150,6 +157,7 @@ class ScoreAppealServiceTest {
 
         lenient().when(attemptRepository.findByIdAndStudent_Id(1L, 100L)).thenReturn(Optional.of(attempt));
         lenient().when(publicationRepository.findByExam_Id(10L)).thenReturn(Optional.of(publication));
+        lenient().when(resultAccessService.isResultPublished(exam)).thenReturn(false);
 
         BadRequestException ex = assertThrows(BadRequestException.class,
                 () -> service.createAppeal(100L, 1L, "Ly do", null));
@@ -165,6 +173,7 @@ class ScoreAppealServiceTest {
 
         lenient().when(attemptRepository.findByIdAndStudent_Id(1L, 100L)).thenReturn(Optional.of(attempt));
         lenient().when(publicationRepository.findByExam_Id(10L)).thenReturn(Optional.of(publication));
+        lenient().when(resultAccessService.isResultPublished(exam)).thenReturn(false);
 
         BadRequestException ex = assertThrows(BadRequestException.class,
                 () -> service.createAppeal(100L, 1L, "Ly do", null));
@@ -187,6 +196,7 @@ class ScoreAppealServiceTest {
     void createAppealFailsWhenDuplicate() {
         lenient().when(attemptRepository.findByIdAndStudent_Id(1L, 100L)).thenReturn(Optional.of(attempt));
         lenient().when(publicationRepository.findByExam_Id(10L)).thenReturn(Optional.of(publishedPublication()));
+        lenient().when(resultAccessService.isResultPublished(exam)).thenReturn(true);
         lenient().when(appealRepository.existsByAttempt_Id(1L)).thenReturn(true);
 
         BadRequestException ex = assertThrows(BadRequestException.class,
@@ -201,6 +211,65 @@ class ScoreAppealServiceTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> service.createAppeal(100L, 1L, "Ly do", null));
+    }
+
+    @Test
+    void listMyAppealableAttemptsIncludesEveryPublishedAttemptAndExcludesAppealedOnes() {
+        ExamAttempt newerAttempt = new ExamAttempt();
+        newerAttempt.setId(2L);
+        newerAttempt.setExam(exam);
+        newerAttempt.setStudent(student);
+        newerAttempt.setAttemptNumber(2);
+        newerAttempt.setFinalScore(new BigDecimal("5.00"));
+        newerAttempt.setMaxScore(BigDecimal.TEN);
+        newerAttempt.setSubmittedAt(Instant.parse("2026-01-02T10:00:00Z"));
+
+        ExamAttempt ungradedAttempt = new ExamAttempt();
+        ungradedAttempt.setId(3L);
+        ungradedAttempt.setExam(exam);
+        ungradedAttempt.setStudent(student);
+        ungradedAttempt.setSubmittedAt(Instant.parse("2026-01-03T10:00:00Z"));
+
+        Exam unpublishedExam = new Exam();
+        unpublishedExam.setId(11L);
+        unpublishedExam.setTitle("Unpublished Exam");
+        ExamAttempt unpublishedAttempt = new ExamAttempt();
+        unpublishedAttempt.setId(4L);
+        unpublishedAttempt.setExam(unpublishedExam);
+        unpublishedAttempt.setStudent(student);
+        unpublishedAttempt.setAttemptNumber(1);
+        unpublishedAttempt.setFinalScore(new BigDecimal("7.00"));
+        unpublishedAttempt.setMaxScore(BigDecimal.TEN);
+        unpublishedAttempt.setSubmittedAt(Instant.parse("2026-01-04T10:00:00Z"));
+
+        lenient().when(attemptRepository.findAllByStudent_IdOrderByStartedAtDesc(100L))
+                .thenReturn(List.of(newerAttempt, attempt, ungradedAttempt, unpublishedAttempt));
+        lenient().when(resultAccessService.isResultPublished(exam)).thenReturn(true);
+        lenient().when(resultAccessService.isResultPublished(unpublishedExam)).thenReturn(false);
+        lenient().when(appealRepository.existsByAttempt_Id(2L)).thenReturn(false);
+        lenient().when(appealRepository.existsByAttempt_Id(1L)).thenReturn(true);
+
+        var options = service.listMyAppealableAttempts(100L);
+
+        assertEquals(1, options.size());
+        assertEquals(2L, options.get(0).attemptId());
+        assertEquals("Midterm Exam", options.get(0).examTitle());
+        assertEquals(2, options.get(0).attemptNumber());
+    }
+
+    @Test
+    void createAppealAllowsAnImmediatelyReleasedResultWithoutPublicationRecord() {
+        lenient().when(attemptRepository.findByIdAndStudent_Id(1L, 100L)).thenReturn(Optional.of(attempt));
+        lenient().when(publicationRepository.findByExam_Id(10L)).thenReturn(Optional.empty());
+        lenient().when(resultAccessService.isResultPublished(exam)).thenReturn(true);
+        lenient().when(appealRepository.existsByAttempt_Id(1L)).thenReturn(false);
+        lenient().when(appealRepository.save(any(ScoreAppeal.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(userRepository.findActiveUsersByRoleName(anyString())).thenReturn(List.of());
+
+        ScoreAppealDTO result = service.createAppeal(100L, 1L, "Ly do", null);
+
+        assertEquals(ScoreAppealStatus.PENDING, result.status());
+        verify(appealRepository).save(any(ScoreAppeal.class));
     }
 
     @Test

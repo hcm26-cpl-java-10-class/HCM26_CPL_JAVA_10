@@ -1,5 +1,4 @@
 import { scoreAppealApi } from "@/api/features/score-appeal.api";
-import { examApi } from "@/api/features/exam.api";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { SCORE_APPEAL_STATUS_LABEL, type ScoreAppealDTO } from "@/types/features/score-appeal";
+import {
+  SCORE_APPEAL_STATUS_LABEL,
+  type ScoreAppealDTO,
+} from "@/types/features/score-appeal";
 import { formatScore } from "@/utils/examScore";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -39,6 +41,7 @@ export default function MyAppealsPage() {
     const params = new URLSearchParams(window.location.search);
     return params.get("attemptId") ?? "";
   });
+  const [attemptSearch, setAttemptSearch] = useState("");
   const [reason, setReason] = useState("");
   const [requestedScore, setRequestedScore] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -49,53 +52,40 @@ export default function MyAppealsPage() {
     queryFn: scoreAppealApi.getMyAppeals,
   });
 
-  const myScoresQuery = useQuery({
-    queryKey: ["my-exam-scores-for-appeal"],
-    queryFn: examApi.getMyPublishedExamScores,
+  const appealableAttemptsQuery = useQuery({
+    queryKey: ["my-appealable-attempts"],
+    queryFn: scoreAppealApi.getMyAppealableAttempts,
   });
 
-  const appealedAttemptIds = new Set(
-    (myAppealsQuery.data ?? []).map((a) => a.attemptId).filter((v): v is number => v != null)
-  );
-
   const appeals = myAppealsQuery.data ?? [];
-  const scores = myScoresQuery.data ?? [];
-
-  // Attempt co the lay tu query param ?attemptId= (nut "Khiếu nại điểm" ở trang điểm)
-  const selectedScore = scores.find((s) => String(s.attemptId) === attemptIdInput);
-  const selectedScoreNotPublished =
-    attemptIdInput !== "" && selectedScore != null && !selectedScore.resultPublished;
-  const selectedAlreadyAppealed = appealedAttemptIds.has(Number(attemptIdInput));
+  const appealableAttempts = appealableAttemptsQuery.data ?? [];
+  const selectedAttempt = appealableAttempts.find((attempt) => String(attempt.attemptId) === attemptIdInput);
+  const filteredAttempts = appealableAttempts.filter((attempt) =>
+    `${attempt.examTitle} ${attempt.attemptNumber}`.toLocaleLowerCase().includes(attemptSearch.trim().toLocaleLowerCase())
+  );
 
   const createMutation = useMutation({
     mutationFn: () => {
-      const attemptId = Number(attemptIdInput);
-      if (!Number.isFinite(attemptId) || attemptId <= 0) {
-        throw new Error("Attempt ID không hợp lệ.");
+      const attempt = appealableAttempts.find((option) => String(option.attemptId) === attemptIdInput);
+      if (!attempt) {
+        throw new Error("Vui lòng chọn một lần thi đủ điều kiện khiếu nại.");
       }
       if (!reason.trim()) {
         throw new Error("Vui lòng nhập lý do khiếu nại.");
       }
-      if (selectedScore && !selectedScore.resultPublished) {
-        throw new Error(
-          "Kết quả bài thi chưa được giáo viên công bố. Bạn có thể khiếu nại sau khi kết quả được công bố.",
-        );
-      }
-      if (selectedAlreadyAppealed) {
-        throw new Error("Bạn đã gửi khiếu nại cho lần làm bài này rồi.");
-      }
-      return scoreAppealApi.create(attemptId, {
+      return scoreAppealApi.create(attempt.attemptId, {
         reason: reason.trim(),
         requestedScore: requestedScore === "" ? undefined : Number(requestedScore),
       });
     },
     onSuccess: () => {
       setAttemptIdInput("");
+      setAttemptSearch("");
       setReason("");
       setRequestedScore("");
       void queryClient.invalidateQueries({ queryKey: ["my-appeals"] });
       void queryClient.invalidateQueries({ queryKey: ["my-appeals-for-scores"] });
-      void queryClient.invalidateQueries({ queryKey: ["my-exam-scores-for-appeal"] });
+      void queryClient.invalidateQueries({ queryKey: ["my-appealable-attempts"] });
       void queryClient.invalidateQueries({ queryKey: ["my-exam-scores"] });
       toast.success("Đã gửi khiếu nại thành công");
     },
@@ -105,7 +95,7 @@ export default function MyAppealsPage() {
     },
   });
 
-  const isLoading = myAppealsQuery.isLoading;
+  const isLoading = myAppealsQuery.isLoading || appealableAttemptsQuery.isLoading;
 
   return (
     <MainLayout pathName={{ "my-appeals": "Khiếu nại điểm" }}>
@@ -122,16 +112,32 @@ export default function MyAppealsPage() {
             <CardTitle className="text-base">Gửi khiếu nại mới</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 md:grid-cols-2">
               <label className="grid gap-1.5 text-sm font-medium">
-                Attempt ID
+                Tìm bài thi
                 <Input
-                  type="number"
-                  min={1}
-                  placeholder="e.g. 12"
+                  type="search"
+                  placeholder="Nhập tên bài thi..."
+                  value={attemptSearch}
+                  onChange={(e) => setAttemptSearch(e.target.value)}
+                  disabled={appealableAttemptsQuery.isLoading || appealableAttemptsQuery.isError}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Chọn lần thi
+                <select
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={attemptIdInput}
                   onChange={(e) => setAttemptIdInput(e.target.value)}
-                />
+                  disabled={appealableAttemptsQuery.isLoading || appealableAttemptsQuery.isError}
+                >
+                  <option value="">Chọn bài thi đã có điểm công bố</option>
+                  {filteredAttempts.map((attempt) => (
+                    <option key={attempt.attemptId} value={attempt.attemptId}>
+                      {attempt.examTitle} · Lần {attempt.attemptNumber} · {formatScore(attempt.score)}/{formatScore(attempt.maxScore)}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="grid gap-1.5 text-sm font-medium">
                 Điểm đề nghị (không bắt buộc)
@@ -149,20 +155,28 @@ export default function MyAppealsPage() {
                   className="w-full"
                   disabled={
                     createMutation.isPending ||
-                    !attemptIdInput ||
+                    !selectedAttempt ||
                     !reason.trim() ||
-                    selectedAlreadyAppealed
+                    appealableAttemptsQuery.isError
                   }
                   onClick={() => createMutation.mutate()}
                 >
-                  {createMutation.isPending
-                    ? "Đang gửi..."
-                    : selectedAlreadyAppealed
-                      ? "Đã khiếu nại lần này"
-                      : "Gửi khiếu nại"}
+                  {createMutation.isPending ? "Đang gửi..." : "Gửi khiếu nại"}
                 </Button>
               </div>
             </div>
+
+            {appealableAttemptsQuery.isError && (
+              <p className="text-sm text-destructive">Không thể tải các lần thi đủ điều kiện khiếu nại.</p>
+            )}
+            {!appealableAttemptsQuery.isLoading && !appealableAttemptsQuery.isError && appealableAttempts.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                Chưa có lần thi nào đủ điều kiện. Bài thi cần được chấm và công bố kết quả trước khi khiếu nại.
+              </p>
+            )}
+            {attemptSearch.trim() && filteredAttempts.length === 0 && appealableAttempts.length > 0 && (
+              <p className="text-sm text-muted-foreground">Không tìm thấy bài thi phù hợp.</p>
+            )}
 
             <label className="grid gap-1.5 text-sm font-medium">
               Lý do khiếu nại
@@ -174,23 +188,18 @@ export default function MyAppealsPage() {
               />
             </label>
 
-            {selectedScore && (
+            {selectedAttempt && (
               <div className="rounded-md border bg-muted/40 p-3 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Bài thi</span>
-                  <span className="font-medium">{selectedScore.examTitle}</span>
+                  <span className="font-medium">{selectedAttempt.examTitle}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Điểm hiện tại</span>
                   <span className="font-medium">
-                    {formatScore(selectedScore.finalScore ?? 0)}/{formatScore(selectedScore.maxScore ?? 10)}
+                    {formatScore(selectedAttempt.score)}/{formatScore(selectedAttempt.maxScore)}
                   </span>
                 </div>
-                {selectedScoreNotPublished && (
-                  <p className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-                    Kết quả bài thi chưa được công bố. Bạn chỉ có thể khiếu nại sau khi giáo viên công bố kết quả.
-                  </p>
-                )}
               </div>
             )}
           </CardContent>

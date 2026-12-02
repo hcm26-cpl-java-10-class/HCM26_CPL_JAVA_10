@@ -5,6 +5,7 @@ import type {
 } from "@/api/exam.api";
 import type {
   ScoreAppealAdjustmentDTO,
+  ScoreAppealAttemptOption,
   ScoreAppealCreateRequest,
   ScoreAppealDTO,
   ScoreAppealReviewRequest,
@@ -20,6 +21,12 @@ export const scoreAppealApi = {
   },
   getMyAppeals: async (): Promise<ScoreAppealDTO[]> => {
     const response = await axiosInstance.get<ScoreAppealDTO[]>("/exams/appeals/my");
+    return response.data;
+  },
+  getMyAppealableAttempts: async (): Promise<ScoreAppealAttemptOption[]> => {
+    const response = await axiosInstance.get<ScoreAppealAttemptOption[]>(
+      "/exams/appeals/eligible-attempts"
+    );
     return response.data;
   },
   getAll: async (): Promise<ScoreAppealDTO[]> => {

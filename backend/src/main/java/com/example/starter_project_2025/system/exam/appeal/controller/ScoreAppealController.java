@@ -6,6 +6,7 @@ import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttempt;
 import com.example.starter_project_2025.system.exam.attempt.dto.AttemptSubmissionDTO;
 import com.example.starter_project_2025.system.exam.integrity.dto.ExamIntegrityReportDTO;
 import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealAdjustmentDTO;
+import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealAttemptOptionDTO;
 import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealCreateRequest;
 import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealDTO;
 import com.example.starter_project_2025.system.exam.appeal.dto.ScoreAppealReviewRequest;
@@ -62,6 +63,15 @@ public class ScoreAppealController {
     public ResponseEntity<List<ScoreAppealDTO>> listMine(
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(scoreAppealService.listMyAppeals(principal.getUser().getId()));
+    }
+
+    /** Cac lan thi hoc sinh co the gui khieu nai. */
+    @GetMapping("/appeals/eligible-attempts")
+    @PreAuthorize("hasAuthority('SCORE_APPEAL_CREATE') or hasAuthority('SCORE_APPEAL_VIEW_OWN')")
+    public ResponseEntity<List<ScoreAppealAttemptOptionDTO>> listMyAppealableAttempts(
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(
+                scoreAppealService.listMyAppealableAttempts(principal.getUser().getId()));
     }
 
     /** Danh sach tat ca khieng nai cho giao vien / admin. */
