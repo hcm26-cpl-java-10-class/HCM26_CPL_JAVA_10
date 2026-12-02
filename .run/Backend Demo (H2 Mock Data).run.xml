@@ -8,7 +8,7 @@
       <env name="DB_PASSWORD" value="" />
       <env name="DB_DDL_AUTO" value="update" />
       <env name="SERVER_PORT" value="8080" />
-      <env name="SPRING_PROFILES_ACTIVE" value="milestone-mock" />
+      <env name="SPRING_PROFILES_ACTIVE" value="local,milestone-mock" />
       <env name="WORKSPACE_DEMO_ENABLED" value="true" />
       <env name="APP_SEED_BOARD_ENABLED" value="true" />
       <env name="TEAM_ALLOCATION_DEMO_SEED_ENABLED" value="true" />

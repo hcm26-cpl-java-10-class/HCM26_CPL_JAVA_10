@@ -160,6 +160,7 @@ public class User extends BaseEntity {
 
     @Builder.Default
     @Column(name = "failed_login_lockout_total", nullable = false)
+    @ColumnDefault("0")
     Integer failedLoginLockoutTotal = 0;
 
     @Column(name = "failed_login_window_started_at")
