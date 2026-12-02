@@ -32,14 +32,52 @@ public class ScopeAuthorizationService {
     }
 
     @Transactional(readOnly = true)
+    public boolean canManageTeamMentor(
+            Authentication authentication,
+            TrainingClass trainingClass
+    ) {
+        return canManageClass(authentication, trainingClass,
+                "PEO_TEAM_ALLOCATE", "PRJ_WORKSPACE_MANAGE");
+    }
+
+    @Transactional(readOnly = true)
     public void assertCanManageTeamMentor(
             Authentication authentication,
             TrainingClass trainingClass
     ) {
-        if (!canManageClass(authentication, trainingClass,
-                "PEO_TEAM_ALLOCATE", "PRJ_WORKSPACE_MANAGE")) {
+        if (!canManageTeamMentor(authentication, trainingClass)) {
             throw new AccessDeniedException("User is outside the class data scope");
         }
+    }
+
+    /**
+     * A course teacher holding {@code TEAM_UPDATE} may suggest/update team roles
+     * for the team they mentor or for a class they are responsible for.
+     * Program Manager and assigned Mentor flows keep using
+     * {@link #assertCanManageTeamMentor(Authentication, TrainingClass)}.
+     */
+    @Transactional(readOnly = true)
+    public boolean canManageTeamRolesAsTeacher(
+            Authentication authentication,
+            TrainingClass trainingClass,
+            Long assignedMentorId
+    ) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof UserPrincipal principal)) {
+            return false;
+        }
+        boolean hasTeamUpdate = authentication.getAuthorities().stream()
+                .anyMatch(authority -> "TEAM_UPDATE".equals(authority.getAuthority()));
+        if (!hasTeamUpdate) {
+            return false;
+        }
+        Long userId = principal.getUser().getId();
+        if (userId == null) {
+            return false;
+        }
+        if (userId.equals(assignedMentorId) || userId.equals(trainingClass.getMentorId())) {
+            return true;
+        }
+        return inClassScope(userId, trainingClass);
     }
 
     /** ADMIN is the legacy Program Manager persona and is limited to its tenant. */
@@ -100,24 +138,33 @@ public class ScopeAuthorizationService {
         }
 
         Long userId = principal.getUser().getId();
+
+        return inClassScope(userId, trainingClass);
+    }
+
+    /**
+     * Data scope of the class/program/cohort/tenant or an active class staff
+     * assignment (program manager, class admin, mentor or trainer).
+     */
+    private boolean inClassScope(Long userId, TrainingClass trainingClass) {
         Long tenantId = trainingClass.getTenantId();
-
-        boolean hasDataScope =
-                hasScope(userId, tenantId, UserScopeType.TENANT, tenantId)
-                        || hasScope(userId, tenantId, UserScopeType.PROGRAM, trainingClass.getProgramId())
-                        || (trainingClass.getCohortId() != null
+        return hasScope(userId, tenantId, UserScopeType.TENANT, tenantId)
+                || hasScope(userId, tenantId, UserScopeType.PROGRAM, trainingClass.getProgramId())
+                || (trainingClass.getCohortId() != null
                         && hasScope(userId, tenantId, UserScopeType.COHORT, trainingClass.getCohortId()))
-                        || hasScope(userId, tenantId, UserScopeType.CLASS, trainingClass.getId());
+                || hasScope(userId, tenantId, UserScopeType.CLASS, trainingClass.getId())
+                || isClassStaff(userId, trainingClass.getId());
+    }
 
-        boolean assignedToClass =
-                classStaffAssignmentRepository.existsByTrainingClass_IdAndUser_IdAndRoleTypeAndIsActiveTrue(
-                        trainingClass.getId(), userId, ClassStaffRoleType.PROGRAM_MANAGER)
-                        || classStaffAssignmentRepository.existsByTrainingClass_IdAndUser_IdAndRoleTypeAndIsActiveTrue(
-                        trainingClass.getId(), userId, ClassStaffRoleType.CLASS_ADMIN)
-                        || classStaffAssignmentRepository.existsByTrainingClass_IdAndUser_IdAndRoleTypeAndIsActiveTrue(
-                        trainingClass.getId(), userId, ClassStaffRoleType.MENTOR);
-
-        return hasDataScope || assignedToClass;
+    private boolean isClassStaff(Long userId, Long classId) {
+        return classStaffAssignmentRepository.existsByTrainingClass_IdAndUser_IdAndRoleTypeAndIsActiveTrue(
+                        classId, userId, ClassStaffRoleType.PROGRAM_MANAGER)
+                || classStaffAssignmentRepository.existsByTrainingClass_IdAndUser_IdAndRoleTypeAndIsActiveTrue(
+                        classId, userId, ClassStaffRoleType.CLASS_ADMIN)
+                || classStaffAssignmentRepository.existsByTrainingClass_IdAndUser_IdAndRoleTypeAndIsActiveTrue(
+                        classId, userId, ClassStaffRoleType.MENTOR)
+                || classStaffAssignmentRepository.existsByTrainingClass_IdAndUser_IdAndRoleTypeAndIsActiveTrue(
+                        classId, userId, ClassStaffRoleType.TRAINER);
     }
 
     private boolean hasScope(

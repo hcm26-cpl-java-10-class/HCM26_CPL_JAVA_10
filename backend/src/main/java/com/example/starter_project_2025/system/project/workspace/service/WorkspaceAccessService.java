@@ -130,6 +130,8 @@ public class WorkspaceAccessService {
                 || "ADMIN".equals(role.getName())
                 || "PO".equals(role.getName())));
         return admin || (team.getAssignedMentorId() != null && team.getAssignedMentorId().equals(user.getId()))
+                || (team.getTrainingClass() != null && user.getId() != null
+                        && user.getId().equals(team.getTrainingClass().getMentorId()))
                 || members.existsActiveMembership(
                         team.getId(), team.getTrainingClass().getId(), user.getId(),
                         com.example.starter_project_2025.system.project.trainingclass.ClassMemberStatus.ACTIVE)

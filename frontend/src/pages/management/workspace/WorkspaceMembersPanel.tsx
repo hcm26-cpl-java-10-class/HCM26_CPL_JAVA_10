@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { getWorkspaceError } from "./workspace.shared";
 import { WorkspaceSectionState } from "./WorkspaceSectionState";
+import { WorkspaceRoleDialog } from "./WorkspaceRoleDialog";
 
 type MemberRole = WorkspaceMember["roles"][number];
 type RoleFilter = "all" | "unassigned" | MemberRole;
@@ -68,6 +69,7 @@ export function WorkspaceMembersPanel({ workspaceId, teamId, classId, allocation
   const [sort, setSort] = useState<MemberSort>("allocation");
   const [page, setPage] = useState(1);
   const [selectedMember, setSelectedMember] = useState<WorkspaceMember | null>(null);
+  const [roleDialogOpen, setRoleDialogOpen] = useState(false);
   const query = useQuery<WorkspaceMember[]>({
     queryKey: ["workspace-members", workspaceId, user.email, activeRole],
     queryFn: ({ signal }) => workspaceApi.getMembers(workspaceId, signal),
@@ -100,6 +102,9 @@ export function WorkspaceMembersPanel({ workspaceId, teamId, classId, allocation
   const activeFilters = Number(!!search.trim()) + Number(roleFilter !== "all") + Number(sort !== "allocation");
   const loading = query.isFetching || query.isLoading;
   const canOpenAllocation = hasPermission("PEO_TEAM_ALLOCATE") || hasPermission("PRJ_WORKSPACE_MANAGE");
+  const canSuggestRoles = hasPermission("TEAM_UPDATE")
+    && Number.isSafeInteger(classId) && classId > 0
+    && Number.isSafeInteger(allocationSessionId) && allocationSessionId > 0;
   const allocationUrl = `/team-allocation/classes/${classId}/setup?sessionId=${allocationSessionId}&teamId=${teamId}`;
   const detail = selectedMember && !loading && !query.isError && members.includes(selectedMember) ? selectedMember : null;
   function resetFilters() { setSearch(""); setRoleFilter("all"); setSort("allocation"); setPage(1); }
@@ -115,6 +120,7 @@ export function WorkspaceMembersPanel({ workspaceId, teamId, classId, allocation
             <div className="flex flex-wrap items-center gap-2.5"><CardTitle className="text-base font-bold leading-6 sm:text-lg">Danh sách thành viên</CardTitle>{!loading && !query.isError && <Badge variant="outline" className="rounded-full border-blue-200 bg-blue-50 px-2.5 text-xs font-medium text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-400">{members.length} thành viên</Badge>}</div>
             <CardDescription className="text-xs leading-5">Thành viên và vai trò được đồng bộ từ phân bổ dự án (Project Team Allocation).</CardDescription>
           </div>
+          {canSuggestRoles && <Button variant="outline" size="sm" className="text-xs" onClick={() => setRoleDialogOpen(true)}>Gợi ý vai trò</Button>}
           {canOpenAllocation && <Button asChild variant="outline" size="sm" className="text-xs"><Link to={allocationUrl}>Mở phân bổ nhóm<ArrowUpRight className="size-3.5" /></Link></Button>}
         </div>
       </CardHeader>
@@ -175,5 +181,13 @@ export function WorkspaceMembersPanel({ workspaceId, teamId, classId, allocation
         <DialogFooter>{canOpenAllocation && <Button type="button" asChild variant="outline" size="sm"><Link to={allocationUrl}>Mở phân bổ nhóm<ArrowUpRight className="size-3.5" /></Link></Button>}<Button type="button" size="sm" className="border border-transparent bg-black text-white hover:bg-black/85 dark:border-slate-600" onClick={() => setSelectedMember(null)}>Đóng</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+    <WorkspaceRoleDialog
+      open={roleDialogOpen}
+      onOpenChange={setRoleDialogOpen}
+      workspaceId={workspaceId}
+      classId={classId}
+      allocationSessionId={allocationSessionId}
+      teamId={teamId}
+    />
   </>;
 }

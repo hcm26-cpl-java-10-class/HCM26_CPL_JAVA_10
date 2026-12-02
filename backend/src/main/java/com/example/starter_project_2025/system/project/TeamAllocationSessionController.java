@@ -121,7 +121,7 @@ public class TeamAllocationSessionController {
     }
 
     @GetMapping("/{sessionId}/teams")
-    @PreAuthorize("hasAnyAuthority('PEO_TEAM_ALLOCATE', 'PRJ_WORKSPACE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PEO_TEAM_ALLOCATE', 'PRJ_WORKSPACE_MANAGE', 'TEAM_UPDATE')")
     public BatchSaveDraftResponse getTeams(
             @PathVariable Long classId,
             @PathVariable Long sessionId,
@@ -227,7 +227,7 @@ public class TeamAllocationSessionController {
     }
 
     @PutMapping("/{sessionId}/teams/{teamId}/roles")
-    @PreAuthorize("hasAnyAuthority('PEO_TEAM_ALLOCATE', 'PRJ_WORKSPACE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PEO_TEAM_ALLOCATE', 'PRJ_WORKSPACE_MANAGE', 'TEAM_UPDATE')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void updateTeamRoles(
             @PathVariable Long classId,
