@@ -1,8 +1,9 @@
 import type { CodeRunRequest, CodeRunResponse, CodeTestRun, ExamAttemptQuestion } from '@/api/exam.api';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import axios from 'axios';
-import { ArrowLeft, CheckCircle2, Play, Save, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronDown, ChevronUp, Play, Plus, Save, Trash2, XCircle } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
@@ -44,7 +45,7 @@ function runErrorMessage(error: unknown): string {
 
 function ResultRow({ label, run }: { label: string; run: CodeTestRun }) {
     return (
-        <div className={`rounded-md border p-2 text-xs ${run.passed ? 'border-green-300 bg-green-50/60 dark:bg-green-950/20' : 'border-red-300 bg-red-50/60 dark:bg-red-950/20'}`}>
+        <div className={`max-h-56 h-full max-h-56 w-72 shrink-0 overflow-auto rounded-md border p-3 text-xs ${run.passed ? 'border-green-300 bg-green-50/60 dark:bg-green-950/20' : 'border-red-300 bg-red-50/60 dark:bg-red-950/20'}`}>
             <div className="flex items-center gap-2 font-medium">
                 {run.passed ? <CheckCircle2 className="h-4 w-4 text-green-600" /> : <XCircle className="h-4 w-4 text-red-600" />}
                 {label}: {STATUS_LABEL[run.status] ?? run.status}
@@ -54,25 +55,28 @@ function ResultRow({ label, run }: { label: string; run: CodeTestRun }) {
                 {run.expected != null && run.expected !== '' && <div>Mong đợi: {run.expected}</div>}
                 {run.actual != null && <div>Kết quả: {run.actual}</div>}
             </div>
-            {run.error && <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-red-700 dark:text-red-400">{run.error}</pre>}
+            {run.error && <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap font-mono text-red-700 dark:text-red-400">{run.error}</pre>}
         </div>
     );
 }
 
 export function CodingWorkspace({
-    question, index, value, saved, isSaving, hasSaveError, timerBox, notice,
-    onChange, onSave, onBack, onRetry, onRun,
-}: CodingWorkspaceProps) {
+                                    question, index, value, saved, isSaving, hasSaveError, timerBox, notice,
+                                    onChange, onSave, onBack, onRetry, onRun,
+                                }: CodingWorkspaceProps) {
     const spec = question.code;
     const starter = spec?.starterCode ?? '';
     const code = value && value.length > 0 ? value : starter;
     const params = spec?.params ?? [];
-    const [customInputs, setCustomInputs] = useState<string[]>(() => params.map(() => ''));
-    const [useCustom, setUseCustom] = useState(false);
+    const [customTests, setCustomTests] = useState<string[][]>([]);
+    const [draft, setDraft] = useState<string[]>(() => params.map(() => ''));
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [resultsOpen, setResultsOpen] = useState(true);
     const [running, setRunning] = useState(false);
     const [result, setResult] = useState<CodeRunResponse | null>(null);
     const [runError, setRunError] = useState<string | null>(null);
-    const runs = result ? [...result.tests, ...(result.custom ? [result.custom] : [])] : [];
+    const customRuns = result ? (result.customs ?? (result.custom ? [result.custom] : [])) : [];
+    const runs = result ? [...result.tests, ...customRuns] : [];
     const allInfra = runs.length > 0 && runs.every((t) => t.status === 'INFRA_ERROR');
     const infraFailed = runs.some((t) => t.status === 'INFRA_ERROR');
 
@@ -82,6 +86,15 @@ export function CodingWorkspace({
 
     const gutterRef = useRef<HTMLDivElement>(null);
     const lineCount = code.split('\n').length;
+
+    const addCustomTest = () => {
+        if (draft.some((v) => v.trim() === '')) {
+            toast.error('Nhập đủ giá trị cho tất cả tham số.');
+            return;
+        }
+        setCustomTests((prev) => [...prev, draft.map((v) => v.trim())]);
+        setDraft(params.map(() => ''));
+    };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         const el = event.currentTarget;
@@ -146,19 +159,16 @@ export function CodingWorkspace({
             toast.error('Hãy nhập code trước khi chạy.');
             return;
         }
-        if (useCustom && customInputs.some((v) => v.trim() === '')) {
-            toast.error('Nhập đủ giá trị cho tất cả tham số của test tự chọn.');
-            return;
-        }
         setRunning(true);
         setRunError(null);
         try {
             const response = await onRun({
                 questionId: question.id,
                 code,
-                customInputs: useCustom ? customInputs : null,
+                customTests: customTests.length > 0 ? customTests : null,
             });
             setResult(response);
+            setResultsOpen(true);
         } catch (error) {
             setResult(null);
             setRunError(runErrorMessage(error));
@@ -168,7 +178,7 @@ export function CodingWorkspace({
     };
 
     return (
-        <main className="flex h-[calc(100dvh-10rem)] w-full flex-col gap-4 overflow-hidden">
+        <main className="flex h-[calc(100dvh-3rem)] w-full flex-col gap-4 overflow-hidden">
             {notice}
             <header className="flex shrink-0 flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -181,12 +191,20 @@ export function CodingWorkspace({
                     {saved && <span className="font-medium text-green-600">Saved</span>}
                     {isSaving && <span>Saving...</span>}
                 </div>
-                <Button
-                    onClick={onSave}
-                    className={saved ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}
-                >
-                    <Save className="mr-1 h-4 w-4" /> {saved ? 'Saved' : 'Save Answer'}
-                </Button>
+                <div className="flex items-center gap-2">
+                    <Button type="button" variant="outline" onClick={() => setDialogOpen(true)}>
+                        <Plus className="mr-1 h-4 w-4" /> Add more test case{customTests.length > 0 ? ` (${customTests.length})` : ''}
+                    </Button>
+                    <Button type="button" variant="secondary" onClick={() => void run()} disabled={running}>
+                        <Play className="mr-1 h-4 w-4" /> {running ? 'Đang chạy...' : 'Run (Ctrl+Enter)'}
+                    </Button>
+                    <Button
+                        onClick={onSave}
+                        className={saved ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}
+                    >
+                        <Save className="mr-1 h-4 w-4" /> {saved ? 'Saved' : 'Save Answer'}
+                    </Button>
+                </div>
             </header>
 
             {hasSaveError && (
@@ -263,59 +281,116 @@ export function CodingWorkspace({
                         />
                     </div>
 
-                    <div className="flex shrink-0 flex-col gap-2">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <Button type="button" onClick={() => void run()} disabled={running}>
-                                <Play className="mr-1 h-4 w-4" /> {running ? 'Đang chạy...' : 'Run (Ctrl+Enter)'}
-                            </Button>
-                            <label className="flex items-center gap-2 text-sm">
-                                <input type="checkbox" checked={useCustom} onChange={(e) => setUseCustom(e.target.checked)} />
-                                Thêm test tự nhập (không tính điểm)
-                            </label>
-                            <span className="text-xs text-muted-foreground">Run chỉ chạy các ví dụ ở bên trái; điểm được chấm khi nộp bài.</span>
-                        </div>
-                        {useCustom && (
-                            <div className="grid gap-2 md:grid-cols-2">
-                                {params.map((p, k) => (
-                                    <div key={k} className="grid gap-1">
-                                        <span className="text-xs text-muted-foreground">{p.name} ({p.type})</span>
-                                        <Input
-                                            aria-label={`Custom ${p.name}`}
-                                            value={customInputs[k] ?? ''}
-                                            onChange={(e) =>
-                                                setCustomInputs((prev) => prev.map((v, j) => (j === k ? e.target.value : v)))
-                                            }
-                                        />
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                        {(runError || infraFailed) && (
-                            <div
-                                role="alert"
-                                className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
-                            >
-                                <span className="min-w-0 flex-1">
-                                    <strong>{runError ? 'Could not run your code.' : 'The code judge is busy or not responding.'}</strong>{' '}
-                                    {runError ?? 'This is not a problem with your code.'} Your code is still saved. Please try again in a few seconds.
-                                </span>
-                                <Button type="button" size="sm" variant="outline" onClick={() => void run()} disabled={running}>
-                                    Try again
-                                </Button>
-                            </div>
-                        )}
-                        {result && !allInfra && (
-                            <div className="grid max-h-48 gap-2 overflow-auto">
-                                <p className="text-xs font-medium">Ví dụ đạt: {result.passed}/{result.total}</p>
-                                {result.tests.map((t) => (
-                                    <ResultRow key={t.index} label={`Ví dụ ${t.index + 1}`} run={t} />
-                                ))}
-                                {result.custom && <ResultRow label="Test tự nhập" run={result.custom} />}
-                            </div>
-                        )}
-                    </div>
                 </section>
             </div>
+            {(runError || infraFailed) && (
+                <div
+                    role="alert"
+                    className="flex shrink-0 flex-wrap items-center gap-3 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+                >
+                        <span className="min-w-0 flex-1">
+                            <strong>{runError ? 'Could not run your code.' : 'The code judge is busy or not responding.'}</strong>{' '}
+                            {runError ?? 'This is not a problem with your code.'} Your code is still saved. Please try again in a few seconds.
+                        </span>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void run()} disabled={running}>
+                        Try again
+                    </Button>
+                </div>
+            )}
+            {!allInfra && (
+                <section className="flex shrink-0 flex-col gap-2 rounded-xl border p-3">
+                    <div className="flex shrink-0 items-center justify-between gap-2">
+                        <p className="text-xs font-medium">
+                            {result ? `Ví dụ đạt: ${result.passed}/${result.total}` : 'Kết quả test case'}
+                        </p>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-expanded={resultsOpen}
+                            onClick={() => setResultsOpen((open) => !open)}
+                        >
+                            {resultsOpen ? <ChevronDown className="mr-1 h-4 w-4" /> : <ChevronUp className="mr-1 h-4 w-4" />}
+                            {resultsOpen ? 'Ẩn test case' : 'Hiện test case'}
+                        </Button>
+                    </div>
+                    {resultsOpen && !result && (
+                        <p className="py-3 text-center text-sm text-muted-foreground">
+                            Chưa chạy test case nào. Bấm Run (Ctrl+Enter) để chạy các ví dụ và test bạn đã thêm.
+                        </p>
+                    )}
+                    {resultsOpen && result && <div className="flex items-stretch gap-3 overflow-x-auto pb-1">
+                        {result.tests.map((t) => (
+                            <ResultRow key={t.index} label={`Ví dụ ${t.index + 1}`} run={t} />
+                        ))}
+                        {customRuns.map((t, i) => (
+                            <ResultRow key={`custom-${i}`} label={`Test tự nhập ${i + 1}`} run={t} />
+                        ))}
+                    </div>}
+                </section>
+            )}
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogContent className="max-h-[85dvh] overflow-auto sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Add more test case</DialogTitle>
+                        <DialogDescription>
+                            Nhập giá trị cho từng tham số rồi bấm Add. Bạn có thể thêm bao nhiêu test tùy ý; chúng chỉ để thử code, không tính điểm.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-3">
+                        {params.map((p, k) => (
+                            <div key={k} className="grid gap-1">
+                                <span className="text-xs text-muted-foreground">{p.name} ({p.type})</span>
+                                <Input
+                                    aria-label={`Custom ${p.name}`}
+                                    value={draft[k] ?? ''}
+                                    onChange={(e) => setDraft((prev) => prev.map((v, j) => (j === k ? e.target.value : v)))}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            addCustomTest();
+                                        }
+                                    }}
+                                />
+                            </div>
+                        ))}
+                        <Button type="button" onClick={addCustomTest}>
+                            <Plus className="mr-1 h-4 w-4" /> Add test case
+                        </Button>
+                    </div>
+                    {customTests.length > 0 && (
+                        <div className="grid gap-2">
+                            <p className="text-sm font-medium">Test cases đã thêm ({customTests.length})</p>
+                            {customTests.map((inputs, i) => (
+                                <div key={i} className="flex items-center justify-between gap-2 rounded-md border p-2 font-mono text-xs">
+                                    <span className="min-w-0 truncate">#{i + 1}: {inputs.join(' | ')}</span>
+                                    <Button
+                                        type="button"
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={`Remove test case ${i + 1}`}
+                                        onClick={() => setCustomTests((prev) => prev.filter((_, j) => j !== i))}
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Close</Button>
+                        <Button
+                            type="button"
+                            onClick={() => {
+                                setDialogOpen(false);
+                                void run();
+                            }}
+                        >
+                            <Play className="mr-1 h-4 w-4" /> Run now
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </main>
     );
 }

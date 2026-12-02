@@ -271,6 +271,8 @@ export interface CodeRunRequest {
     questionId: number;
     code: string;
     customInputs?: string[] | null;
+    /** Nhiều test tự nhập, mỗi phần tử là một bộ đầu vào. */
+    customTests?: string[][] | null;
 }
 
 export interface CodeTestRun {
@@ -286,6 +288,7 @@ export interface CodeTestRun {
 export interface CodeRunResponse {
     tests: CodeTestRun[];
     custom: CodeTestRun | null;
+    customs?: CodeTestRun[];
     passed: number;
     total: number;
 }

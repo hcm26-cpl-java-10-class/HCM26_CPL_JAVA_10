@@ -721,7 +721,7 @@ export default function StudentExamTakingPage() {
                 focusMode
             >
                 {timeUpOverlay}
-{confirmOverlay}
+                {confirmOverlay}
                 <CodingWorkspace
                     key={currentCode.id}
                     question={currentCode}
@@ -749,7 +749,7 @@ export default function StudentExamTakingPage() {
             focusMode={!isFinished}
         >
             {timeUpOverlay}
-{confirmOverlay}
+            {confirmOverlay}
             <main className="flex w-full flex-col gap-5">
                 {!isFinished && pinnedBar}
                 {!isFinished && <ExamIntegrityNotice config={attempt.integrity} state={integrity} />}
@@ -767,116 +767,116 @@ export default function StudentExamTakingPage() {
                 )}
                 {/* Timer + Questions Navigation noi tren noi dung; chua cho deu 2 ben de cau hoi luon nam giua. */}
                 <div className="w-full lg:px-[12.5rem]">
-                <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-                    <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
-                        <div>
-                            <p className="text-sm text-muted-foreground">Exam</p>
-                            <h1 className="mt-1 text-2xl font-semibold">{attempt.title}</h1>
-                            <p className="mt-2 text-sm text-muted-foreground">
-                                Attempt #{attempt.attemptNumber} · Duration: {attempt.durationMinutes} mins · Max Score: {formatScore(attempt.maxScore ?? 10)}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                                Official Deadline: {attempt.officialDeadlineAt
-                                ? new Date(attempt.officialDeadlineAt).toLocaleString()
-                                : 'Based on exam duration'}
-                                {attempt.officialDeadlineAt && attempt.deadlineAt !== attempt.officialDeadlineAt
-                                    ? ` · Extended Deadline: ${new Date(attempt.deadlineAt).toLocaleString()}`
-                                    : ''}
-                            </p>
-                        </div>
-                    </header>
-
-                    {isFinished ? (
-                        <section className="rounded-xl border p-6">
-                            <h2 className="text-xl font-semibold">
-                                {attempt.status === 'EXPIRED' && 'Time is up — Exam auto-submitted'}
-                                {attempt.status === 'PENDING_REVIEW' && 'Submitted — Pending essay review'}
-                                {attempt.status === 'SUBMITTED' && 'Exam Completed'}
-                            </h2>
-                            {isResultPublished ? (
-                                <>
-                                    <p className="mt-3 text-lg">
-                                        {attempt.finalScore == null
-                                            ? `Provisional Score: ${formatScore(attempt.provisionalScore ?? attempt.objectiveScore ?? 0)}/${formatScore(attempt.maxScore ?? 10)} (essay and coding answers that are still being graded count as 0)`
-                                            : `Score: ${formatScore(attempt.finalScore)}/${formatScore(attempt.maxScore ?? 10)}`}
-                                    </p>
-                                    {attempt.status === 'EXPIRED' && (
-                                        <p className="mt-2 text-sm text-muted-foreground">
-                                            Exam time has ended. Only answers provided before the deadline were graded.
-                                        </p>
-                                    )}
-                                    {attempt.bestScore != null && (
-                                        <p className="mt-2 text-sm font-medium text-emerald-700">
-                                            Highest Score: {formatScore(attempt.bestScore)}/{formatScore(attempt.maxScore ?? 10)}
-                                        </p>
-                                    )}
-                                </>
-                            ) : (
-                                <p className="mt-3 text-lg text-amber-700">
-                                    Awaiting publication — your teacher has not released the results yet.
+                    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+                        <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+                            <div>
+                                <p className="text-sm text-muted-foreground">Exam</p>
+                                <h1 className="mt-1 text-2xl font-semibold">{attempt.title}</h1>
+                                <p className="mt-2 text-sm text-muted-foreground">
+                                    Attempt #{attempt.attemptNumber} · Duration: {attempt.durationMinutes} mins · Max Score: {formatScore(attempt.maxScore ?? 10)}
                                 </p>
-                            )}
-                            {attempt.late && (
-                                <p className="mt-2 text-sm text-amber-700">
-                                    Submitted during extended deadline.
-                                    {attempt.latePenaltyPercentApplied != null
-                                        ? ` Applied penalty: -${attempt.latePenaltyPercentApplied}%.`
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Official Deadline: {attempt.officialDeadlineAt
+                                    ? new Date(attempt.officialDeadlineAt).toLocaleString()
+                                    : 'Based on exam duration'}
+                                    {attempt.officialDeadlineAt && attempt.deadlineAt !== attempt.officialDeadlineAt
+                                        ? ` · Extended Deadline: ${new Date(attempt.deadlineAt).toLocaleString()}`
                                         : ''}
                                 </p>
-                            )}
-                            {isResultPublished && attempt.finalScore === null && attempt.status !== 'SUBMITTED' && (
-                                <p className="mt-2 text-sm text-muted-foreground">
-                                    Final score will be updated once grading is finished: coding answers are graded automatically within a few minutes, and essay answers are graded by your teacher.
-                                </p>
-                            )}
-                            <Button className="mt-5 mr-2" variant="outline" onClick={() => navigate(assessmentPreparationPath(examId, returnTo))}>Assessment overview</Button>
-                            <Button className="mt-5" variant="outline" onClick={() => navigate(returnTo)}>
-                                {returnLabel}
-                            </Button>
-                        </section>
-                    ) : (
-                        <>
-                            {codingQuestions.length > 0 && (
-                                <section className="rounded-xl border p-4">
-                                    <h2 className="mb-3 font-semibold">Coding Questions</h2>
-                                    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-                                        {codingQuestions.map((question) => {
-                                            const saved = Boolean(answers[question.id]?.saved);
-                                            return (
-                                                <div key={question.id} className="flex min-w-0 items-center justify-between gap-3 rounded-md border p-3">
-                                                    <div className="min-w-0">
-                                                        <p className="text-sm font-medium">
-                                                            Question {attempt.questions.indexOf(question) + 1}
-                                                            <span className="ml-2 font-normal text-muted-foreground">{formatScore(questionScore(attempt.maxScore, question.points, attempt.totalPoints))} pts</span>
-                                                        </p>
-                                                        <p className="truncate text-sm text-muted-foreground">{question.content}</p>
+                            </div>
+                        </header>
+
+                        {isFinished ? (
+                            <section className="rounded-xl border p-6">
+                                <h2 className="text-xl font-semibold">
+                                    {attempt.status === 'EXPIRED' && 'Time is up — Exam auto-submitted'}
+                                    {attempt.status === 'PENDING_REVIEW' && 'Submitted — Pending essay review'}
+                                    {attempt.status === 'SUBMITTED' && 'Exam Completed'}
+                                </h2>
+                                {isResultPublished ? (
+                                    <>
+                                        <p className="mt-3 text-lg">
+                                            {attempt.finalScore == null
+                                                ? `Provisional Score: ${formatScore(attempt.provisionalScore ?? attempt.objectiveScore ?? 0)}/${formatScore(attempt.maxScore ?? 10)} (essay and coding answers that are still being graded count as 0)`
+                                                : `Score: ${formatScore(attempt.finalScore)}/${formatScore(attempt.maxScore ?? 10)}`}
+                                        </p>
+                                        {attempt.status === 'EXPIRED' && (
+                                            <p className="mt-2 text-sm text-muted-foreground">
+                                                Exam time has ended. Only answers provided before the deadline were graded.
+                                            </p>
+                                        )}
+                                        {attempt.bestScore != null && (
+                                            <p className="mt-2 text-sm font-medium text-emerald-700">
+                                                Highest Score: {formatScore(attempt.bestScore)}/{formatScore(attempt.maxScore ?? 10)}
+                                            </p>
+                                        )}
+                                    </>
+                                ) : (
+                                    <p className="mt-3 text-lg text-amber-700">
+                                        Awaiting publication — your teacher has not released the results yet.
+                                    </p>
+                                )}
+                                {attempt.late && (
+                                    <p className="mt-2 text-sm text-amber-700">
+                                        Submitted during extended deadline.
+                                        {attempt.latePenaltyPercentApplied != null
+                                            ? ` Applied penalty: -${attempt.latePenaltyPercentApplied}%.`
+                                            : ''}
+                                    </p>
+                                )}
+                                {isResultPublished && attempt.finalScore === null && attempt.status !== 'SUBMITTED' && (
+                                    <p className="mt-2 text-sm text-muted-foreground">
+                                        Final score will be updated once grading is finished: coding answers are graded automatically within a few minutes, and essay answers are graded by your teacher.
+                                    </p>
+                                )}
+                                <Button className="mt-5 mr-2" variant="outline" onClick={() => navigate(assessmentPreparationPath(examId, returnTo))}>Assessment overview</Button>
+                                <Button className="mt-5" variant="outline" onClick={() => navigate(returnTo)}>
+                                    {returnLabel}
+                                </Button>
+                            </section>
+                        ) : (
+                            <>
+                                {codingQuestions.length > 0 && (
+                                    <section className="rounded-xl border p-4">
+                                        <h2 className="mb-3 font-semibold">Coding Questions</h2>
+                                        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+                                            {codingQuestions.map((question) => {
+                                                const saved = Boolean(answers[question.id]?.saved);
+                                                return (
+                                                    <div key={question.id} className="flex min-w-0 items-center justify-between gap-3 rounded-md border p-3">
+                                                        <div className="min-w-0">
+                                                            <p className="text-sm font-medium">
+                                                                Question {attempt.questions.indexOf(question) + 1}
+                                                                <span className="ml-2 font-normal text-muted-foreground">{formatScore(questionScore(attempt.maxScore, question.points, attempt.totalPoints))} pts</span>
+                                                            </p>
+                                                            <p className="truncate text-sm text-muted-foreground">{question.content}</p>
+                                                        </div>
+                                                        <div className="flex shrink-0 items-center gap-3">
+                                                            {starButton(question.id, attempt.questions.indexOf(question) + 1)}
+                                                            {saved && <span className="text-sm font-medium text-green-600">Saved</span>}
+                                                            {!saved && hasText(question.id) && <span className="text-sm text-muted-foreground">Drafting</span>}
+                                                            <Button
+                                                                size="sm"
+                                                                className={saved ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}
+                                                                onClick={() => openCode(question.id)}
+                                                            >
+                                                                {saved ? 'Edit Answer' : hasText(question.id) ? 'Continue' : 'Start Answer'}
+                                                            </Button>
+                                                        </div>
                                                     </div>
-                                                    <div className="flex shrink-0 items-center gap-3">
-                                                        {starButton(question.id, attempt.questions.indexOf(question) + 1)}
-                                                        {saved && <span className="text-sm font-medium text-green-600">Saved</span>}
-                                                        {!saved && hasText(question.id) && <span className="text-sm text-muted-foreground">Drafting</span>}
-                                                        <Button
-                                                            size="sm"
-                                                            className={saved ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}
-                                                            onClick={() => openCode(question.id)}
-                                                        >
-                                                            {saved ? 'Edit Answer' : hasText(question.id) ? 'Continue' : 'Start Answer'}
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </section>
-                            )}
+                                                );
+                                            })}
+                                        </div>
+                                    </section>
+                                )}
 
-                            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-                                <span>Your answers are automatically saved as you make changes.</span>
+                                <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+                                    <span>Your answers are automatically saved as you make changes.</span>
 
-                                {isSaving && <span>Saving...</span>}
+                                    {isSaving && <span>Saving...</span>}
 
-                                {hasSaveError && (
-                                    <span role="alert" className="text-destructive">
+                                    {hasSaveError && (
+                                        <span role="alert" className="text-destructive">
                                         Connection problem: some answers have not reached the server. A copy is kept on this device and is sent automatically when the connection returns.
                                         <Button
                                             variant="outline"
@@ -886,123 +886,126 @@ export default function StudentExamTakingPage() {
                                             Retry Saving
                                         </Button>
                                     </span>
-                                )}
-                            </div>
+                                    )}
+                                </div>
 
-                            {attempt.questions.map((question, index) => {
-                                if (question.type === 'CODING') return null;
-                                const answer = answers[question.id] ?? {
-                                    questionId: question.id,
-                                    selectedOptionIds: [],
-                                    textAnswer: null,
-                                };
+                                {attempt.questions.map((question, index) => {
+                                    if (question.type === 'CODING') return null;
+                                    const answer = answers[question.id] ?? {
+                                        questionId: question.id,
+                                        selectedOptionIds: [],
+                                        textAnswer: null,
+                                    };
 
-                                return (
-                                    <section
-                                        key={question.id}
-                                        id={`question-card-${question.id}`}
-                                        className={`rounded-xl border p-5 transition-all ${
-                                            activeId === question.id ? 'ring-2 ring-red-500' : ''
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <h2 className="font-semibold">
-                                                Question {index + 1}
-                                                <span className="ml-2 text-sm font-normal text-muted-foreground">
+                                    return (
+                                        <section
+                                            key={question.id}
+                                            id={`question-card-${question.id}`}
+                                            className={`rounded-xl border p-5 transition-all ${
+                                                activeId === question.id ? 'ring-2 ring-red-500' : ''
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <h2 className="font-semibold">
+                                                    Question {index + 1}
+                                                    <span className="ml-2 text-sm font-normal text-muted-foreground">
                                                     {formatScore(questionScore(attempt.maxScore, question.points, attempt.totalPoints))} pts
                                                 </span>
-                                            </h2>
-                                            {starButton(question.id, index + 1)}
-                                        </div>
-
-                                        <p className="mt-3 whitespace-pre-wrap" style={questionFont.style}>{question.content}</p>
-
-                                        {question.imageUrl?.trim() && (
-                                            <div className="mt-3">
-                                                <img
-                                                    src={question.imageUrl}
-                                                    alt={`Question ${index + 1} image`}
-                                                    className="max-h-64 rounded-md border object-contain shadow-sm"
-                                                />
+                                                </h2>
+                                                {starButton(question.id, index + 1)}
                                             </div>
-                                        )}
 
-                                        {question.type === 'ESSAY' ? (
-                                            <div
-                                                role="button"
-                                                tabIndex={0}
-                                                onClick={() => openEssay(question.id)}
-                                                onKeyDown={(event) => {
-                                                    if (event.key === 'Enter' || event.key === ' ') {
-                                                        event.preventDefault();
-                                                        openEssay(question.id);
-                                                    }
-                                                }}
-                                                className={`mt-4 flex min-h-[3.5rem] cursor-pointer items-center justify-between gap-3 rounded-lg border p-3 transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                                    answer.saved ? 'border-green-600/60 bg-green-600/5' : 'bg-muted/30'
-                                                }`}
-                                            >
+                                            <p className="mt-3 whitespace-pre-wrap" style={questionFont.style}>{question.content}</p>
+
+                                            {question.imageUrl?.trim() && (
+                                                <div className="mt-3">
+                                                    <img
+                                                        src={question.imageUrl}
+                                                        alt={`Question ${index + 1} image`}
+                                                        className="max-h-64 rounded-md border object-contain shadow-sm"
+                                                    />
+                                                </div>
+                                            )}
+
+                                            {question.type === 'ESSAY' ? (
+                                                <div
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onClick={() => openEssay(question.id)}
+                                                    onKeyDown={(event) => {
+                                                        if (event.key === 'Enter' || event.key === ' ') {
+                                                            event.preventDefault();
+                                                            openEssay(question.id);
+                                                        }
+                                                    }}
+                                                    className={`mt-4 flex min-h-[3.5rem] cursor-pointer items-center justify-between gap-3 rounded-lg border p-3 transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                                        answer.saved ? 'border-green-600/60 bg-green-600/5' : 'bg-muted/30'
+                                                    }`}
+                                                >
                                                 <span className="min-w-0 truncate text-sm text-muted-foreground">
                                                     {hasText(question.id)
                                                         ? (answer.textAnswer ?? '').trim()
                                                         : 'Click here to write your answer'}
                                                 </span>
-                                                <span className={`shrink-0 text-xs font-medium ${answer.saved ? 'text-green-600' : 'text-muted-foreground'}`}>
+                                                    <span className={`shrink-0 text-xs font-medium ${answer.saved ? 'text-green-600' : 'text-muted-foreground'}`}>
                                                     {answer.saved ? 'Saved' : hasText(question.id) ? 'Draft' : ''}
                                                 </span>
-                                            </div>
-                                        ) : (
-                                            <div className="mt-4 grid gap-3">
-                                                {question.options.map((option) => {
-                                                    const checked = answer.selectedOptionIds.includes(option.id);
-                                                    const isMulti = question.multiSelect;
-                                                    const inputType = isMulti ? 'checkbox' : 'radio';
-                                                    return (
-                                                        <label
-                                                            key={option.id}
-                                                            className="flex cursor-pointer items-start gap-3 rounded-md border p-3 hover:bg-muted/50"
-                                                        >
-                                                            <input
-                                                                type={inputType}
-                                                                name={`question-${question.id}`}
-                                                                checked={checked}
-                                                                onChange={() => {
-                                                                    const selectedOptionIds = !isMulti
-                                                                        ? [option.id]
-                                                                        : checked
-                                                                            ? answer.selectedOptionIds.filter((id) => id !== option.id)
-                                                                            : [...answer.selectedOptionIds, option.id];
-                                                                    updateAnswer(question.id, { selectedOptionIds });
-                                                                }}
-                                                                disabled={isFinished}
-                                                                className="mt-1"
-                                                            />
-                                                            <div className="flex flex-col gap-2">
-                                                                <span style={questionFont.style}>{option.content}</span>
-                                                                {option.imageUrl?.trim() && (
-                                                                    <img
-                                                                        src={option.imageUrl}
-                                                                        alt=""
-                                                                        className="max-h-40 rounded border object-contain"
-                                                                    />
-                                                                )}
-                                                            </div>
-                                                        </label>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    </section>
-                                );
-                            })}
+                                                </div>
+                                            ) : (
+                                                <div className="mt-4 grid gap-3">
+                                                    {question.options.map((option) => {
+                                                        const checked = answer.selectedOptionIds.includes(option.id);
+                                                        const isMulti = question.multiSelect;
+                                                        const inputType = isMulti ? 'checkbox' : 'radio';
+                                                        return (
+                                                            <label
+                                                                key={option.id}
+                                                                className="flex cursor-pointer items-start gap-3 rounded-md border p-3 hover:bg-muted/50"
+                                                            >
+                                                                <input
+                                                                    type={inputType}
+                                                                    name={`question-${question.id}`}
+                                                                    checked={checked}
+                                                                    onChange={() => {
+                                                                        const selectedOptionIds = !isMulti
+                                                                            ? [option.id]
+                                                                            : checked
+                                                                                ? answer.selectedOptionIds.filter((id) => id !== option.id)
+                                                                                : [...answer.selectedOptionIds, option.id];
+                                                                        updateAnswer(question.id, { selectedOptionIds });
+                                                                    }}
+                                                                    disabled={isFinished}
+                                                                    className="mt-1"
+                                                                />
+                                                                <div className="flex flex-col gap-2">
+                                                                    <span style={questionFont.style}>{option.content}</span>
+                                                                    {option.imageUrl?.trim() && (
+                                                                        <img
+                                                                            src={option.imageUrl}
+                                                                            alt=""
+                                                                            className="max-h-40 rounded border object-contain"
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </section>
+                                    );
+                                })}
 
-                            {/* CHANGED: da bo nut "Leave Exam" */}
-                            <footer className="flex flex-wrap justify-end gap-3 border-t pt-4">
-                                {submitButton}
-                            </footer>
-                        </>
-                    )}
-                </div>
+                                {/* CHANGED: da bo nut "Leave Exam" */}
+                                {/* Nut Submit Exam ghim co dinh o goc duoi ben phai man hinh */}
+                                <footer className="border-t pb-20 pt-4">
+                                    <div className="fixed bottom-6 right-6 z-40 rounded-md shadow-lg">
+                                        {submitButton}
+                                    </div>
+                                </footer>
+                            </>
+                        )}
+                    </div>
                 </div>
             </main>
         </MainLayout>

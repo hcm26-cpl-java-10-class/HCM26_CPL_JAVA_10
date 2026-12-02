@@ -11,6 +11,8 @@ public class CodeRunResponse {
 
     private List<TestRun> tests = new ArrayList<>();
     private TestRun custom;
+    /** Ket qua cua tung test tu nhap (theo thu tu gui len). */
+    private List<TestRun> customs = new ArrayList<>();
     private int passed;
     private int total;
 

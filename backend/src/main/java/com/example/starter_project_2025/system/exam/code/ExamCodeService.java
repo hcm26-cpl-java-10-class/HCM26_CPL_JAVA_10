@@ -30,6 +30,7 @@ public class ExamCodeService {
 
     /** Khoang cach toi thieu giua hai lan chay thu cua cung mot luot thi. */
     static final long MIN_INTERVAL_MS = 3000;
+    static final int MAX_CUSTOM_TESTS = 20;
 
     private final ExamAttemptRepository attemptRepository;
     private final CodeJudgeService judgeService;
@@ -66,9 +67,18 @@ public class ExamCodeService {
         if (code.length() > CodeJudgeService.MAX_CODE_LENGTH) {
             throw new BadRequestException("Code quá dài (tối đa " + CodeJudgeService.MAX_CODE_LENGTH + " ký tự)");
         }
-        List<String> custom = request.getCustomInputs();
-        if (custom != null && !custom.isEmpty()) {
-            if (custom.size() != spec.getParams().size()) {
+        List<List<String>> customs = new java.util.ArrayList<>();
+        if (request.getCustomTests() != null) {
+            customs.addAll(request.getCustomTests());
+        }
+        if (request.getCustomInputs() != null && !request.getCustomInputs().isEmpty()) {
+            customs.add(request.getCustomInputs());
+        }
+        if (customs.size() > MAX_CUSTOM_TESTS) {
+            throw new BadRequestException("Chỉ chạy tối đa " + MAX_CUSTOM_TESTS + " test tự nhập mỗi lần");
+        }
+        for (List<String> custom : customs) {
+            if (custom == null || custom.size() != spec.getParams().size()) {
                 throw new BadRequestException("Cần nhập đủ " + spec.getParams().size() + " giá trị đầu vào");
             }
             for (String v : custom) {
@@ -76,8 +86,6 @@ public class ExamCodeService {
                     throw new BadRequestException("Giá trị đầu vào quá dài");
                 }
             }
-        } else {
-            custom = null;
         }
 
         throttle(attemptId);
@@ -96,11 +104,15 @@ public class ExamCodeService {
             index++;
         }
         response.setTotal(results.size());
-        if (custom != null) {
+        int customIndex = 0;
+        for (List<String> custom : customs) {
             TestResult r = judgeService.runCustom(spec, code, custom);
-            CodeRunResponse.TestRun run = toRun(0, r);
+            CodeRunResponse.TestRun run = toRun(customIndex++, r);
             run.setInputs(custom);
-            response.setCustom(run);
+            response.getCustoms().add(run);
+            if (response.getCustom() == null) {
+                response.setCustom(run);
+            }
         }
         return response;
     }
