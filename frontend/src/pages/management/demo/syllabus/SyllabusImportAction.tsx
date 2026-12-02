@@ -24,7 +24,7 @@ import {
 
 const MAX_FILE_SIZE = 5_000_000;
 
-// Download the M3 five-sheet template.
+// Download the M3 four-sheet template.
 async function downloadSyllabusTemplate(): Promise<void> {
     const response = await api.get(
         "/syllabuses/import/template",
@@ -145,11 +145,15 @@ export function SyllabusImportAction() {
                     importFile,
                 }}
                 title="Import Syllabuses"
-                description="Download the five-sheet template, complete the data and upload an .xlsx file up to 5 MB. Demo import accepts DEMO-* codes and does not overwrite Published syllabuses."
+                description="Upload the four-sheet Excel template (up to 5 MB and 10,000 rows per sheet). Validate before importing. Existing Drafts may be updated by code; Published syllabuses are read-only."
                 canImport
                 allowedExtensions={[".xlsx"]}
                 maxFileSizeBytes={MAX_FILE_SIZE}
                 onDownloadTemplate={downloadSyllabusTemplate}
+                onValidate={async (file) => {
+                    const summary = await syllabusApi.validateImport(file);
+                    return `Validation passed. Syllabuses: ${summary.syllabuses}, CLOs: ${summary.clos}, Sections: ${summary.sections}, Topics: ${summary.topics}. No data saved yet.`;
+                }}
                 onImportSuccess={handleImportSuccess}
             />
 

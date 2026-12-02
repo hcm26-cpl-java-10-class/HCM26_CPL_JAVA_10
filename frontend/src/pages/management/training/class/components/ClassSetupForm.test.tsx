@@ -45,19 +45,19 @@ beforeEach(() => {
 });
 function linked() { saved.programLink = link; saved.subjects = subjects; }
 async function chooseAssignment(user: ReturnType<typeof renderAt>["user"]) {
-    await screen.findByLabelText("Program Subject");
-    await user.selectOptions(screen.getByLabelText("Program Subject"), "101");
-    await waitFor(() => expect(screen.getByLabelText("Verified Trainer")).toBeEnabled());
-    await user.selectOptions(screen.getByLabelText("Verified Trainer"), "90");
+    await screen.findByLabelText("Môn học của chương trình");
+    await user.selectOptions(screen.getByLabelText("Môn học của chương trình"), "101");
+    await waitFor(() => expect(screen.getByLabelText("Giảng viên đã xác minh")).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText("Giảng viên đã xác minh"), "90");
 }
 
 it("links only an active catalog program to the internal class and refreshes readiness from GET", async () => {
     const { user } = renderAt(<ClassSetupForm classId={42} />, { route: "/classes/42" });
-    await waitFor(() => expect(screen.getByLabelText("ACTIVE Training Program")).toBeEnabled());
-    const options = within(screen.getByLabelText("ACTIVE Training Program")).getAllByRole("option");
+    await waitFor(() => expect(screen.getByLabelText("Chương trình đang hoạt động")).toBeEnabled());
+    const options = within(screen.getByLabelText("Chương trình đang hoạt động")).getAllByRole("option");
     expect(options.map(o => o.getAttribute("value"))).toEqual(["", "7"]);
-    await user.selectOptions(screen.getByLabelText("ACTIVE Training Program"), "7");
-    await user.click(screen.getByRole("button", { name: "Save Program Link" }));
+    await user.selectOptions(screen.getByLabelText("Chương trình đang hoạt động"), "7");
+    await user.click(screen.getByRole("button", { name: "Lưu liên kết chương trình" }));
     expect(await screen.findByText(/Program link verified by API/)).toBeInTheDocument();
     expect(fakeHttp.callsTo("put", "/classes/42/program-link")[0].data).toEqual({ programId: 7 });
     expect(saved.assignments).toHaveLength(0);
@@ -69,39 +69,39 @@ it("creates and updates MAIN with class dates, and reloads saved assignments thr
     linked();
     const view = renderAt(<ClassSetupForm classId={42} />, { route: "/classes/42" });
     await chooseAssignment(view.user);
-    expect(screen.getByLabelText("Effective From")).toHaveValue("2030-06-01");
-    await view.user.click(screen.getByRole("button", { name: "Create MAIN Assignment" }));
+    expect(screen.getByLabelText("Hiệu lực từ")).toHaveValue("2030-06-01");
+    await view.user.click(screen.getByRole("button", { name: "Tạo phân công chính" }));
     expect(await screen.findByText(/Assignment verified by API/)).toBeInTheDocument();
     expect(fakeHttp.callsTo("post", "/classes/42/teaching-assignments")[0].data).toEqual({ classId: 42, programSubjectId: 101, trainerId: 90, trainerSource: "INTERNAL", role: "MAIN", effectiveFrom: "2030-06-01", effectiveTo: "2030-09-01" });
-    await view.user.click(await screen.findByRole("button", { name: "Edit assignment 11" }));
-    fireEvent.change(screen.getByLabelText("Effective From"), { target: { value: "2030-05-30" } });
-    fireEvent.change(screen.getByLabelText("Effective To (blank = open-ended)"), { target: { value: "" } });
-    await view.user.click(screen.getByRole("button", { name: "Update MAIN Assignment" }));
+    await view.user.click(await screen.findByRole("button", { name: "Sửa phân công 11" }));
+    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2030-05-30" } });
+    fireEvent.change(screen.getByLabelText("Hiệu lực đến (để trống nếu không thời hạn)"), { target: { value: "" } });
+    await view.user.click(screen.getByRole("button", { name: "Cập nhật phân công chính" }));
     await waitFor(() => expect(fakeHttp.callsTo("put", "/classes/42/teaching-assignments/11")).toHaveLength(1));
     expect(saved.assignments).toHaveLength(1);
     expect(saved.assignments[0].effectiveTo).toBeNull();
     view.unmount();
     renderAt(<ClassSetupForm classId={42} />, { route: "/classes/42" });
-    expect(await screen.findByRole("button", { name: "Edit assignment 11" })).toBeInTheDocument();
-    expect(screen.getByText(/2030-05-30 – Open-ended/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sửa phân công 11" })).toBeInTheDocument();
+    expect(screen.getByText(/2030-05-30 – Không thời hạn/)).toBeInTheDocument();
 });
 
 it("prevents incomplete date coverage without sending an assignment", async () => {
     linked(); const { user } = renderAt(<ClassSetupForm classId={42} />, { route: "/" });
     await chooseAssignment(user);
-    fireEvent.change(screen.getByLabelText("Effective From"), { target: { value: "2030-06-02" } });
-    await user.click(screen.getByRole("button", { name: "Create MAIN Assignment" }));
-    expect(await screen.findByText(/MAIN assignment must cover the entire class date range/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2030-06-02" } });
+    await user.click(screen.getByRole("button", { name: "Tạo phân công chính" }));
+    expect(await screen.findByText(/Phân công chính phải bao phủ thời gian đào tạo/)).toBeInTheDocument();
     expect(fakeHttp.callsTo("post", "/classes/42/teaching-assignments")).toHaveLength(0);
 });
 
-it("reports DOTNET/Java mismatch without automatically changing Class Info", async () => {
+it("reports DOTNET/Java mismatch without automatically changing Thông tin lớp", async () => {
     saved.savedProgram = "FR_NFP_DOTNET";
     const { user } = renderAt(<ClassSetupForm classId={42} />, { route: "/" });
-    await waitFor(() => expect(screen.getByLabelText("ACTIVE Training Program")).toBeEnabled());
-    await user.selectOptions(screen.getByLabelText("ACTIVE Training Program"), "7");
-    expect(screen.getByText(/Saved Program “FR_NFP_DOTNET” does not match “REAL_JAVA”/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save Program Link" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByLabelText("Chương trình đang hoạt động")).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText("Chương trình đang hoạt động"), "7");
+    expect(screen.getByText(/Chương trình đã lưu “FR_NFP_DOTNET” không khớp “REAL_JAVA”/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lưu liên kết chương trình" })).toBeDisabled();
     expect(fakeHttp.calls.every(c => c.method === "get")).toBe(true);
 });
 
@@ -110,18 +110,18 @@ it.each(["sample", "unreachable"])("blocks %s Trainer API without sample fallbac
     if (kind === "sample") fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: true });
     else fakeHttp.on("get", "/trainers/options", () => { throw httpError(503, { message: "Master unavailable" }); });
     renderAt(<ClassSetupForm classId={42} />, { route: "/" });
-    expect(await screen.findByText(/BLOCKED: Real Master Trainer directory could not be verified/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Verified Trainer")).toBeDisabled();
-    expect(within(screen.getByLabelText("Verified Trainer")).getAllByRole("option")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Create MAIN Assignment" })).toBeDisabled();
+    expect(await screen.findByText(/Không thể xác minh danh mục giảng viên/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Giảng viên đã xác minh")).toBeDisabled();
+    expect(within(screen.getByLabelText("Giảng viên đã xác minh")).getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Tạo phân công chính" })).toBeDisabled();
     expect(fakeHttp.calls.every(c => c.method === "get")).toBe(true);
 });
 
 it("does not display successful readiness when the backend rejects a duplicate", async () => {
     linked(); fakeHttp.on("post", "/classes/42/teaching-assignments", () => { throw httpError(409, { message: "Overlapping MAIN assignment" }); });
     const { user } = renderAt(<ClassSetupForm classId={42} />, { route: "/" });
-    await chooseAssignment(user); await user.click(screen.getByRole("button", { name: "Create MAIN Assignment" }));
-    expect(await screen.findByText("Overlapping MAIN assignment")).toBeInTheDocument();
+    await chooseAssignment(user); await user.click(screen.getByRole("button", { name: "Tạo phân công chính" }));
+    expect(await screen.findByText("Đã có phân công chính trùng thời gian hoặc trùng giảng viên cho môn học này.")).toBeInTheDocument();
     expect(screen.queryByText(/MAIN assignment saved/)).not.toBeInTheDocument();
     expect(saved.assignments).toHaveLength(0);
 });
@@ -129,19 +129,19 @@ it("does not display successful readiness when the backend rejects a duplicate",
 it("honors read and write permissions without forbidden API calls", async () => {
     grant("CLASS_READ");
     const view = renderAt(<ClassSetupForm classId={42} />, { route: "/" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Access denied");
+    expect(screen.getByRole("alert")).toHaveTextContent("Không có quyền truy cập");
     expect(fakeHttp.calls).toHaveLength(0);
     view.unmount();
     grant("CLASS_READ", "PROGRAM_READ", "ASSIGNMENT_READ");
     renderAt(<ClassSetupForm classId={42} />, { route: "/" });
-    expect(await screen.findByRole("button", { name: "Save Program Link" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Create MAIN Assignment" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Lưu liên kết chương trình" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Tạo phân công chính" })).toBeDisabled();
 });
 
-it("opens standalone Class Setup with a picker backed by internal classes", async () => {
+it("opens standalone Thiết lập lớp học with a picker backed by internal classes", async () => {
     renderAt(<ClassSetupPage />, { route: "/class-setup?classId=42" });
-    expect(await screen.findByText(/Internal Class ID 42/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Internal Class")).toHaveValue("42");
+    expect(await screen.findByText(/Mã nội bộ của lớp 42/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Lớp học")).toHaveValue("42");
     expect(fakeHttp.callsTo("get", "/classes").length).toBeGreaterThan(0);
     expect(fakeHttp.calls.some(c => c.url.includes("/external/classes"))).toBe(false);
 });

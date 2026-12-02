@@ -6,12 +6,12 @@ import { ApiErrorState } from "@/components/common/ApiErrorState";
 import { DetailGroup, DetailItem } from "@/components/common/DetailGrid";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { ClassLabel } from "@/components/session/ClassLabel";
+import { SessionTrainerLabel } from "@/components/session/SessionTrainerLabel";
 import { useSessionActionController } from "@/components/session/session-actions";
 import { SessionDialogs } from "@/components/session/SessionDialogs";
 import { SessionStatusBadge } from "@/components/session/SessionStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useExternalTrainers } from "@/hooks/useExternalLookups";
 import { usePermissions } from "@/hooks/usePermissions";
 import { retryUnlessClientError } from "@/utils/query.utils";
 import {
@@ -20,7 +20,6 @@ import {
     formatWeekday,
     isOpenSession,
     SESSION_QUERY_KEY,
-    trainerLabel,
 } from "@/utils/session.utils";
 
 const SESSIONS_PATH = "/sessions";
@@ -53,14 +52,15 @@ export default function SessionDetailPage() {
         retry: retryUnlessClientError,
     });
     const session = query.data;
-    const trainers = useExternalTrainers(!!session);
 
     const canUpdate = hasPermission("SESSION_UPDATE");
     const canCreate = hasPermission("SESSION_CREATE");
     const open = session ? isOpenSession(session) : false;
     const canModify = canUpdate && open;
 
-    const classCalendar = session?.classId != null ? `/classes/${session.classId}?tab=calendar` : undefined;
+    const classCalendar = session?.classId != null && session.contextSource === "INTERNAL"
+        ? `/classes/${session.classId}?tab=calendar`
+        : undefined;
 
     return (
         <MainLayout pathName={{ sessions: "Sessions", ...(id && session?.title ? { [id]: session.title } : {}) }}>
@@ -134,10 +134,10 @@ export default function SessionDetailPage() {
                         <div className="grid gap-x-10 p-4 sm:p-5 md:grid-cols-2">
                             <DetailGroup>
                                 <DetailItem label="Class">
-                                    <ClassLabel classId={session.classId} asLink showName />
+                                    <ClassLabel classId={session.classId} contextSource={session.contextSource} asLink showName />
                                 </DetailItem>
                                 <DetailItem label="Topic ID">{session.topicId ?? "—"}</DetailItem>
-                                <DetailItem label="Trainer">{trainerLabel(trainers.data, session.trainerId)}</DetailItem>
+                                <DetailItem label="Trainer"><SessionTrainerLabel session={session} /></DetailItem>
                                 <DetailItem label="Room">{session.location || "—"}</DetailItem>
                                 <DetailItem label="Note">{session.note || "—"}</DetailItem>
                             </DetailGroup>

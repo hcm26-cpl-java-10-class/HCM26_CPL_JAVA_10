@@ -1,3 +1,4 @@
+
 package com.example.starter_project_2025.system.rbac.user;
 
 import com.example.starter_project_2025.base.crud.domain.BaseEntity;
@@ -12,6 +13,7 @@ import com.example.starter_project_2025.system.demo.department.Department;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.project.tenant.Tenant;
 import com.example.starter_project_2025.system.project.workspace.domain.MeetingNoteAttendee;
+
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -23,6 +25,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
+@Inheritance(strategy = InheritanceType.JOINED)
 @Getter
 @Setter
 @SuperBuilder
@@ -51,22 +54,24 @@ public class User extends BaseEntity {
     @Column(name = "user_code", unique = true, length = 64)
     String userCode;
 
+    @Builder.Default
+    @Column(name = "user_type", nullable = false, length = 30)
+    String userType = "USER";
+
     /**
-     * Export-only column. It is deliberately transient and always null, so the exported file has an
-     * empty "Password" column that an administrator can fill in and import again. The password hash
-     * is never exported.
+     * Export-only column.
+     * Password is never exported as a hash.
      */
     @Transient
     @ExportField(name = "Password")
     String password;
 
     /**
-     * Import: the "Password" column is optional. When it is empty the account is created with a random
-     * password and the user receives an email to set their own. Passwords are never exported.
+     * Password hash used for authentication.
      */
     @Column(nullable = false)
     @ImportHash
-    @ImportField(name = "Password", required = true)
+    @ImportField(name = "Password")
     String passwordHash;
 
     @Column(nullable = false, length = 100)
@@ -75,13 +80,19 @@ public class User extends BaseEntity {
     String firstName;
 
     @Column(length = 100)
+    @ImportField(name = "Last Name")
+    @ExportField(name = "Last Name")
     String lastName;
 
     @Column(name = "tenant_id")
     Long tenantId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tenant_id", insertable = false, updatable = false)
+    @JoinColumn(
+            name = "tenant_id",
+            insertable = false,
+            updatable = false
+    )
     Tenant tenant;
 
     @Column(unique = true, length = 50)
@@ -121,17 +132,32 @@ public class User extends BaseEntity {
     @JoinTable(
             name = "user_departments",
             joinColumns = @JoinColumn(name = "user_id"),
-            inverseJoinColumns = @JoinColumn(name = "department_id")
+            inverseJoinColumns = @JoinColumn(name = "department_id"),
+            uniqueConstraints = @UniqueConstraint(
+                    name = "uk_user_departments_user_dept",
+                    columnNames = {"user_id", "department_id"}
+            )
     )
     Set<Department> departments = new HashSet<>();
 
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
     @ExportField(name = "Roles", relation = true, path = "name")
-    @ImportField(name = "Roles", lookupEntity = Role.class, lookupField = "name", separator = ",")
-    @JoinTable( name = "user_roles",
-                joinColumns = @JoinColumn(name = "user_id"),
-                inverseJoinColumns = @JoinColumn(name = "role_id"))
+    @ImportField(
+            name = "Roles",
+            lookupEntity = Role.class,
+            lookupField = "name",
+            separator = ","
+    )
+    @JoinTable(
+            name = "user_roles",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "role_id"),
+            uniqueConstraints = @UniqueConstraint(
+                    name = "uk_user_roles_user_role",
+                    columnNames = {"user_id", "role_id"}
+            )
+    )
     Set<Role> roles = new HashSet<>();
 
     @Builder.Default
@@ -146,7 +172,35 @@ public class User extends BaseEntity {
     @PrePersist
     @PreUpdate
     private void initializeTenantId() {
-        if (tenantId == null && tenant != null) tenantId = tenant.getId();
+
+        if (tenantId == null && tenant != null) {
+            tenantId = tenant.getId();
+        }
+
+        if (userType == null || userType.isBlank()) {
+            userType = "USER";
+        }
+
+        // Default guest status for normal user accounts.
+        if (isGuest == null) {
+            isGuest = false;
+        }
+
+        if (locked == null) {
+            locked = false;
+        }
+
+        if (departments == null) {
+            departments = new HashSet<>();
+        }
+
+        if (roles == null) {
+            roles = new HashSet<>();
+        }
+
+        if (meetingNoteAttendances == null) {
+            meetingNoteAttendances = new HashSet<>();
+        }
     }
 
     public String getFullName() {

@@ -47,15 +47,7 @@ public class SubjectDataInitializer implements CommandLineRunner {
                 "Containerization with Docker, Docker Compose, microservice deployment, and CI/CD basics.",
                 "DevOps", 24, true);
 
-        upsertSubject("TESTING_QA", "Software Testing & Unit Test Automation", "1.0",
-                "Unit testing with JUnit 5, Mockito, Testcontainers, and automated API testing.",
-                "Testing", 20, true);
-
-        upsertSubject("LEGACY_JAVA_7", "Legacy Java 7 Architecture (Archived)", "1.0",
-                "Deprecated legacy syllabus preserved for historical reference",
-                "Java", 10, false);
-
-        log.info("SubjectDataInitializer: ensured 7 canonical baseline subjects in H2 database.");
+        log.info("SubjectDataInitializer: ensured 5 canonical baseline subjects in H2 database.");
     }
 
     private void upsertSubject(String code, String name, String version,

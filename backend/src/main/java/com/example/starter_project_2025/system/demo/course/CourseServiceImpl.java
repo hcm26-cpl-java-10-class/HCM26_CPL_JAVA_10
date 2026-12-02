@@ -2,9 +2,9 @@ package com.example.starter_project_2025.system.demo.course;
 
 import com.example.starter_project_2025.system.demo.category.Category;
 import com.example.starter_project_2025.system.demo.category.CategoryRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusRepository;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
+import com.example.starter_project_2025.system.syllabus.entity.Syllabus;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusRepository;
+import com.example.starter_project_2025.system.syllabus.enums.SyllabusStatus;
 import com.example.starter_project_2025.system.demo.curriculum.CurriculumValidationResult;
 import com.example.starter_project_2025.system.demo.curriculum.CurriculumValidator;
 import com.example.starter_project_2025.base.crud.domain.BaseCrudRepository;
@@ -37,6 +37,13 @@ import java.util.Set;
 public class CourseServiceImpl
         extends BaseCrudServiceImpl<Course, Long, CourseDTO, CourseFilter>
         implements CourseService {
+
+    @org.springframework.beans.factory.annotation.Autowired
+    @lombok.experimental.NonFinal
+    CourseCoverService covers;
+    @org.springframework.beans.factory.annotation.Autowired
+    @lombok.experimental.NonFinal
+    CourseCoverCleanup coverCleanup;
 
     CourseMapper courseMapper;
     CourseRepository courseRepository;
@@ -87,6 +94,7 @@ public class CourseServiceImpl
 
     @Override
     protected void beforeUpdate(Course course, CourseDTO request, ValidationContext ctx) {
+        if (coverCleanup != null) coverCleanup.afterCommit(course.getThumbnailUrl());
         if (request.getName() != null &&
                 !request.getName().equals(course.getName()) &&
                 courseRepository.existsByName(request.getName())) {
@@ -113,7 +121,14 @@ public class CourseServiceImpl
     }
 
     @Override
+    protected void beforeDelete(Course course) {
+        if (coverCleanup != null) coverCleanup.afterCommit(course.getThumbnailUrl());
+    }
+
+    @Override
     protected void afterUpdate(Course course, CourseDTO request) {
+        if (covers != null) covers.ensureCover(course);
+        courseRepository.flush(); // Apply selected images even if only the transient image field changed.
         if (request.getStatus() == CourseStatus.PUBLISHED && course.getInstructorUser() != null) {
             notificationService.createOnce(
                     course.getInstructorUser().getId(),
@@ -220,19 +235,30 @@ public class CourseServiceImpl
 
     private void resolveSyllabus(Course course, CourseDTO request, ValidationContext ctx) {
         if (Boolean.TRUE.equals(request.getClearSyllabus())) {
+            if (course.getCourseType() == CourseType.FROM_SYLLABUS && course.getSyllabus() != null) {
+                ctx.add("syllabusId", "The source Syllabus cannot be removed from a generated Course");
+                return;
+            }
+            if (course.getStatus() == CourseStatus.PUBLISHED) {
+                ctx.add("syllabusId", "Published Courses cannot be unlinked from their Syllabus");
+                return;
+            }
             if (request.getSyllabusId() != null) {
                 ctx.add("syllabusId", "Cannot select and clear a syllabus together");
             } else {
+                clearPrimaryMapping(course);
                 course.setSyllabus(null);
+                course.setSourceTopicScopeKey(null);
+                course.setSourceTopicIds(null);
             }
             return;
         }
         if (request.getSyllabusId() == null) {
             return; // No change on update; optional on create.
         }
-        if (course.getCourseType() == CourseType.FROM_SYLLABUS
-                && course.getSyllabus() != null
-                && request.getSyllabusId().equals(course.getSyllabus().getId())) {
+        if (course.getCourseType() == CourseType.FROM_SYLLABUS && course.getSyllabus() != null) {
+            if (request.getSyllabusId().equals(course.getSyllabus().getId())) return;
+            ctx.add("syllabusId", "A Course generated from Syllabus cannot be reassigned to another Syllabus");
             return;
         }
         syllabusRepository.findById(request.getSyllabusId()).ifPresentOrElse(
@@ -240,11 +266,22 @@ public class CourseServiceImpl
                     if (!isSelectable(syllabus)) {
                         ctx.add("syllabusId", "Only Published and Active syllabuses can be assigned");
                     } else {
+                        if (course.getSyllabus() == null || !syllabus.getId().equals(course.getSyllabus().getId())) {
+                            clearPrimaryMapping(course);
+                            course.getAdditionalSyllabuses().removeIf(s -> syllabus.getId().equals(s.getId()));
+                        }
                         course.setSyllabus(syllabus);
                     }
                 },
                 () -> ctx.add("syllabusId", "Syllabus not found")
         );
+    }
+
+    private void clearPrimaryMapping(Course course) {
+        if (course.getSyllabus() == null) return;
+        Long id = course.getSyllabus().getId();
+        course.getSyllabusTopicMappings().removeIf(m -> id.equals(m.getSyllabusId()));
+        course.getReviewedSyllabusIds().remove(id);
     }
 
     private void validateThumbnailUrl(String thumbnailUrl, ValidationContext ctx) {

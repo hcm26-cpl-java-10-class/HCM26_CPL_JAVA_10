@@ -62,47 +62,79 @@ class ExamPreparationServiceTest {
         assertFalse(json.contains("PRIVATE_QUESTION"));assertFalse(json.contains("PRIVATE_PASSWORD"));assertFalse(json.contains("questions\":"));
         verify(attempts,never()).save(any());verify(exams,never()).lockForAttemptStart(any());verifyNoInteractions(selection,snapshots,users);
     }
-    @Test void latestActiveAttemptRetainsDeadlineAndDoesNotExpireDuringOverview() {
-        var a=attempt(ExamAttemptStatus.IN_PROGRESS);a.setDeadlineAt(Instant.now().minusSeconds(10));
-        when(attempts.findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L,7L)).thenReturn(List.of(a));
-        var data=service.preparation(1L,7L);
-        assertTrue(data.canResume());assertFalse(data.canStart());assertEquals(a.getDeadlineAt(),data.attempts().getFirst().summary().getDeadlineAt());
-        assertEquals(ExamAttemptStatus.IN_PROGRESS,a.getStatus());assertNotNull(data.unavailableReason());
-        verify(attempts,never()).save(any());verify(attempts,never()).lockByIdAndStudentId(any(),any());
+    @Test
+    void latestActiveAttemptRetainsDeadlineAndDoesNotExpireDuringOverview() {
+        var a = attempt(ExamAttemptStatus.IN_PROGRESS);
+        a.setDeadlineAt(Instant.now().minusSeconds(10));
+        when(attempts.findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L, 7L)).thenReturn(List.of(a));
+        var data = service.preparation(1L, 7L);
+        assertTrue(data.canResume());
+        assertFalse(data.canStart());
+        assertEquals(a.getDeadlineAt(), data.attempts().getFirst().summary().getDeadlineAt());
+        assertEquals(ExamAttemptStatus.IN_PROGRESS, a.getStatus());
+        assertNotNull(data.unavailableReason());
+        verify(attempts, never()).save(any());
+        verify(attempts, never()).lockByIdAndStudentId(any(), any());
     }
-    @Test void exhaustedAttemptHasNoRetryAndUnpublishedScoresStayPrivate() {
-        exam.setMaxAttempts(1);var a=attempt(ExamAttemptStatus.SUBMITTED);
-        when(attempts.findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L,7L)).thenReturn(List.of(a));
-        var data=service.preparation(1L,7L);
-        assertFalse(data.canStart());assertFalse(data.canResume());assertEquals(0,data.attemptsRemaining());
-        var summary=data.attempts().getFirst().summary();assertFalse(summary.isResultPublished());assertNull(summary.getFinalScore());assertNull(summary.getPassed());
+
+    @Test
+    void exhaustedAttemptHasNoRetryAndUnpublishedScoresStayPrivate() {
+        exam.setMaxAttempts(1);
+        var a = attempt(ExamAttemptStatus.SUBMITTED);
+        when(attempts.findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L, 7L)).thenReturn(List.of(a));
+        var data = service.preparation(1L, 7L);
+        assertFalse(data.canStart());
+        assertFalse(data.canResume());
+        assertEquals(0, data.attemptsRemaining());
+        var summary = data.attempts().getFirst().summary();
+        assertFalse(summary.isResultPublished());
+        assertNull(summary.getFinalScore());
+        assertNull(summary.getPassed());
         assertFalse(data.attempts().getFirst().canReview());
     }
-    @Test void publishedScoresAndPermittedReviewAreExposedOnlyForOwnAttempt() {
-        var a=attempt(ExamAttemptStatus.SUBMITTED);
-        when(attempts.findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L,7L)).thenReturn(List.of(a));
-        when(results.isResultPublished(exam)).thenReturn(true);when(results.canStudentViewOwnSubmission(exam,a.getStatus())).thenReturn(true);
-        var data=service.preparation(1L,7L);
-        assertEquals(BigDecimal.TEN,data.attempts().getFirst().summary().getFinalScore());assertTrue(data.attempts().getFirst().canReview());
-        verify(attempts,atLeastOnce()).findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L,7L);
-        verify(attempts,never()).findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L,8L);
+
+    @Test
+    void publishedScoresAndPermittedReviewAreExposedOnlyForOwnAttempt() {
+        var a = attempt(ExamAttemptStatus.SUBMITTED);
+        when(attempts.findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L, 7L)).thenReturn(List.of(a));
+        when(results.isResultPublished(exam)).thenReturn(true);
+        when(results.canStudentViewOwnSubmission(exam, a.getStatus())).thenReturn(true);
+        var data = service.preparation(1L, 7L);
+        assertEquals(BigDecimal.TEN, data.attempts().getFirst().summary().getFinalScore());
+        assertTrue(data.attempts().getFirst().canReview());
+        verify(attempts, atLeastOnce()).findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L, 7L);
+        verify(attempts, never()).findAllByExam_IdAndStudent_IdOrderByAttemptNumberAsc(1L, 8L);
     }
-    @Test void inactiveAndUnenrolledAreDeniedAndProgressLocksAreReported() {
-        doThrow(new AccessDeniedException("Enrollment required")).when(progress).assertCanViewAssessment(exam,7L);
-        assertThrows(AccessDeniedException.class,()->service.preparation(1L,7L));
-        reset(progress);doThrow(new AccessDeniedException("Complete lessons")).when(progress).assertUnlocked(exam,7L);
-        var data=service.preparation(1L,7L);assertFalse(data.canStart());assertEquals("Complete lessons",data.unavailableReason());assertEquals(1,data.questionCount());
-        exam.setIsActive(false);assertThrows(ResourceNotFoundException.class,()->service.preparation(1L,7L));
+
+    @Test
+    void inactiveAndUnenrolledAreDeniedAndProgressLocksAreReported() {
+        doThrow(new AccessDeniedException("Enrollment required")).when(progress).assertCanViewAssessment(exam, 7L);
+        assertThrows(AccessDeniedException.class, () -> service.preparation(1L, 7L));
+        reset(progress);
+        doThrow(new AccessDeniedException("Complete lessons")).when(progress).assertUnlocked(exam, 7L);
+        var data = service.preparation(1L, 7L);
+        assertFalse(data.canStart());
+        assertEquals("Complete lessons", data.unavailableReason());
+        assertEquals(1, data.questionCount());
+        exam.setIsActive(false);
+        assertThrows(ResourceNotFoundException.class, () -> service.preparation(1L, 7L));
     }
-    @Test void invitationAndEmptyQuestionPoolBlockStart() {
-        Invitation invitation=Invitation.builder().id(3L).exam(exam).user(User.builder().id(7L).build()).status(InvitationStatus.PENDING).build();
+
+    @Test
+    void invitationAndEmptyQuestionPoolBlockStart() {
+        Invitation invitation = Invitation.builder().id(3L).exam(exam).user(User.builder().id(7L).build())
+                .status(InvitationStatus.PENDING).build();
         when(invitations.findByExamId(1L)).thenReturn(List.of(invitation));
-        assertFalse(service.preparation(1L,7L).canStart());
-        when(invitations.findByExamId(1L)).thenReturn(List.of());exam.setQuestions(Set.of());
-        assertFalse(service.preparation(1L,7L).canStart());
+        assertFalse(service.preparation(1L, 7L).canStart());
+        when(invitations.findByExamId(1L)).thenReturn(List.of());
+        exam.setQuestions(Set.of());
+        assertFalse(service.preparation(1L, 7L).canStart());
     }
-    @Test void currentTakingPageReadCannotCreateAnAttempt() {
-        assertThrows(ResourceNotFoundException.class,()->service.currentAttempt(1L,7L));
-        verify(exams,never()).lockForAttemptStart(any());verify(attempts,never()).save(any());
+
+    @Test
+    void currentTakingPageReadCannotCreateAnAttempt() {
+        assertThrows(ResourceNotFoundException.class, () -> service.currentAttempt(1L, 7L));
+        verify(exams, never()).lockForAttemptStart(any());
+        verify(attempts, never()).save(any());
     }
 }

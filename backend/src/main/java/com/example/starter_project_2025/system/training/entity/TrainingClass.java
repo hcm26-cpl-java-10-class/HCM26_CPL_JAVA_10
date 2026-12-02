@@ -31,6 +31,7 @@ public class TrainingClass extends BaseEntity {
     private String program;
     @Column(length = 255)
     private String classAdmin;
+    private Long classAdminId;
     @Column(length = 255)
     private String masterTrainer;
     /** Explicit internal identity; null means legacy text/external identity, never inferred by name. */

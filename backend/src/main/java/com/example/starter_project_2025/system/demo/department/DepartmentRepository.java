@@ -8,6 +8,8 @@ import java.util.Optional;
 public interface DepartmentRepository
         extends BaseCrudRepository<Department, Long> {
 
+    long countByIdIn(Iterable<Long> ids);
+
     boolean existsByCodeIgnoreCase(String code);
 
     boolean existsByCodeIgnoreCaseAndIdNot(

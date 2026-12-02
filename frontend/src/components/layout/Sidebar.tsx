@@ -19,7 +19,11 @@ const CLASS_SECTION_URLS = ["/classes"];
 
 function organizeTrainingItems(items: NavItem[], pathname: string): NavItem[] {
     const withoutSessions = items.filter(
-        (item) => item.url !== "/sessions" && item.title.toLowerCase() !== "sessions"
+        (item) =>
+            item.url !== "/sessions" &&
+            item.title.toLowerCase() !== "sessions" &&
+            item.url !== "/calendar/adjust" &&
+            item.title.toLowerCase() !== "training calendar"
     );
     const hasClassAccess = withoutSessions.some((item) => item.url === "/classes");
     const remaining = withoutSessions.filter((item) => !CLASS_SECTION_URLS.includes(item.url));
@@ -30,8 +34,7 @@ function organizeTrainingItems(items: NavItem[], pathname: string): NavItem[] {
             icon: iconMap["graduation-cap"],
             disabled: !hasClassAccess,
         },
-        { title: "Training Calendar", url: "/calendar/adjust", icon: iconMap.calendar },
-        { title: "Weekly Timetable", url: "/calendar/preview", icon: iconMap.calendar },
+        { title: "Calendar", url: "/calendar", icon: iconMap.calendar },
         { title: "Topics & Syllabus", url: "/subjects", icon: iconMap["book-open"] },
         { title: "Training Programs", url: "/programs", icon: iconMap.layers },
     ];
@@ -47,6 +50,7 @@ function organizeTrainingItems(items: NavItem[], pathname: string): NavItem[] {
         const existing = remaining.find(
             (item) => item.title.toLowerCase() === section.title.toLowerCase() ||
                 (item.url && (item.url === section.url ||
+                    (section.url === "/calendar" && (item.url === "/calendar" || item.url === "/calendar/preview")) ||
                     (section.url === "/subjects" && (item.url === "/subjects" || item.url === "/training/content" || item.url === "/training/topics")) ||
                     (section.url === "/programs" && (item.url === "/programs" || item.url === "/training/programs"))
                 )),
@@ -82,6 +86,8 @@ function organizeTrainingItems(items: NavItem[], pathname: string): NavItem[] {
         !placeholders.some(
             (pl) => pl.title.toLowerCase() === item.title.toLowerCase() || (pl.url && pl.url === item.url),
         ) &&
+        item.url !== "/calendar/preview" &&
+        item.title.toLowerCase() !== "weekly timetable" &&
         item.url !== "/content" &&
         item.url !== "/training/content" &&
         item.url !== "/class-setup" &&
@@ -112,9 +118,13 @@ export function SidebarMenu({
     const dispatch = useDispatch();
     const queryClient = useQueryClient();
     const { toggleSidebar, state } = useSidebar();
-    const { activeRole } = usePermissions();
+    const { activeRole, hasPermission } = usePermissions();
     // Exam Supervisor API chỉ cho phép ADMIN / TEACHER.
     const canSupervise = [ADMIN_ROLE, TEACHER_ROLE].includes(normalizeRole(activeRole));
+    const canReadEmailLogs = hasPermission("EMAIL_LOG_READ");
+    const canSendEmails = hasPermission("EMAIL_SEND");
+    const canReadEmailTemplates = hasPermission("EMAIL_TEMPLATE_READ");
+    const canManageNotificationPolicies = hasPermission("NOTIFICATION_POLICY_MANAGE");
     const {
         data: moduleGroups = [],
         isPending: isMenuLoading,
@@ -185,7 +195,7 @@ export function SidebarMenu({
             }
         }
 
-        return consolidatedGroups
+        const mappedGroups = consolidatedGroups
             .map((group) => {
                 const groupNameLower = (group.name ?? "").toLowerCase();
                 const isAssessmentGroup =
@@ -289,7 +299,61 @@ export function SidebarMenu({
                 };
             })
             .filter((group) => !group.hiddenInMenu && group.items.length > 0);
-    }, [location.pathname, moduleGroups, canSupervise]);
+
+        const commItems: NavItem[] = [];
+        if (canReadEmailLogs) {
+            commItems.push({
+                title: "Email History",
+                url: "/communications/email-history",
+                icon: resolveIcon("mail"),
+                isActive: location.pathname.startsWith("/communications/email-history"),
+            });
+        }
+        if (canSendEmails) {
+            commItems.push({
+                title: "Compose Email",
+                url: "/communications/email-compose",
+                icon: resolveIcon("send"),
+                isActive: location.pathname.startsWith("/communications/email-compose"),
+            });
+        }
+        if (canReadEmailTemplates) {
+            commItems.push({
+                title: "Email Templates",
+                url: "/communications/email-templates",
+                icon: resolveIcon("file-text"),
+                isActive: location.pathname.startsWith("/communications/email-templates"),
+            });
+        }
+        if (canManageNotificationPolicies) {
+            commItems.push({
+                title: "Notification Policies",
+                url: "/communications/policies",
+                icon: resolveIcon("shield-check"),
+                isActive: location.pathname.startsWith("/communications/policies"),
+            });
+        }
+
+        return commItems.length > 0
+            ? [
+                ...mappedGroups,
+                {
+                    id: "communications-static",
+                    name: "Communications",
+                    hiddenInMenu: false,
+                    items: commItems,
+                },
+            ]
+            : mappedGroups;
+    }, [
+        location.pathname,
+        moduleGroups,
+        canSupervise,
+        canReadEmailLogs,
+        canSendEmails,
+        canReadEmailTemplates,
+        canManageNotificationPolicies,
+    ]);
 
     // Restore the menu scroll position after remounts (each page renders its own layout),
     // then make sure the active item is visible.

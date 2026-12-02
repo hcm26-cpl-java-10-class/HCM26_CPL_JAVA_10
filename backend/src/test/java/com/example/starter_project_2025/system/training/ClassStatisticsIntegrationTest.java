@@ -17,7 +17,9 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:class_stats_tests;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:class_stats_tests;DB_CLOSE_DELAY=-1",
+        "app.startup.mutations-enabled=false", "app.scheduling.enabled=false"})
+@org.springframework.test.context.ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Transactional
 class ClassStatisticsIntegrationTest {
@@ -25,11 +27,13 @@ class ClassStatisticsIntegrationTest {
     @Autowired TrainingClassRepository classes;
     @Autowired RefreshTokenService tokens;
     @Autowired UserDetailsService users;
-    @MockBean Clock clock;
+    @Autowired jakarta.persistence.EntityManager entityManager;
+    @MockBean(name = "trainingClassClock") Clock clock;
     String token;
     final LocalDate today = LocalDate.of(2026, 11, 7);
 
     @BeforeEach void setup() {
+        com.example.starter_project_2025.support.TrainingTestFixtures.create(entityManager, "CLASS_READ");
         when(clock.getZone()).thenReturn(ZoneId.of("Asia/Ho_Chi_Minh"));
         when(clock.instant()).thenReturn(Instant.parse("2026-11-06T18:00:00Z"));
         var admin = users.loadUserByUsername("admin@example.com");

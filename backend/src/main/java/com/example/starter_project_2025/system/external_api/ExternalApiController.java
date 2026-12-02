@@ -202,6 +202,20 @@ public class ExternalApiController {
         return ResponseEntity.ok(externalApiService.saveSessionAttendance(classId, sessionId, body));
     }
 
+    @GetMapping("/classes/{id}/attendance")
+    @Operation(summary = "Fetch trainee attendance records for class from H2 database")
+    public ResponseEntity<Object> getClassAttendance(@PathVariable Long id) {
+        return ResponseEntity.ok(classOperationDatabaseService.getClassAttendance(id));
+    }
+
+    @PutMapping("/classes/{id}/attendance")
+    @Operation(summary = "Save trainee attendance records for class in H2 database")
+    public ResponseEntity<Object> saveClassAttendance(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(classOperationDatabaseService.saveClassAttendance(id, body));
+    }
+
     @GetMapping("/classes/{id}/calendars")
     @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('SESSION_READ')")
     @Operation(summary = "Fetch calendar version history for a class")
@@ -255,6 +269,40 @@ public class ExternalApiController {
     @Operation(summary = "Update or confirm topic assessment configuration in H2 database")
     public ResponseEntity<Object> saveTopicAssessments(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(classOperationDatabaseService.saveTopicAssessments(id, body));
+    }
+
+    // ======================== DYNAMIC TOPIC MARKS (H2 DATABASE) ========================
+
+    @GetMapping("/classes/{id}/topic-marks")
+    @Operation(summary = "Fetch dynamic schema topic marks from H2 database")
+    public ResponseEntity<Object> getClassTopicMarks(@PathVariable Long id) {
+        return ResponseEntity.ok(classOperationDatabaseService.getClassTopicMarks(id));
+    }
+
+    @PutMapping("/classes/{id}/topic-marks")
+    @Operation(summary = "Save dynamic topic marks to H2 database")
+    public ResponseEntity<Object> saveClassTopicMarks(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(classOperationDatabaseService.saveClassTopicMarks(id, body));
+    }
+
+    @PostMapping("/classes/{id}/topic-marks/lock")
+    @Operation(summary = "Lock topic marks with a 4-digit security PIN")
+    public ResponseEntity<Object> lockClassTopicMarks(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(classOperationDatabaseService.lockClassTopicMarks(id, body));
+    }
+
+    @PostMapping("/classes/{id}/topic-marks/unlock")
+    @Operation(summary = "Unlock topic marks using 4-digit PIN (progressive cooldown after 3 failures)")
+    public ResponseEntity<Object> unlockClassTopicMarks(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        Map<String, Object> res = classOperationDatabaseService.unlockClassTopicMarks(id, body);
+        int status = res.get("httpStatus") instanceof Number n ? n.intValue() : 200;
+        return ResponseEntity.status(status).body(res);
     }
 
     // ======================== ACTIVITIES (H2 DATABASE) ========================

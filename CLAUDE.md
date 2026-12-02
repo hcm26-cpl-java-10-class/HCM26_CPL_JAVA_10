@@ -56,3 +56,7 @@ npx tsc --noEmit -p tsconfig.app.json  # type-check app sources
 - Branches: `feature/*`, `fix/*`, `hotfix/*`, `chore/*` off `dev`; PRs target `dev` (`main` is release only).
 - Conventional Commits: `type(scope): subject` (no trailing period); one logical change per commit; stage specific files rather than `git add .`.
 - Before committing: backend `./mvnw test` passes, frontend type-check and `npm run lint` show no new errors, and no new `console.log` / `System.out.println`.
+
+## Documentation Rules (`docs/`)
+
+Only when creating, editing, or moving `.md` files: read `docs/README.md` and follow `.agents/skills/docs-authoring/SKILL.md` (loaded automatically via `.claude/rules/docs.md` and enforced by `.claude/settings.json` `PreToolUse` hook, `.githooks/pre-commit`, and `.github/workflows/docs-structure-check.yml`). Validate with `node scripts/check-docs-rule.mjs --ci`.

@@ -8,22 +8,22 @@ export function ClassKpiCards({ active, onSelect, query }: {
     active: ClassKpi; onSelect: (kpi: ClassKpi) => void; query: ReturnType<typeof useClassStatistics>;
 }) {
     const cards = [
-        { key: "all", label: "Total Classes", field: "totalClasses" },
-        { key: "inProgress", label: "In Progress", field: "inProgress" },
-        { key: "upcoming", label: "Upcoming Classes", field: "upcomingClasses" },
-        { key: "completed", label: "Completed Classes", field: "completedClasses" },
+        { key: "all", label: "Tổng số lớp", field: "totalClasses" },
+        { key: "inProgress", label: "Đang đào tạo", field: "inProgress" },
+        { key: "upcoming", label: "Sắp khai giảng", field: "upcomingClasses" },
+        { key: "completed", label: "Đã hoàn thành", field: "completedClasses" },
     ] as const;
-    return <section aria-label="Class dashboard" className="space-y-3 border-b p-4 sm:p-5">
+    return <section aria-label="Thống kê lớp học" className="space-y-3 border-b p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3">
-            <div><h2 className="font-semibold">Class Overview</h2>
-                <p className="text-xs text-muted-foreground">Upcoming: planning/assigned, today through the next 30 days. Completed includes closed classes.
-                    {query.data && ` Evaluated ${query.data.asOf} (${query.data.timezone}).`}</p></div>
-            <Button variant="ghost" size="sm" aria-label="Refresh class statistics" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                <RefreshCw className={cn("size-4", query.isFetching && "animate-spin")} /> Refresh
+            <div><h2 className="font-semibold">Tổng quan lớp học</h2>
+                <p className="text-xs text-muted-foreground">Lớp sắp khai giảng gồm lớp đang lập kế hoạch hoặc đã phân công, có ngày bắt đầu từ hôm nay đến 30 ngày tới. Số lớp hoàn thành gồm cả lớp đã đóng.
+                    {query.data && ` Thống kê ngày ${query.data.asOf} (${query.data.timezone}).`}</p></div>
+            <Button variant="ghost" size="sm" aria-label="Làm mới thống kê lớp" disabled={query.isFetching} onClick={() => void query.refetch()}>
+                <RefreshCw className={cn("size-4", query.isFetching && "animate-spin")} /> Làm mới
             </Button>
         </div>
         {query.isError ? <div role="alert" className="rounded-md border border-destructive p-3 text-sm">
-            Class statistics could not be loaded. <Button variant="link" onClick={() => void query.refetch()}>Retry statistics</Button>
+            Không thể tải thống kê lớp. <Button variant="link" onClick={() => void query.refetch()}>Tải lại thống kê</Button>
         </div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {cards.map(card => <button key={card.key} type="button" aria-pressed={active === card.key}
                 aria-label={card.label} disabled={query.isPending} onClick={() => onSelect(card.key)}
@@ -34,6 +34,6 @@ export function ClassKpiCards({ active, onSelect, query }: {
                     : <span className="mt-2 block text-3xl font-semibold tabular-nums">{query.data[card.field]}</span>}
             </button>)}
         </div>}
-        {query.data?.totalClasses === 0 && <p className="text-sm text-muted-foreground">No active class records yet.</p>}
+        {query.data?.totalClasses === 0 && <p className="text-sm text-muted-foreground">Chưa có lớp đang sử dụng.</p>}
     </section>;
 }

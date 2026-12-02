@@ -20,6 +20,9 @@ public interface CourseMapper extends BaseCrudMapper<Course, CourseDTO> {
     @Mapping(target = "instructorUser", ignore = true)
     @Mapping(target = "categories", ignore = true)
     @Mapping(target = "syllabus", ignore = true)
+    @Mapping(target = "additionalSyllabuses", ignore = true)
+    @Mapping(target = "syllabusTopicMappings", ignore = true)
+    @Mapping(target = "reviewedSyllabusIds", ignore = true)
     @Mapping(target = "courseType", ignore = true)
     Course toEntity(CourseDTO dto);
 
@@ -32,12 +35,16 @@ public interface CourseMapper extends BaseCrudMapper<Course, CourseDTO> {
     @Mapping(source = "syllabus.id", target = "syllabusId")
     @Mapping(source = "syllabus.code", target = "syllabusCode")
     @Mapping(source = "syllabus.name", target = "syllabusName")
+    @Mapping(target = "coverImage", ignore = true)
     CourseDTO toResponse(Course entity);
 
     @Override
     @Mapping(target = "instructorUser", ignore = true)
     @Mapping(target = "categories", ignore = true)
     @Mapping(target = "syllabus", ignore = true)
+    @Mapping(target = "additionalSyllabuses", ignore = true)
+    @Mapping(target = "syllabusTopicMappings", ignore = true)
+    @Mapping(target = "reviewedSyllabusIds", ignore = true)
     @Mapping(target = "courseType", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void update(@MappingTarget Course entity, CourseDTO dto);

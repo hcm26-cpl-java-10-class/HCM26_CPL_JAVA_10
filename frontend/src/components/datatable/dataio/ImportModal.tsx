@@ -35,6 +35,7 @@ interface ImportModalProps {
   allowedExtensions?: string[];
   maxFileSizeBytes?: number;
   onDownloadTemplate?: () => Promise<void>;
+  onValidate?: (file: File) => Promise<string>;
 }
 
 function isImportResult(value: unknown): value is ImportResult {
@@ -89,6 +90,7 @@ export function ImportModal({
                               allowedExtensions,
                               maxFileSizeBytes,
                               onDownloadTemplate,
+                              onValidate,
                             }: ImportModalProps) {
   const [loading, setLoading] = useState(false);
 
@@ -143,6 +145,14 @@ export function ImportModal({
     }
   }
 
+  async function handleValidate(file: File): Promise<string> {
+    if (!onValidate) throw new Error("Validation is unavailable.");
+    setLoading(true);
+    try { return await onValidate(file); }
+    catch (error) { throw new Error(getErrorMessage(error)); }
+    finally { setLoading(false); }
+  }
+
   return (
       <Dialog
           open={open}
@@ -172,6 +182,7 @@ export function ImportModal({
                 allowedExtensions={allowedExtensions}
                 maxFileSizeBytes={maxFileSizeBytes}
                 onDownloadTemplate={onDownloadTemplate}
+                onValidate={onValidate ? handleValidate : undefined}
             />
           </Tabs>
 
