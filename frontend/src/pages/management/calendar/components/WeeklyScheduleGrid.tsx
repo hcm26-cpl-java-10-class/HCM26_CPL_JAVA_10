@@ -33,7 +33,7 @@ import {
 } from "../schedule.config";
 import {
     addDaysIso,
-    calculateSlotsNeeded,
+    calculateCourseSlotsNeeded,
     getIsoWeekday,
     getMondayOfIsoDate,
     isWorkingDay,
@@ -561,7 +561,7 @@ export function WeeklyScheduleGrid({
                                                             </div>
                                                         )}
                                                         {entry.note && (
-                                                            <p className="mt-1 text-[10px] italic opacity-80 line-clamp-1">
+                                                            <p className="mt-1 text-[10px] italic opacity-85 line-clamp-2 break-words" title={entry.note}>
                                                                 {entry.note}
                                                             </p>
                                                         )}
@@ -649,7 +649,7 @@ export function WeeklyScheduleGrid({
                         {orderedCourses.map((course, idx) => {
                             const theme = getCourseColorTheme(idx);
                             const scheduled = slotsCountByCourse.get(course.id) ?? 0;
-                            const needed = calculateSlotsNeeded(course.durationHours, config.slotHours);
+                            const needed = calculateCourseSlotsNeeded(course, config.slotHours);
                             const pct = needed > 0 ? Math.min(100, Math.round((scheduled / needed) * 100)) : 0;
                             const isExact = scheduled === needed;
 
