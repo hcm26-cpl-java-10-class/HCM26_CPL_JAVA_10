@@ -255,7 +255,7 @@ export function InterviewInviteModal({
 
     const revokeMutation = useMutation({
         mutationFn: (invitationId: number) =>
-            interviewSessionApi.revokeInvitation(invitationId, "Revoked by interviewer"),
+            interviewSessionApi.revokeInvitation(invitationId),
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: ["interview-session-invitations", sessionId] });
             void queryClient.invalidateQueries({ queryKey: ["interview-sessions-teaching"] });
@@ -292,7 +292,7 @@ export function InterviewInviteModal({
     );
 
     const selectableDeptMembers = useMemo(
-        () => filteredDeptMembers.filter((m) => !activeInvitedStudentIds.has(m.userId)),
+        () => filteredDeptMembers.filter((m) => !activeInvitedStudentIds.has(m.id)),
         [filteredDeptMembers, activeInvitedStudentIds],
     );
 
@@ -435,12 +435,14 @@ export function InterviewInviteModal({
                             {userSearchQuery.data?.content && userSearchQuery.data.content.length > 0 && (
                                 <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
                                     {userSearchQuery.data.content.map((u) => {
-                                        const alreadyActive = activeInvitedStudentIds.has(u.id);
-                                        const checked = selectedUsers.has(u.id);
+                                        const userId = u.id;
+                                        if (userId == null) return null;
+                                        const alreadyActive = activeInvitedStudentIds.has(userId);
+                                        const checked = selectedUsers.has(userId);
                                         const name = `${u.firstName} ${u.lastName ?? ""}`.trim();
                                         return (
                                             <div
-                                                key={u.id}
+                                                key={userId}
                                                 className="flex items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted/50"
                                             >
                                                 <label className="flex flex-1 cursor-pointer items-center gap-2">
@@ -450,8 +452,8 @@ export function InterviewInviteModal({
                                                         onCheckedChange={() => {
                                                             setSelectedUsers((prev) => {
                                                                 const next = new Map(prev);
-                                                                if (next.has(u.id)) next.delete(u.id);
-                                                                else next.set(u.id, { id: u.id, name, email: u.email });
+                                                                if (next.has(userId)) next.delete(userId);
+                                                                else next.set(userId, { id: userId, name, email: u.email ?? "" });
                                                                 return next;
                                                             });
                                                         }}
@@ -673,17 +675,17 @@ export function InterviewInviteModal({
                                                                 checked={
                                                                     selectableDeptMembers.length > 0 &&
                                                                     selectableDeptMembers.every((m) =>
-                                                                        selectedDeptUserIds.has(m.userId),
+                                                                        selectedDeptUserIds.has(m.id),
                                                                     )
                                                                 }
                                                                 onCheckedChange={() => {
                                                                     const allChecked = selectableDeptMembers.every((m) =>
-                                                                        selectedDeptUserIds.has(m.userId),
+                                                                        selectedDeptUserIds.has(m.id),
                                                                     );
                                                                     setSelectedDeptUserIds((prev) => {
                                                                         const next = new Set(prev);
                                                                         selectableDeptMembers.forEach((m) =>
-                                                                            allChecked ? next.delete(m.userId) : next.add(m.userId),
+                                                                            allChecked ? next.delete(m.id) : next.add(m.id),
                                                                         );
                                                                         return next;
                                                                     });
@@ -696,19 +698,19 @@ export function InterviewInviteModal({
                                                 </TableHeader>
                                                 <TableBody>
                                                     {filteredDeptMembers.map((m) => {
-                                                        const invited = activeInvitedStudentIds.has(m.userId);
+                                                        const invited = activeInvitedStudentIds.has(m.id);
                                                         const name = `${m.firstName ?? ""} ${m.lastName ?? ""}`.trim();
                                                         return (
-                                                            <TableRow key={m.userId}>
+                                                            <TableRow key={m.id}>
                                                                 <TableCell>
                                                                     <Checkbox
-                                                                        checked={selectedDeptUserIds.has(m.userId)}
+                                                                        checked={selectedDeptUserIds.has(m.id)}
                                                                         disabled={invited}
                                                                         onCheckedChange={() =>
                                                                             setSelectedDeptUserIds((prev) => {
                                                                                 const next = new Set(prev);
-                                                                                if (next.has(m.userId)) next.delete(m.userId);
-                                                                                else next.add(m.userId);
+                                                                                if (next.has(m.id)) next.delete(m.id);
+                                                                                else next.add(m.id);
                                                                                 return next;
                                                                             })
                                                                         }

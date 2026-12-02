@@ -609,7 +609,7 @@ export function ExamQuestionsPanel({ examId, preview }: ExamQuestionsProps) {
           )
       );
       setPoolShuffleOrder(config.shuffleQuestionOrder);
-      setPoolShuffleAnswerOrder(config.shuffleAnswerOrder);
+      setPoolShuffleAnswerOrder(config.shuffleAnswerOrder ?? false);
       return;
     }
 
@@ -647,7 +647,7 @@ export function ExamQuestionsPanel({ examId, preview }: ExamQuestionsProps) {
       setPoolRandomEnabled(config.randomSelectionEnabled);
       setPoolRandomCount(config.randomQuestionCount);
       setPoolShuffleOrder(config.shuffleQuestionOrder);
-      setPoolShuffleAnswerOrder(config.shuffleAnswerOrder);
+      setPoolShuffleAnswerOrder(config.shuffleAnswerOrder ?? false);
 
       void queryClient.invalidateQueries({
         queryKey: ["exam-question-pool", examId],

@@ -74,7 +74,7 @@ public class ExamProgressLockService {
     }
 
     /** Server-side guard so a locked exam can't be started by calling the API directly. */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = AccessDeniedException.class)
     public void assertUnlocked(Exam exam, Long userId) {
         if (exam.getCourse() == null) {
             return;

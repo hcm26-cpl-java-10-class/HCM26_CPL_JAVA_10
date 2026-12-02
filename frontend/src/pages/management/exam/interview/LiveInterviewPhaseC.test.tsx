@@ -108,7 +108,7 @@ describe("Phase C — Live Interview Landing & Create Flow", () => {
         vi.mocked(usePermissions).mockReturnValue({
             activeRole: "STUDENT",
             hasPermission: (p: string) => p === "EXAM_TAKE",
-        } as ReturnType<typeof usePermissions>);
+        } as unknown as ReturnType<typeof usePermissions>);
 
         renderWithProviders(<LiveInterviewLandingPage />);
 
@@ -120,7 +120,7 @@ describe("Phase C — Live Interview Landing & Create Flow", () => {
         vi.mocked(usePermissions).mockReturnValue({
             activeRole: "STUDENT",
             hasPermission: (p: string) => p === "EXAM_TAKE",
-        } as ReturnType<typeof usePermissions>);
+        } as unknown as ReturnType<typeof usePermissions>);
 
         vi.mocked(interviewSessionApi.resolveByCode).mockResolvedValue({
             sessionId: 12,
@@ -155,7 +155,7 @@ describe("Phase C — Live Interview Landing & Create Flow", () => {
         vi.mocked(usePermissions).mockReturnValue({
             activeRole: "TEACHER",
             hasPermission: (p: string) => p === "EXAM_UPDATE" || p === "QUESTION_READ",
-        } as ReturnType<typeof usePermissions>);
+        } as unknown as ReturnType<typeof usePermissions>);
 
         vi.mocked(interviewSessionApi.createSession).mockResolvedValue({
             id: 55,

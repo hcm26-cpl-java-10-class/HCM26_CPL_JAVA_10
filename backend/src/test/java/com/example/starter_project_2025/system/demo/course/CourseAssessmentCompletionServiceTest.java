@@ -27,7 +27,9 @@ class CourseAssessmentCompletionServiceTest {
     NotificationService notifications = mock(NotificationService.class);
 
     CourseCompletionRuleService completionRules =
-            mock(CourseCompletionRuleService.class);
+            new CourseCompletionRuleService(
+                    mock(com.example.starter_project_2025.system.demo.coursepolicy.CourseCompletionRuleRepository.class),
+                    mock(CourseRepository.class));
 
     CourseAssessmentCompletionService service =
             new CourseAssessmentCompletionService(
