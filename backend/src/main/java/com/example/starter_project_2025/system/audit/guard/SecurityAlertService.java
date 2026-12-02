@@ -176,11 +176,19 @@ public class SecurityAlertService {
                         "user:" + user.getEmail() + ":login-ip", user.getId(), user.getEmail(), ip, "/api/auth/login");
             }
 
-            int sessions = refreshTokenService.listActiveSessions(user.getId()).size();
+            // 0 or less switches the check off. The sign-in service already caps the open sessions per account
+            // (app.auth.max-active-sessions), so an account at that cap would otherwise trigger on every login.
+            if (maxSessions > 0) {
+                int sessions = refreshTokenService.listActiveSessions(user.getId()).size();
+                String subject = "user:" + user.getEmail() + ":sessions";
 
-            if (sessions >= maxSessions) {
-                raise(new RequestAbuseDetector.Detection(SecurityAlert.TYPE_MANY_SESSIONS, sessions, 0),
-                        "user:" + user.getEmail() + ":sessions", user.getId(), user.getEmail(), ip, "/api/auth/login");
+                // At most one such alert per account per day, whatever its status, so dismissing it
+                // (or restarting the server) does not bring it straight back on the next login.
+                if (sessions >= maxSessions && !alertRepository.existsBySubjectKeyAndTypeAndCreatedAtAfter(
+                        subject, SecurityAlert.TYPE_MANY_SESSIONS, LocalDateTime.now().minusHours(24))) {
+                    raise(new RequestAbuseDetector.Detection(SecurityAlert.TYPE_MANY_SESSIONS, sessions, 0),
+                            subject, user.getId(), user.getEmail(), ip, "/api/auth/login");
+                }
             }
         } catch (RuntimeException ex) {
             // monitoring must never break sign-in

@@ -13,6 +13,8 @@ import java.util.Optional;
 
 public interface SecurityAlertRepository extends JpaRepository<SecurityAlert, Long> {
 
+    boolean existsBySubjectKeyAndTypeAndCreatedAtAfter(String subjectKey, String type, LocalDateTime since);
+
     Optional<SecurityAlert> findFirstBySubjectKeyAndTypeAndStatusOrderByCreatedAtDesc(
             String subjectKey, String type, String status);
 
