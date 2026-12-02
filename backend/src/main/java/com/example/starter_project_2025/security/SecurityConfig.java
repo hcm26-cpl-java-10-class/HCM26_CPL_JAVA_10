@@ -2,6 +2,7 @@ package com.example.starter_project_2025.security;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import lombok.AccessLevel;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.NonFinal;
@@ -51,6 +52,8 @@ public class SecurityConfig {
             "/",
             "/index.html",
             "/actuator/health",
+            "/actuator/health/**",
+            "/actuator/info",
             "/swagger-ui.html",
             "/swagger-ui/**",
             "/uploads/**",
@@ -96,6 +99,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
+                    auth.requestMatchers(EndpointRequest.toAnyEndpoint()).hasRole("ADMIN");
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-audio/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-documents/**").permitAll();
                     auth.anyRequest().authenticated();
@@ -111,6 +115,11 @@ public class SecurityConfig {
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public org.springframework.boot.actuate.web.exchanges.HttpExchangeRepository httpExchangeRepository() {
+        return new org.springframework.boot.actuate.web.exchanges.InMemoryHttpExchangeRepository();
     }
 
     @Bean
