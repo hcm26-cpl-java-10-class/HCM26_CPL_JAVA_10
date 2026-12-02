@@ -67,7 +67,7 @@ export function StudentLiveInterviewContent() {
         onSuccess: (joined) => {
             queryClient.invalidateQueries({ queryKey: ["interview-sessions-student"] });
             toast.success("Entered the interview waiting room.");
-            navigate(`/student/interviews/${joined.sessionId}`);
+            navigate(`/student/live-interviews/${joined.sessionId}`);
         },
         onError: (err) => {
             toast.error(getErrorMessage(err, "Unable to join this interview session."));
@@ -243,8 +243,8 @@ export function StudentLiveInterviewContent() {
                                                 onClick={() =>
                                                     joinMutation.mutate(
                                                         resolvedRoom.roomCode ||
-                                                            extractRoomCodeInput(codeInput) ||
-                                                            "",
+                                                        extractRoomCodeInput(codeInput) ||
+                                                        "",
                                                     )
                                                 }
                                             >
@@ -298,9 +298,9 @@ export function StudentLiveInterviewContent() {
                                                                 onSuccess: () => {
                                                                     joinMutation.mutate(
                                                                         resolvedRoom.roomCode ||
-                                                                            extractRoomCodeInput(
-                                                                                codeInput,
-                                                                            ),
+                                                                        extractRoomCodeInput(
+                                                                            codeInput,
+                                                                        ),
                                                                     );
                                                                 },
                                                             });
@@ -345,22 +345,20 @@ export function StudentLiveInterviewContent() {
                                 <button
                                     type="button"
                                     onClick={() => setViewTab("ACTIVE")}
-                                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                                        viewTab === "ACTIVE"
-                                            ? "bg-background text-foreground shadow-sm"
-                                            : "text-muted-foreground hover:text-foreground"
-                                    }`}
+                                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${viewTab === "ACTIVE"
+                                        ? "bg-background text-foreground shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground"
+                                        }`}
                                 >
                                     Active ({activeSessions.length})
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setViewTab("HISTORY")}
-                                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                                        viewTab === "HISTORY"
-                                            ? "bg-background text-foreground shadow-sm"
-                                            : "text-muted-foreground hover:text-foreground"
-                                    }`}
+                                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${viewTab === "HISTORY"
+                                        ? "bg-background text-foreground shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground"
+                                        }`}
                                 >
                                     <Archive className="size-3.5" />
                                     History ({historySessions.length})
@@ -539,7 +537,7 @@ export function StudentLiveInterviewContent() {
                                                             size="sm"
                                                             onClick={() =>
                                                                 navigate(
-                                                                    `/student/interviews/${session.id}`,
+                                                                    `/student/live-interviews/${session.id}`,
                                                                 )
                                                             }
                                                         >

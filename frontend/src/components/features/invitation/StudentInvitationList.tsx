@@ -1,4 +1,3 @@
-
 import { interviewSessionApi, invitationApi } from "@/api";
 import type { InvitationDTO } from "@/types";
 import type { InterviewInvitationDTO } from "@/types/features/interview-session";
@@ -201,7 +200,7 @@ export default function StudentInvitationList() {
             interviewSessionApi.joinByCode({ roomCode }),
         onSuccess: (joined) => {
             toast.success("Joined live interview waiting room.");
-            navigate(`/student/interviews/${joined.sessionId}`);
+            navigate(`/student/live-interviews/${joined.sessionId}`);
         },
         onError: () =>
             toast.error("Unable to join the live interview room right now."),
@@ -513,211 +512,211 @@ export default function StudentInvitationList() {
                             </h2>
                         )}
 
-                {invitationsQuery.isError && (
-                    <div
-                        role="alert"
-                        className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
-                    >
-                        Unable to load exam invitations.
-                    </div>
-                )}
+                        {invitationsQuery.isError && (
+                            <div
+                                role="alert"
+                                className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+                            >
+                                Unable to load exam invitations.
+                            </div>
+                        )}
 
-                {invitationsQuery.isLoading ? (
-                    <p className="py-8 text-left text-sm text-muted-foreground">
-                        Loading invitations...
-                    </p>
-                ) : sortedInvitations.length === 0 ? (
-                    <Card className="border-dashed text-left">
-                        <CardContent className="space-y-2 py-10">
-                            <Mail className="size-8 text-muted-foreground" />
+                        {invitationsQuery.isLoading ? (
+                            <p className="py-8 text-left text-sm text-muted-foreground">
+                                Loading invitations...
+                            </p>
+                        ) : sortedInvitations.length === 0 ? (
+                            <Card className="border-dashed text-left">
+                                <CardContent className="space-y-2 py-10">
+                                    <Mail className="size-8 text-muted-foreground" />
 
-                            <CardTitle className="text-foreground">
-                                No Exam Invitations
-                            </CardTitle>
+                                    <CardTitle className="text-foreground">
+                                        No Exam Invitations
+                                    </CardTitle>
 
-                            <CardDescription>
-                                New invitations will appear here when
-                                your teacher creates them.
-                            </CardDescription>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                        {sortedInvitations.map((invitation) => {
-                            const status = getStatus(invitation);
+                                    <CardDescription>
+                                        New invitations will appear here when
+                                        your teacher creates them.
+                                    </CardDescription>
+                                </CardContent>
+                            </Card>
+                        ) : (
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                                {sortedInvitations.map((invitation) => {
+                                    const status = getStatus(invitation);
 
-                            const invitationExpired =
-                                invitation.expiresAt != null &&
-                                new Date(invitation.expiresAt).getTime() <= now;
+                                    const invitationExpired =
+                                        invitation.expiresAt != null &&
+                                        new Date(invitation.expiresAt).getTime() <= now;
 
-                            const isPending =
-                                invitation.status === "PENDING" ||
-                                invitation.status === "SENT";
+                                    const isPending =
+                                        invitation.status === "PENDING" ||
+                                        invitation.status === "SENT";
 
-                            const canAccept =
-                                isPending && !invitationExpired;
+                                    const canAccept =
+                                        isPending && !invitationExpired;
 
-                            const canTake =
-                                invitation.status === "ACCEPTED";
+                                    const canTake =
+                                        invitation.status === "ACCEPTED";
 
-                            const windowGate =
-                                computeExamWindow(invitation, now);
+                                    const windowGate =
+                                        computeExamWindow(invitation, now);
 
-                            return (
-                                <article
-                                    key={invitation.id}
-                                    className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-left shadow-sm"
-                                >
-                                    <header className="space-y-1 text-left">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <h2 className="font-semibold text-foreground">
-                                                {invitation.examTitle}
-                                            </h2>
-
-                                            <Badge
-                                                variant={
-                                                    invitationExpired
-                                                        ? "outline"
-                                                        : status.variant
-                                                }
-                                            >
-                                                {invitationExpired
-                                                    ? "Invitation Expired"
-                                                    : status.label}
-                                            </Badge>
-
-                                            {invitation.examHasPassword && (
-                                                <Badge
-                                                    variant="outline"
-                                                    className="gap-1"
-                                                >
-                                                    <KeyRound className="size-3" />
-                                                    Password Required
-                                                </Badge>
-                                            )}
-                                        </div>
-
-                                        {invitation.availableFrom ? (
-                                            <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
-                                                🎯 Exam Session:{" "}
-                                                {formatDate(invitation.availableFrom)}
-                                                {" – "}
-                                                {formatDate(invitation.expiresAt)}
-                                            </p>
-                                        ) : invitation.expiresAt ? (
-                                            <p className="text-xs text-muted-foreground">
-                                                ⏱ Deadline:{" "}
-                                                {formatDate(invitation.expiresAt)}
-                                            </p>
-                                        ) : null}
-                                    </header>
-
-                                    <dl className="grid grid-cols-2 gap-y-2 text-xs text-muted-foreground">
-                                        <dt className="flex items-center gap-1">
-                                            <Clock3 className="size-3" />
-                                            Duration
-                                        </dt>
-
-                                        <dd className="text-foreground">
-                                            {invitation.examDurationMinutes
-                                                ? `${invitation.examDurationMinutes} minutes`
-                                                : "—"}
-                                        </dd>
-
-                                        <dt>Opens At</dt>
-                                        <dd className="text-foreground">
-                                            {formatDate(invitation.availableFrom ?? null)}
-                                        </dd>
-
-                                        <dt>Closes At</dt>
-                                        <dd className="text-foreground">
-                                            {formatDate(invitation.expiresAt ?? null)}
-                                        </dd>
-
-                                        <dt>Maximum Attempts</dt>
-                                        <dd className="text-foreground">
-                                            {invitation.examMaxAttempts ?? "—"}
-                                        </dd>
-                                    </dl>
-
-                                    {invitation.note && (
-                                        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-                                            {invitation.note}
-                                        </p>
-                                    )}
-
-                                    {canTake && windowGate.waiting && (
-                                        <div
-                                            aria-live="polite"
-                                            className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"
+                                    return (
+                                        <article
+                                            key={invitation.id}
+                                            className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-left shadow-sm"
                                         >
-                                            <p className="font-medium">
-                                                Exam opens in{" "}
-                                                <span className="font-mono tabular-nums">
-                                                    {formatRemaining(windowGate.remainingMs)}
-                                                </span>
-                                            </p>
+                                            <header className="space-y-1 text-left">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h2 className="font-semibold text-foreground">
+                                                        {invitation.examTitle}
+                                                    </h2>
 
-                                            <p className="mt-0.5 text-xs text-amber-700/90 dark:text-amber-300/90">
-                                                {invitation.examHasPassword
-                                                    ? "The Take Exam button will become available automatically. You will then need to enter the exam password."
-                                                    : "The Take Exam button will become available automatically when the exam opens. You do not need to refresh the page."}
-                                            </p>
-                                        </div>
-                                    )}
+                                                    <Badge
+                                                        variant={
+                                                            invitationExpired
+                                                                ? "outline"
+                                                                : status.variant
+                                                        }
+                                                    >
+                                                        {invitationExpired
+                                                            ? "Invitation Expired"
+                                                            : status.label}
+                                                    </Badge>
 
-                                    <footer className="mt-auto flex flex-wrap gap-2">
-                                        {canAccept ? (
-                                            <Button
-                                                onClick={() =>
-                                                    acceptMutation.mutate(invitation.id!)
-                                                }
-                                                disabled={acceptMutation.isPending}
-                                            >
-                                                <Check className="size-4" />
-                                                Accept Invitation
-                                            </Button>
-                                        ) : canTake ? (
-                                            invitation.invitationType === "INTERVIEW" ? (
-                                                <Button
-                                                    onClick={() => navigate(`/student/exams/${invitation.examId}/interview`)}
-                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                    {invitation.examHasPassword && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="gap-1"
+                                                        >
+                                                            <KeyRound className="size-3" />
+                                                            Password Required
+                                                        </Badge>
+                                                    )}
+                                                </div>
+
+                                                {invitation.availableFrom ? (
+                                                    <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
+                                                        🎯 Exam Session:{" "}
+                                                        {formatDate(invitation.availableFrom)}
+                                                        {" – "}
+                                                        {formatDate(invitation.expiresAt)}
+                                                    </p>
+                                                ) : invitation.expiresAt ? (
+                                                    <p className="text-xs text-muted-foreground">
+                                                        ⏱ Deadline:{" "}
+                                                        {formatDate(invitation.expiresAt)}
+                                                    </p>
+                                                ) : null}
+                                            </header>
+
+                                            <dl className="grid grid-cols-2 gap-y-2 text-xs text-muted-foreground">
+                                                <dt className="flex items-center gap-1">
+                                                    <Clock3 className="size-3" />
+                                                    Duration
+                                                </dt>
+
+                                                <dd className="text-foreground">
+                                                    {invitation.examDurationMinutes
+                                                        ? `${invitation.examDurationMinutes} minutes`
+                                                        : "—"}
+                                                </dd>
+
+                                                <dt>Opens At</dt>
+                                                <dd className="text-foreground">
+                                                    {formatDate(invitation.availableFrom ?? null)}
+                                                </dd>
+
+                                                <dt>Closes At</dt>
+                                                <dd className="text-foreground">
+                                                    {formatDate(invitation.expiresAt ?? null)}
+                                                </dd>
+
+                                                <dt>Maximum Attempts</dt>
+                                                <dd className="text-foreground">
+                                                    {invitation.examMaxAttempts ?? "—"}
+                                                </dd>
+                                            </dl>
+
+                                            {invitation.note && (
+                                                <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+                                                    {invitation.note}
+                                                </p>
+                                            )}
+
+                                            {canTake && windowGate.waiting && (
+                                                <div
+                                                    aria-live="polite"
+                                                    className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"
                                                 >
-                                                    <Video className="mr-1.5 size-4" />
-                                                    Join Live Interview
-                                                </Button>
-                                            ) : (
-                                                <Button
-                                                    onClick={() =>
-                                                        goTakeExam(
-                                                            invitation.examId,
-                                                            invitation.examTitle,
-                                                            invitation.examHasPassword,
-                                                        )
-                                                    }
-                                                    disabled={windowGate.disabled}
-                                                    title={
-                                                        windowGate.waiting
-                                                            ? `Exam opens in ${formatRemaining(windowGate.remainingMs)}`
-                                                            : windowGate.disabled
-                                                                ? windowGate.label
-                                                                : undefined
-                                                    }
-                                                >
-                                                    {windowGate.label}
-                                                </Button>
-                                            )
-                                        ) : (
-                                            <span className="text-xs text-muted-foreground">
-                                                No available actions
-                                            </span>
-                                        )}
-                                    </footer>
-                                </article>
-                            );
-                        })}
-                    </div>
-                )}
+                                                    <p className="font-medium">
+                                                        Exam opens in{" "}
+                                                        <span className="font-mono tabular-nums">
+                                                            {formatRemaining(windowGate.remainingMs)}
+                                                        </span>
+                                                    </p>
+
+                                                    <p className="mt-0.5 text-xs text-amber-700/90 dark:text-amber-300/90">
+                                                        {invitation.examHasPassword
+                                                            ? "The Take Exam button will become available automatically. You will then need to enter the exam password."
+                                                            : "The Take Exam button will become available automatically when the exam opens. You do not need to refresh the page."}
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            <footer className="mt-auto flex flex-wrap gap-2">
+                                                {canAccept ? (
+                                                    <Button
+                                                        onClick={() =>
+                                                            acceptMutation.mutate(invitation.id!)
+                                                        }
+                                                        disabled={acceptMutation.isPending}
+                                                    >
+                                                        <Check className="size-4" />
+                                                        Accept Invitation
+                                                    </Button>
+                                                ) : canTake ? (
+                                                    invitation.invitationType === "INTERVIEW" ? (
+                                                        <Button
+                                                            onClick={() => navigate(`/student/exams/${invitation.examId}/interview`)}
+                                                            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                        >
+                                                            <Video className="mr-1.5 size-4" />
+                                                            Join Live Interview
+                                                        </Button>
+                                                    ) : (
+                                                        <Button
+                                                            onClick={() =>
+                                                                goTakeExam(
+                                                                    invitation.examId,
+                                                                    invitation.examTitle,
+                                                                    invitation.examHasPassword,
+                                                                )
+                                                            }
+                                                            disabled={windowGate.disabled}
+                                                            title={
+                                                                windowGate.waiting
+                                                                    ? `Exam opens in ${formatRemaining(windowGate.remainingMs)}`
+                                                                    : windowGate.disabled
+                                                                        ? windowGate.label
+                                                                        : undefined
+                                                            }
+                                                        >
+                                                            {windowGate.label}
+                                                        </Button>
+                                                    )
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        No available actions
+                                                    </span>
+                                                )}
+                                            </footer>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 )}
             </section>

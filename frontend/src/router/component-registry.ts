@@ -641,7 +641,7 @@ export const routes: RouteConfig[] = [
     isPublic: true,
   },
   {
-    path: "/student/interviews/:sessionId",
+    path: "/student/live-interviews/:sessionId",
     component: StudentInterviewWaitingPage,
     requiredPermission: "EXAM_TAKE",
   },

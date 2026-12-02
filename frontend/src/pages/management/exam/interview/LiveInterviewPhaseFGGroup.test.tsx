@@ -469,8 +469,8 @@ describe("Phase F, G & Group Call — Questions, Answers, Comments & Class Call"
 
         renderRoute(
             <StudentInterviewWaitingPage />,
-            "/student/interviews/:sessionId",
-            "/student/interviews/30",
+            "/student/live-interviews/:sessionId",
+            "/student/live-interviews/30",
         );
 
         expect(await screen.findByText("Explain Spring IoC container")).toBeInTheDocument();

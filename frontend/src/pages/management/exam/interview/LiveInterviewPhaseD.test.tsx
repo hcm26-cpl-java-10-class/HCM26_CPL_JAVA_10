@@ -327,7 +327,7 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
             expect(interviewSessionApi.joinByCode).toHaveBeenCalledWith({
                 roomCode: "INT-ABCD",
             });
-            expect(mockNavigate).toHaveBeenCalledWith("/student/interviews/51");
+            expect(mockNavigate).toHaveBeenCalledWith("/student/live-interviews/51");
         });
     });
 
@@ -378,7 +378,7 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
             expect(interviewSessionApi.joinByCode).toHaveBeenCalledWith({
                 roomCode: "INT-7777",
             });
-            expect(mockNavigate).toHaveBeenCalledWith("/student/interviews/77");
+            expect(mockNavigate).toHaveBeenCalledWith("/student/live-interviews/77");
         });
     });
 
@@ -431,11 +431,11 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
         renderWithProviders(
             <Routes>
                 <Route
-                    path="/student/interviews/:sessionId"
+                    path="/student/live-interviews/:sessionId"
                     element={<StudentInterviewWaitingPage />}
                 />
             </Routes>,
-            { initialEntries: ["/student/interviews/88"] },
+            { initialEntries: ["/student/live-interviews/88"] },
         );
 
         expect(await screen.findByText("Architecture Oral Exam")).toBeInTheDocument();
@@ -516,7 +516,7 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
 
         await waitFor(() => {
             expect(interviewSessionApi.joinByCode).toHaveBeenCalledWith({ roomCode: "ACC789" });
-            expect(mockNavigate).toHaveBeenCalledWith("/student/interviews/78", { replace: true });
+            expect(mockNavigate).toHaveBeenCalledWith("/student/live-interviews/78", { replace: true });
         });
         studentView.unmount();
         mockNavigate.mockClear();
@@ -586,7 +586,7 @@ describe("Phase D — Live Interview Invitation & Join Flow", () => {
         await waitFor(() => {
             expect(interviewSessionApi.acceptInvitation).toHaveBeenCalledWith(501);
             expect(interviewSessionApi.joinByCode).toHaveBeenCalledWith({ roomCode: "PEN790" });
-            expect(mockNavigate).toHaveBeenCalledWith("/student/interviews/79", { replace: true });
+            expect(mockNavigate).toHaveBeenCalledWith("/student/live-interviews/79", { replace: true });
         });
     });
 });

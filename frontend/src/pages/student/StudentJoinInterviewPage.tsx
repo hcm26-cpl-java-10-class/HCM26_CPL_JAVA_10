@@ -104,7 +104,7 @@ export const StudentJoinInterviewPage: React.FC = () => {
         onSuccess: (joined) => {
             void queryClient.invalidateQueries({ queryKey: ["interview-sessions-student"] });
             toast.success("Joined the interview waiting room.");
-            navigate(`/student/interviews/${joined.sessionId}`, { replace: true });
+            navigate(`/student/live-interviews/${joined.sessionId}`, { replace: true });
         },
         onError: (err) => {
             toast.error(getErrorMessage(err, "Unable to join this interview session."));
@@ -127,7 +127,7 @@ export const StudentJoinInterviewPage: React.FC = () => {
             void queryClient.invalidateQueries({ queryKey: ["student-interview-invitations"] });
             void queryClient.invalidateQueries({ queryKey: ["student-invitations"] });
             toast.success("Accepted invitation and entered waiting room.");
-            navigate(`/student/interviews/${joined.sessionId}`, { replace: true });
+            navigate(`/student/live-interviews/${joined.sessionId}`, { replace: true });
         },
         onError: (err) => {
             toast.error(getErrorMessage(err, "Unable to accept invitation and join."));

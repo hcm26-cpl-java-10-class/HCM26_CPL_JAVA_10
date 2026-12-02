@@ -228,8 +228,8 @@ describe("Phase E — Live Interview 1-1 Room & WebRTC Lifecycle", () => {
 
         renderRoute(
             <StudentInterviewWaitingPage />,
-            "/student/interviews/:sessionId",
-            "/student/interviews/88",
+            "/student/live-interviews/:sessionId",
+            "/student/live-interviews/88",
         );
 
         await waitFor(() => {
