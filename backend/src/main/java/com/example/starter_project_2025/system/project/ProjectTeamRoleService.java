@@ -73,16 +73,27 @@ public class ProjectTeamRoleService {
                 .filter(value -> value.getTrainingClass().getId().equals(classId))
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "TeamAllocationSession", "id", sessionId));
-        scopeAuthorizationService.assertCanManageTeamMentor(
+        boolean mentorManager = scopeAuthorizationService.canManageTeamMentor(
                 authentication, session.getTrainingClass());
+
+        ProjectTeam team = teamRepository.findByIdAndAllocationSession_Id(teamId, sessionId)
+                .orElse(null);
+        if (team == null) {
+            if (!mentorManager) {
+                throw new AccessDeniedException("You are not allowed to edit the roles of this team");
+            }
+            throw new ResourceNotFoundException("ProjectTeam", "id", teamId);
+        }
+        if (!mentorManager && !scopeAuthorizationService.canManageTeamRolesAsTeacher(
+                authentication, session.getTrainingClass(), team.getAssignedMentorId())) {
+            throw new AccessDeniedException("You are not allowed to edit the roles of this team");
+        }
         if (session.getStatus() != TeamAllocationSessionStatus.OPEN
                 && session.getStatus() != TeamAllocationSessionStatus.PUBLISHED) {
             throw new BadRequestException(
                     "Phiên phân nhóm hiện không cho phép cập nhật vai trò");
         }
 
-        ProjectTeam team = teamRepository.findByIdAndAllocationSession_Id(teamId, sessionId)
-                .orElseThrow(() -> new ResourceNotFoundException("ProjectTeam", "id", teamId));
         if (team.getStatus() != ProjectTeamStatus.DRAFT
                 && team.getStatus() != ProjectTeamStatus.ACTIVE) {
             throw new BadRequestException(

@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,11 +37,13 @@ public class ProjectTeamQueryService {
         if (!session.getTrainingClass().getId().equals(classId)) {
             throw new ResourceNotFoundException("TeamAllocationSession", "classId", classId);
         }
-        scopeAuthorizationService.assertCanManageTeamMentor(
-                authentication, session.getTrainingClass());
-
         List<ProjectTeam> teams =
                 teamRepository.findAllByAllocationSession_IdAndIsActiveTrueOrderByIdAsc(sessionId);
+        if (!scopeAuthorizationService.canManageTeamMentor(authentication, session.getTrainingClass())
+                && teams.stream().noneMatch(team -> scopeAuthorizationService.canManageTeamRolesAsTeacher(
+                        authentication, session.getTrainingClass(), team.getAssignedMentorId()))) {
+            throw new AccessDeniedException("User is outside the class data scope");
+        }
         Map<Long, List<ProjectMember>> assignmentsByTeam = new HashMap<>();
         for (ProjectTeam team : teams) {
             assignmentsByTeam.put(
