@@ -2,15 +2,13 @@ package com.example.starter_project_2025.system.demo.certificate;
 
 import com.example.starter_project_2025.base.crud.dto.BaseDTO;
 import com.example.starter_project_2025.base.crud.dto.OnCreate;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Getter
@@ -25,13 +23,29 @@ public class CertificateDTO extends BaseDTO {
 
     String courseName;
 
+    String instructorName;
+
+    List<String> skills;
+
     @NotNull(groups = OnCreate.class, message = "User is required")
     Long userId;
 
     String userFullName;
 
+    String userEmail;
+
     UUID verificationToken;
 
+    String credentialCode;
+
     LocalDate issuedAt;
+
+    CertificateStatus status;
+
+    LocalDateTime revokedAt;
+
+    String revokedReason;
+
+    String revokedBy;
 
 }

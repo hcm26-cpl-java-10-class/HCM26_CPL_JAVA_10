@@ -18,6 +18,7 @@ export type StudentSyllabusCatalog = {
 };
 
 export type StudentRelatedCourse = {
+    mappings?: { topicId: number; lessonId: number }[] | null;
     id: number;
     name: string;
 };

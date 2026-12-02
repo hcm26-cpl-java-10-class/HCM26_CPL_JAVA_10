@@ -3,10 +3,10 @@ import type { TopicItem } from "@/types/features/content";
 import { useTopicMutations, useTopicSyllabus } from "@/hooks/useTopics";
 import { describeApiError } from "@/utils/api-error.utils";
 import {
+  calculateSyllabusPackage,
   DEFAULT_PASS_SCORE,
   resetTopicSyllabusPackage,
   resolveTopicSyllabusPackage,
-  saveTopicSyllabusPackage,
 } from "./topicSyllabusData";
 import type {
   TopicChapter,
@@ -49,6 +49,7 @@ interface TopicSyllabusEditorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved?: (pkg: TopicSyllabusPackage) => void;
+  onTopicUpdated?: (updated: TopicItem) => void;
 }
 
 const DELIVERY_TYPES: TopicSession["deliveryType"][] = [
@@ -66,9 +67,10 @@ export function TopicSyllabusEditorDialog({
   open,
   onOpenChange,
   onSaved,
+  onTopicUpdated,
 }: TopicSyllabusEditorDialogProps) {
   const { data: serverSyllabus } = useTopicSyllabus(topic.id, open);
-  const { saveTopicSyllabus, resetTopicSyllabus } = useTopicMutations();
+  const { saveTopicSyllabus, resetTopicSyllabus, updateTopic } = useTopicMutations();
 
   // Load initial chapters from persisted syllabus or fallback localStorage
   const initialPackage = useMemo(
@@ -119,16 +121,32 @@ export function TopicSyllabusEditorDialog({
         });
       });
 
+      const round1 = (v: number) => Math.round(v * 10) / 10;
       return {
-        totalAllocatedHours: totalAlloc,
+        totalAllocatedHours: round1(totalAlloc),
         totalSessions: sessCount,
-        labHours: labH,
-        lectureHours: lecH,
-        examHours: exH,
+        labHours: round1(labH),
+        lectureHours: round1(lecH),
+        examHours: round1(exH),
       };
     }, [chapters]);
 
-  const hoursDiff = totalAllocatedHours - targetHours;
+  const hoursDiff = Math.round((totalAllocatedHours - targetHours) * 10) / 10;
+  const syncedTargetHours = Math.max(1, Math.round(totalAllocatedHours));
+
+  const handleSyncTargetHours = async () => {
+    if (totalAllocatedHours <= 0 || updateTopic.isPending) return;
+    try {
+      const updated = await updateTopic.mutateAsync({
+        id: topic.id,
+        data: { durationHours: syncedTargetHours },
+      });
+      onTopicUpdated?.(updated);
+      toast.success(`Updated topic target duration to ${syncedTargetHours}h`);
+    } catch (err) {
+      toast.error(describeApiError(err, "Failed to update topic target duration").message);
+    }
+  };
 
   const toggleChapter = (chId: number) => {
     setExpandedChapters((prev) => ({
@@ -146,11 +164,15 @@ export function TopicSyllabusEditorDialog({
     let sessionCount = 1;
     return chList.map((ch) => ({
       ...ch,
-      sessions: ch.sessions.map((sess) => ({
-        ...sess,
-        session: sessionCount++,
-        duration: `${sess.durationHours || 0}h`,
-      })),
+      sessions: ch.sessions.map((sess) => {
+        const hrs = Number(sess.durationHours) || 0;
+        return {
+          ...sess,
+          session: sessionCount++,
+          duration: `${hrs}h`,
+          durationMins: Math.round(hrs * 60),
+        };
+      }),
     }));
   };
 
@@ -278,11 +300,13 @@ export function TopicSyllabusEditorDialog({
           if (val === "" || val === null || val === undefined) {
             cur.durationHours = "" as any;
             cur.duration = "";
+            cur.durationMins = 0;
           } else {
             let num = parseFloat(val);
             if (isNaN(num)) {
               cur.durationHours = "" as any;
               cur.duration = "";
+              cur.durationMins = 0;
             } else {
               if (num < 0) {
                 num = 0;
@@ -292,6 +316,7 @@ export function TopicSyllabusEditorDialog({
               }
               cur.durationHours = num;
               cur.duration = `${num}h`;
+              cur.durationMins = Math.round(num * 60);
             }
           }
         } else {
@@ -378,7 +403,15 @@ export function TopicSyllabusEditorDialog({
       return;
     }
 
-    const updatedPkg = saveTopicSyllabusPackage(topic.id, finalChapters, topic);
+    resetTopicSyllabusPackage(topic.id, topic.code);
+    const updatedPkg = calculateSyllabusPackage(
+      finalChapters,
+      topic,
+      serverSyllabus?.assessmentScheme && serverSyllabus.assessmentScheme.length > 0
+        ? serverSyllabus.assessmentScheme
+        : undefined,
+      serverSyllabus?.meta
+    );
 
     if (finalChapters.length === 0) {
       toast.info("Schedule outline cleared.");
@@ -441,6 +474,19 @@ export function TopicSyllabusEditorDialog({
                   ({hoursDiff === 0 ? "Matched" : hoursDiff < 0 ? `${hoursDiff}h` : `+${hoursDiff}h`})
                 </span>
               </div>
+              {hoursDiff !== 0 && totalAllocatedHours > 0 && syncedTargetHours !== targetHours && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={updateTopic.isPending}
+                  onClick={handleSyncTargetHours}
+                  className="h-8 text-xs border-slate-300 text-slate-700 hover:bg-slate-100"
+                  title="Update Topic target Duration (Hours) to match total allocated session hours"
+                >
+                  Sync Target ({syncedTargetHours}h)
+                </Button>
+              )}
             </div>
           </div>
 

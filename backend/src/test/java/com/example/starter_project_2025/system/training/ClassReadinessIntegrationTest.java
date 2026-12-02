@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -27,6 +28,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@ActiveProfiles({"test", "local"})
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:class_readiness_tests;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 @Transactional
@@ -64,8 +66,12 @@ class ClassReadinessIntegrationTest {
         var e = new ClassEnrollment(); e.setTrainingClass(item); e.setTraineeId(901L); enrollments.saveAndFlush(e);
     }
     private void session() {
+        session(Session.ContextSource.INTERNAL);
+    }
+    private void session(Session.ContextSource source) {
         var s = new Session(); s.setClassId(item.getId()); s.setTrainerId(900L); s.setTopicId(1L); s.setTitle("Readiness session");
-        s.setStartTime(item.getStartDate().atTime(9, 0)); s.setEndTime(item.getStartDate().atTime(11, 0)); sessions.saveAndFlush(s);
+        s.setContextSource(source);
+        s.scheduleSlot(item.getStartDate().atTime(9, 0), item.getStartDate().atTime(11, 0)); sessions.saveAndFlush(s);
     }
     private void linkProgramAndTrainer() {
         var p = new TrainingProgram(); p.setCode("READY_PROGRAM"); p.setName("Program"); p.setVersion("1"); p.setStatus(ProgramStatus.ACTIVE); programs.saveAndFlush(p);
@@ -89,6 +95,14 @@ class ClassReadinessIntegrationTest {
         assertEquals(5, result.ready()); assertEquals(5, result.verified()); assertEquals(0, result.unknown());
         assertEquals(1, result.enrolledTrainees());
     }
+    @Test void fullyReadyUpcomingClassesAreNotReportedAsUrgent() {
+        var today=LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        item.setStartDate(today.plusDays(3));item.setEndDate(today.plusDays(33));classes.saveAndFlush(item);
+        enroll();session();linkProgramAndTrainer();
+        assertEquals(5,service.get(item.getId()).ready());
+        assertNull(service.get(item.getId()).alertThreshold());
+        assertTrue(service.alerts().stream().noneMatch(alert->alert.classId().equals(item.getId())));
+    }
     @Test void unavailableOrSampleDirectoryIsBlockedRatherThanReady() {
         linkProgramAndTrainer();
         when(directory.fetchTrainers("active")).thenThrow(new ExternalApiException("Unavailable", 503, null));
@@ -108,12 +122,13 @@ class ClassReadinessIntegrationTest {
     @Test void connectionFailureDoesNotBecomeAnEmptyRoomDirectory() {
         when(directory.fetchRooms()).thenThrow(new ExternalApiException("connection refused"));
         assertEquals(ClassReadinessService.State.BLOCKED, check("operations").status());
-        assertTrue(check("operations").reason().contains("connection or response failure"));
+        assertTrue(check("operations").reason().contains("lỗi kết nối hoặc phản hồi"));
     }
     @Test void sampleMetadataDiscoveredWhileFetchingRoomsStillBlocksVerification() {
         when(directory.isSampleData()).thenReturn(false, true);
-        assertEquals(ClassReadinessService.State.BLOCKED, check("operations").status());
-        assertTrue(check("operations").reason().contains("sample"));
+        var operations = check("operations");
+        assertEquals(ClassReadinessService.State.BLOCKED, operations.status());
+        assertTrue(operations.reason().contains("dữ liệu mẫu"));
     }
     @Test void sampleTrainerResponseCannotMakeAssignmentsReady() {
         linkProgramAndTrainer();
@@ -127,16 +142,16 @@ class ClassReadinessIntegrationTest {
             assertEquals(ClassReadinessService.State.READY, check("operations").status());
             when(directory.fetchRooms()).thenReturn(List.of(new ExternalRoomDTO(1L, "Room A", 1)));
             assertEquals(ClassReadinessService.State.NOT_READY, check("operations").status());
-            assertTrue(check("operations").reason().contains("capacity 1"));
+            assertTrue(check("operations").reason().contains("sức chứa 1"));
         }
     }
     @Test void roomMismatchAndAmbiguityExplainTheActualLocationAndMatchCount() {
         item.setLocation("Building A"); classes.saveAndFlush(item);
-        assertTrue(check("operations").reason().contains("'Building A' matches 0 rooms out of 1"));
+        assertTrue(check("operations").reason().contains("'Building A' khớp 0 phòng trong tổng số 1"));
         item.setLocation("Room A"); classes.saveAndFlush(item);
         when(directory.fetchRooms()).thenReturn(List.of(new ExternalRoomDTO(1L, "Room A", 20), new ExternalRoomDTO(2L, "Room A", 30)));
         assertEquals(ClassReadinessService.State.UNKNOWN, check("operations").status());
-        assertTrue(check("operations").reason().contains("matches 2 rooms"));
+        assertTrue(check("operations").reason().contains("khớp 2 phòng"));
     }
     @Test void roomIdentityAndCapacityMustBothExist() {
         when(directory.fetchRooms()).thenReturn(List.of(new ExternalRoomDTO(null, "Room A", 20)));
@@ -160,7 +175,7 @@ class ClassReadinessIntegrationTest {
         assertEquals(ClassReadinessService.State.UNKNOWN, check("basic").status());
         assertEquals(ClassReadinessService.State.UNKNOWN, check("trainer").status());
         assertEquals(ClassReadinessService.State.NOT_READY, check("calendar").status());
-        assertTrue(check("basic").reason().contains("Internal class " + item.getId()));
+        assertTrue(check("basic").reason().contains("Lớp nội bộ " + item.getId()));
     }
     @Test void mainAssignmentMustCoverTheWholeClassDateRange() {
         linkProgramAndTrainer();
@@ -171,9 +186,9 @@ class ClassReadinessIntegrationTest {
         assertEquals(ClassReadinessService.State.UNKNOWN, check("trainer").status());
     }
     @Test void everyUnreadyCheckIncludesSpecificNextSteps() {
-        assertTrue(check("basic").action().contains("internal class ID"));
-        assertTrue(check("trainer").action().contains("MAIN"));
-        assertTrue(check("calendar").action().contains("draft calendar alone is not a session"));
+        assertTrue(check("basic").action().contains("Thiết lập lớp học"));
+        assertTrue(check("trainer").action().contains("giảng viên chính"));
+        assertTrue(check("calendar").action().contains("Bản nháp lịch không được tính là buổi học"));
     }
     @Test void savingClassInfoPersistsOperationalFieldsButDoesNotInventSetupEvidence() throws Exception {
         var admin = users.loadUserByUsername("admin@example.com");
@@ -200,11 +215,27 @@ class ClassReadinessIntegrationTest {
         assertEquals(2, item.getPlannedSize());
     }
     @Test void cancelledAndOutOfRangeSessionsDoNotMakeCalendarReady() {
-        session(); var s = sessions.findByClassId(item.getId()).getFirst(); s.setStatus(Session.SessionStatus.CANCELLED); sessions.saveAndFlush(s);
+        session(); var s = sessions.findByClassId(item.getId()).getFirst(); s.cancel("Cancelled for readiness test"); sessions.saveAndFlush(s);
         assertEquals(ClassReadinessService.State.NOT_READY, check("calendar").status());
-        s.setStatus(Session.SessionStatus.SCHEDULED); s.setStartTime(item.getEndDate().plusDays(1).atTime(9, 0));
-        s.setEndTime(item.getEndDate().plusDays(1).atTime(10, 0)); sessions.saveAndFlush(s);
+        var outOfRange = Session.builder()
+                .classId(item.getId())
+                .contextSource(Session.ContextSource.INTERNAL)
+                .trainerId(900L)
+                .topicId(1L)
+                .title("Out of range session")
+                .startTime(item.getEndDate().plusDays(1).atTime(9, 0))
+                .endTime(item.getEndDate().plusDays(1).atTime(10, 0))
+                .status(Session.SessionStatus.SCHEDULED)
+                .build();
+        sessions.saveAndFlush(outOfRange);
         assertEquals(ClassReadinessService.State.NOT_READY, check("calendar").status());
+    }
+    @Test void legacyAndExternalSessionsWithTheSameClassIdDoNotCountForReadiness() {
+        session(null);
+        session(Session.ContextSource.EXTERNAL);
+        assertEquals(ClassReadinessService.State.NOT_READY, check("calendar").status());
+        session();
+        assertEquals(ClassReadinessService.State.READY, check("calendar").status());
     }
     @Test void onlineFormatRequiresValidMeetingUrlAndUnknownFormatIsUnknown() {
         item.setFormatType("Online"); classes.saveAndFlush(item);

@@ -4,6 +4,8 @@ import com.example.starter_project_2025.exception.ConflictException;
 import com.example.starter_project_2025.system.subject.Subject;
 import com.example.starter_project_2025.system.subject.SubjectRepository;
 import com.example.starter_project_2025.system.subject.SubjectStatus;
+import com.example.starter_project_2025.system.subject.SubjectSyllabus;
+import com.example.starter_project_2025.system.subject.SubjectSyllabusRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +27,8 @@ class TrainingProgramServiceImplTest {
     @Mock
     private SubjectRepository subjectRepository;
     @Mock
+    private SubjectSyllabusRepository subjectSyllabusRepository;
+    @Mock
     private TeachingAssignmentRepository teachingAssignmentRepository;
     @Mock
     private ClassTrainingProgramRepository classTrainingProgramRepository;
@@ -36,6 +40,7 @@ class TrainingProgramServiceImplTest {
         service = new TrainingProgramServiceImpl(
                 programRepository,
                 subjectRepository,
+                subjectSyllabusRepository,
                 teachingAssignmentRepository,
                 classTrainingProgramRepository);
     }
@@ -50,6 +55,11 @@ class TrainingProgramServiceImplTest {
         when(programRepository.existsByNormalizedIdentity("JAVA_TRACK", "1.0", null)).thenReturn(false);
         when(subjectRepository.findById(145L)).thenReturn(Optional.of(s1));
         when(subjectRepository.findById(146L)).thenReturn(Optional.of(s2));
+        when(subjectSyllabusRepository.findBySubject_IdIn(any())).thenReturn(List.of(
+                SubjectSyllabus.builder().subject(s1).chaptersJson(
+                        "[{\"id\":1,\"sessions\":[{\"session\":1,\"durationHours\":2},{\"session\":2,\"durationHours\":3}]},{\"id\":2,\"sessions\":[{\"session\":3,\"durationHours\":4}]}]"
+                ).build()
+        ));
         when(programRepository.save(any(TrainingProgram.class))).thenAnswer(inv -> {
             TrainingProgram saved = inv.getArgument(0);
             if (saved.getId() == null) {
@@ -83,6 +93,8 @@ class TrainingProgramServiceImplTest {
         assertTrue(response.isActive());
         assertEquals(88, response.totalDurationHours());
         assertEquals(2, response.subjects().size());
+        assertEquals(3, response.subjects().get(0).totalSessions());
+        assertEquals(0, response.subjects().get(1).totalSessions());
         verify(programRepository, times(1)).save(any(TrainingProgram.class));
     }
 

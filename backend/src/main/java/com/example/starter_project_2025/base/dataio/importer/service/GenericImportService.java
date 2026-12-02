@@ -1,3 +1,4 @@
+
 package com.example.starter_project_2025.base.dataio.importer.service;
 
 import com.example.starter_project_2025.base.dataio.importer.annotation.ImportHash;
@@ -6,7 +7,9 @@ import com.example.starter_project_2025.base.dataio.importer.parser.FileParser;
 import com.example.starter_project_2025.base.dataio.importer.parser.ParserFactory;
 import com.example.starter_project_2025.base.dataio.importer.result.ImportResult;
 import com.example.starter_project_2025.base.dataio.importer.result.RowError;
+
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,14 +21,13 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class GenericImportService implements ImportService {
 
-    /** First data row of the spreadsheet (row 1 is the header). */
     private static final int FIRST_DATA_ROW = 2;
-
     private static final int MAX_ERROR_MESSAGE_LENGTH = 500;
 
     private final ParserFactory parserFactory;
@@ -33,6 +35,7 @@ public class GenericImportService implements ImportService {
     private final PasswordEncoder passwordEncoder;
     private final PlatformTransactionManager transactionManager;
 
+    // Import từng dòng, dòng lỗi không ảnh hưởng dòng khác.
     @Override
     public <T, ID> ImportResult importFile(
             MultipartFile file,
@@ -53,19 +56,30 @@ public class GenericImportService implements ImportService {
 
         for (Map<String, String> row : rows) {
 
+            // Bỏ qua dòng Excel hoàn toàn trống.
+            if (isEmptyRow(row)) {
+                rowIndex++;
+                continue;
+            }
+
             try {
                 T entity = toEntity(row, entityClass);
 
                 repository.save(entity);
 
-                result.setSuccessCount(result.getSuccessCount() + 1);
+                result.setSuccessCount(
+                        result.getSuccessCount() + 1
+                );
 
             } catch (Exception e) {
 
                 result.getErrors().add(
-                        new RowError(rowIndex, rootMessage(e)));
+                        new RowError(rowIndex, rootMessage(e))
+                );
 
-                result.setFailureCount(result.getFailureCount() + 1);
+                result.setFailureCount(
+                        result.getFailureCount() + 1
+                );
             }
 
             rowIndex++;
@@ -74,12 +88,12 @@ public class GenericImportService implements ImportService {
         return result;
     }
 
+    // Import toàn bộ dữ liệu trong một transaction.
     @Override
     public <T, ID> ImportResult importFileAtomic(
             MultipartFile file,
             Class<T> entityClass,
-            JpaRepository<T, ID> repository
-    ) {
+            JpaRepository<T, ID> repository) {
 
         ImportResult result = new ImportResult();
 
@@ -91,46 +105,82 @@ public class GenericImportService implements ImportService {
             throw new RuntimeException("Import failed", e);
         }
 
-        // Phase 1: map / validate every row in memory. Nothing is written yet,
-        // so a validation error leaves the database untouched.
-        List<T> entities = new ArrayList<>(rows.size());
+        // Lưu các entity hợp lệ trước khi ghi vào database.
+        List<T> entities = new ArrayList<>();
+
+        // Lưu số dòng Excel tương ứng với từng entity.
+        List<Integer> entityRows = new ArrayList<>();
 
         int rowIndex = FIRST_DATA_ROW;
+        int totalRows = 0;
 
+        // Bước 1: Đọc và kiểm tra toàn bộ dữ liệu.
         for (Map<String, String> row : rows) {
+
+            if (isEmptyRow(row)) {
+                rowIndex++;
+                continue;
+            }
+
+            totalRows++;
 
             try {
                 entities.add(toEntity(row, entityClass));
+                entityRows.add(rowIndex);
+
             } catch (Exception e) {
-                result.getErrors().add(new RowError(rowIndex, rootMessage(e)));
+
+                result.getErrors().add(
+                        new RowError(rowIndex, rootMessage(e))
+                );
             }
 
             rowIndex++;
         }
 
+        // Nếu có lỗi dữ liệu thì không lưu bất kỳ dòng nào.
         if (!result.getErrors().isEmpty()) {
+
             result.setSuccessCount(0);
-            result.setFailureCount(rows.size());
+            result.setFailureCount(totalRows);
+
             return result;
         }
 
-        // Phase 2: persist every entity in one transaction. A failure on any
-        // row rolls the whole transaction back, so nothing of the file is kept.
+        // Bước 2: Lưu tất cả entity trong một transaction.
         try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                for (int i = 0; i < entities.size(); i++) {
-                    try {
-                        repository.saveAndFlush(entities.get(i));
-                    } catch (Exception e) {
-                        throw new RowPersistenceException(FIRST_DATA_ROW + i, e);
-                    }
-                }
-            });
+
+            new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(status -> {
+
+                        for (int i = 0; i < entities.size(); i++) {
+
+                            try {
+
+                                repository.saveAndFlush(entities.get(i));
+
+                            } catch (Exception e) {
+
+                                throw new RowPersistenceException(
+                                        entityRows.get(i),
+                                        e
+                                );
+                            }
+                        }
+                    });
+
         } catch (RowPersistenceException e) {
+
             result.setSuccessCount(0);
-            result.setFailureCount(rows.size());
+            result.setFailureCount(totalRows);
+
             result.getErrors().add(
-                    new RowError(e.getRowNumber(), rootMessage(e.getCause())));
+                    new RowError(
+                            e.getRowNumber(),
+                            rootMessage(e.getCause())
+                    )
+            );
+
             return result;
         }
 
@@ -140,26 +190,48 @@ public class GenericImportService implements ImportService {
         return result;
     }
 
-    private List<Map<String, String>> parse(MultipartFile file) throws Exception {
-        FileParser parser = parserFactory.getParser(file.getOriginalFilename());
+    // Đọc dữ liệu từ file Excel hoặc CSV.
+    private List<Map<String, String>> parse(
+            MultipartFile file) throws Exception {
+
+        FileParser parser = parserFactory.getParser(
+                file.getOriginalFilename()
+        );
+
         return parser.parse(file.getInputStream());
     }
 
-    private <T> T toEntity(Map<String, String> row, Class<T> entityClass) throws IllegalAccessException {
+    // Chuyển dữ liệu Excel thành entity.
+    private <T> T toEntity(
+            Map<String, String> row,
+            Class<T> entityClass) throws IllegalAccessException {
+
         T entity = mapper.map(row, entityClass);
+
         applyHash(entity);
+
         return entity;
     }
 
-    /**
-     * Message of the deepest cause, trimmed to a readable length for the
-     * per-row error list of the import result.
-     */
+    // Kiểm tra dòng Excel có hoàn toàn trống hay không.
+    private boolean isEmptyRow(Map<String, String> row) {
+
+        if (row == null || row.isEmpty()) {
+            return true;
+        }
+
+        return row.values().stream()
+                .allMatch(value -> value == null || value.isBlank());
+    }
+
+    // Lấy thông báo lỗi gốc.
     private String rootMessage(Throwable throwable) {
 
         Throwable root = throwable;
 
-        while (root.getCause() != null && root.getCause() != root) {
+        while (root.getCause() != null
+                && root.getCause() != root) {
+
             root = root.getCause();
         }
 
@@ -178,11 +250,9 @@ public class GenericImportService implements ImportService {
                 : message;
     }
 
-    /**
-     * Carries the spreadsheet row number of the row that could not be stored,
-     * so the transaction can be rolled back and the failure reported.
-     */
-    private static final class RowPersistenceException extends RuntimeException {
+    // Exception dùng để xác định dòng Excel lưu thất bại.
+    private static class RowPersistenceException
+            extends RuntimeException {
 
         private final int rowNumber;
 
@@ -196,25 +266,75 @@ public class GenericImportService implements ImportService {
         }
     }
 
-    private void applyHash(Object entity) throws IllegalAccessException {
+    /**
+     * Xử lý các trường có annotation ImportHash.
+     * Nếu mật khẩu trống thì tạo mật khẩu ngẫu nhiên.
+     * Nếu mật khẩu chưa mã hóa thì mã hóa trước khi lưu.
+     */
+    private void applyHash(Object entity)
+            throws IllegalAccessException {
 
-        for (Field field : entity.getClass().getDeclaredFields()) {
+        List<Class<?>> hierarchy = new ArrayList<>();
 
-            ImportHash ann = field.getAnnotation(ImportHash.class);
-            if (ann == null)
-                continue;
+        Class<?> current = entity.getClass();
 
-            field.setAccessible(true);
+        // Lấy cả các class cha, ví dụ Student kế thừa User.
+        while (current != null && current != Object.class) {
+            hierarchy.add(0, current);
+            current = current.getSuperclass();
+        }
 
-            Object val = field.get(entity);
+        for (Class<?> type : hierarchy) {
 
-            if (val instanceof String raw && !isHashed(raw)) {
-                field.set(entity, passwordEncoder.encode(raw));
+            for (Field field : type.getDeclaredFields()) {
+
+                ImportHash ann =
+                        field.getAnnotation(ImportHash.class);
+
+                if (ann == null) {
+                    continue;
+                }
+
+                if (field.getType() != String.class) {
+                    continue;
+                }
+
+                field.setAccessible(true);
+
+                Object value = field.get(entity);
+
+                String raw = value == null
+                        ? ""
+                        : value.toString().trim();
+
+                // Password trống: tạo mật khẩu ngẫu nhiên.
+                if (raw.isBlank()) {
+
+                    String temporaryPassword =
+                            UUID.randomUUID().toString();
+
+                    field.set(
+                            entity,
+                            passwordEncoder.encode(temporaryPassword)
+                    );
+
+                } else if (!isHashed(raw)) {
+
+                    // Password có giá trị: mã hóa trước khi lưu.
+                    field.set(
+                            entity,
+                            passwordEncoder.encode(raw)
+                    );
+                }
             }
         }
     }
 
-    private boolean isHashed(String v) {
-        return v.startsWith("$2");
+    // Kiểm tra mật khẩu đã được mã hóa BCrypt.
+    private boolean isHashed(String value) {
+
+        return value.startsWith("$2a$")
+                || value.startsWith("$2b$")
+                || value.startsWith("$2y$");
     }
 }

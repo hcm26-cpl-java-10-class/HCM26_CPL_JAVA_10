@@ -1,0 +1,2 @@
+org.springframework.test.context.ContextCustomizerFactory=\
+  com.example.starter_project_2025.config.InMemoryTestDatabase

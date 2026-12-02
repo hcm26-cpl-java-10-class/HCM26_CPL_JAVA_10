@@ -86,6 +86,8 @@ src/
 │       └── application.yml
 └── test/
     └── java/
+```
+
 ---
 
 # 3. QUY TRÌNH BẮT BUỘC TRƯỚC KHI CODE
@@ -454,9 +456,13 @@ Trước mỗi nhiệm vụ:
 
 Không tự ý thay đổi các quyết định kiến trúc hoặc nghiệp vụ đã được thống nhất.
 
-Nếu phát hiện source code thực tế khác với tài liệu, phải ưu tiên kiểm tra và báo cáo sự khác biệt, không tự động sửa source code để làm cho nó giống tài liệu.
+Nếu phát hiện source code thực tế khác với tài liệu, phải ưu tiên kiểm tra và báo cáo sự kết quả, không tự động sửa source code để làm cho nó giống tài liệu.
 
 Đối với những quyết định quan trọng, nên cập nhật tài liệu dự án để những lần làm việc tiếp theo không mất ngữ cảnh.
+
+## 12.1. Quy tắc tổ chức tài liệu Markdown (`docs/`)
+
+**Chỉ khi tạo mới, sửa hoặc di chuyển file `.md`:** bắt buộc kích hoạt skill `.agents/skills/docs-authoring/SKILL.md` và đọc `docs/README.md` trước khi chọn vị trí file (không đặt `.md` rời ở gốc repo hoặc gốc `docs/`, không dùng khoảng trắng/đường dẫn ổ đĩa cá nhân; kiểm tra bằng `node scripts/check-docs-rule.mjs --ci`). Quy tắc này được kiểm tra tự động qua `PreToolUse` hook, Git `pre-commit` (`.githooks/pre-commit`) và CI.
 
 ---
 

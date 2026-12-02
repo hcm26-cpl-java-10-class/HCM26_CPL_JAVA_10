@@ -45,20 +45,20 @@ describe("Trainee Excel preview, smart validation, and confirmation", () => {
     it("downloads the template, sends nothing on file selection, previews without saving, and imports only after Confirm", async () => {
         const close = vi.fn();
         const { user } = renderAt(<TraineeImportModal open classId={12} onOpenChange={close} />, { route: "/classes/12" });
-        await user.click(screen.getByRole("button", { name: "Download Template" }));
+        await user.click(screen.getByRole("button", { name: "Tải tệp mẫu" }));
         expect(XLSX.writeFile).toHaveBeenCalledOnce();
         const templateBook = vi.mocked(XLSX.writeFile).mock.calls[0][0];
         const templateCols = templateBook.Sheets.Trainees["!cols"] ?? [];
         expect(templateCols.map((c) => c.wch)).toEqual([16, 25, 30, 15, 11, 12]);
         expect(templateBook.Sheets.Instructions["!cols"]?.length).toBe(2);
-        await user.upload(screen.getByLabelText(/Select Excel file/), file());
+        await user.upload(screen.getByLabelText(/Chọn tệp Excel/), file());
         expect(fakeHttp.calls).toHaveLength(0);
-        expect(screen.getByRole("button", { name: /Confirm Import/ })).toBeDisabled();
-        await user.click(screen.getByRole("button", { name: /Preview & Validate/ }));
-        expect(await screen.findByRole("table", { name: "Trainee import preview" })).toBeInTheDocument();
-        await waitFor(() => expect(screen.getByRole("button", { name: /Confirm Import/ })).toBeEnabled());
+        expect(screen.getByRole("button", { name: /Xác nhận nhập/ })).toBeDisabled();
+        await user.click(screen.getByRole("button", { name: /Xem trước và kiểm tra/ }));
+        expect(await screen.findByRole("table", { name: "Xem trước danh sách nhập" })).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByRole("button", { name: /Xác nhận nhập/ })).toBeEnabled());
         expect(fakeHttp.callsTo("post", "/classes/12/trainees/import")).toHaveLength(0);
-        await user.click(screen.getByRole("button", { name: /Confirm Import/ }));
+        await user.click(screen.getByRole("button", { name: /Xác nhận nhập/ }));
         await waitFor(() => expect(close).toHaveBeenCalledWith(false));
         expect(fakeHttp.callsTo("post", "/classes/12/trainees/import")[0].data).toEqual([expect.objectContaining({ rowNumber: 2, studentId: "SE999001", fullName: "Test Student One", dob: "2004-08-23" })]);
     });
@@ -66,19 +66,19 @@ describe("Trainee Excel preview, smart validation, and confirmation", () => {
         fakeHttp.on("post", "/classes/12/trainees/preview", { ...preview, validRows: 0, invalidRows: 1, canImport: false,
             rows: [{ rowNumber: 2, valid: false, duplicate: true, errors: { studentId: ["Already enrolled in this class"] } }] });
         const { user } = renderAt(<TraineeImportModal open classId={12} onOpenChange={vi.fn()} />, { route: "/classes/12" });
-        await user.upload(screen.getByLabelText(/Select Excel file/), file());
-        await user.click(screen.getByRole("button", { name: /Preview & Validate/ }));
+        await user.upload(screen.getByLabelText(/Chọn tệp Excel/), file());
+        await user.click(screen.getByRole("button", { name: /Xem trước và kiểm tra/ }));
         expect(await screen.findByText(/studentId: Already enrolled/)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: /Confirm Import/ })).toBeDisabled();
+        expect(screen.getByRole("button", { name: /Xác nhận nhập/ })).toBeDisabled();
         expect(fakeHttp.callsTo("post", "/classes/12/trainees/import")).toHaveLength(0);
     });
     it("rejects malformed workbook and invalid rows locally without any upload", async () => {
         const { user } = renderAt(<TraineeImportModal open classId={12} onOpenChange={vi.fn()} />, { route: "/classes/12" });
-        await user.upload(screen.getByLabelText(/Select Excel file/), new File(["broken"], "broken.xlsx"));
-        await user.click(screen.getByRole("button", { name: /Preview & Validate/ }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("not a valid XLSX");
-        await user.upload(screen.getByLabelText(/Select Excel file/), file(["", "", "bad-email"]));
-        await user.click(screen.getByRole("button", { name: /Preview & Validate/ }));
+        await user.upload(screen.getByLabelText(/Chọn tệp Excel/), new File(["broken"], "broken.xlsx"));
+        await user.click(screen.getByRole("button", { name: /Xem trước và kiểm tra/ }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Tệp Excel không hợp lệ.");
+        await user.upload(screen.getByLabelText(/Chọn tệp Excel/), file(["", "", "bad-email"]));
+        await user.click(screen.getByRole("button", { name: /Xem trước và kiểm tra/ }));
         expect(await screen.findByText(/studentId: Student ID is required/)).toBeInTheDocument();
         expect(fakeHttp.calls).toHaveLength(0);
     });
@@ -96,11 +96,11 @@ describe("Trainee Excel preview, smart validation, and confirmation", () => {
     it("requires a new preview after stale capacity is rejected at Confirm", async () => {
         fakeHttp.on("post", "/classes/12/trainees/import", () => { throw httpError(400, { message: "Validation failed", errors: { "rows[2].capacity": ["Class capacity changed"] } }); });
         const { user } = renderAt(<TraineeImportModal open classId={12} onOpenChange={vi.fn()} />, { route: "/classes/12" });
-        await user.upload(screen.getByLabelText(/Select Excel file/), file()); await user.click(screen.getByRole("button", { name: /Preview & Validate/ }));
-        await waitFor(() => expect(screen.getByRole("button", { name: /Confirm Import/ })).toBeEnabled());
-        await user.click(screen.getByRole("button", { name: /Confirm Import/ }));
+        await user.upload(screen.getByLabelText(/Chọn tệp Excel/), file()); await user.click(screen.getByRole("button", { name: /Xem trước và kiểm tra/ }));
+        await waitFor(() => expect(screen.getByRole("button", { name: /Xác nhận nhập/ })).toBeEnabled());
+        await user.click(screen.getByRole("button", { name: /Xác nhận nhập/ }));
         expect(await screen.findByText(/capacity: Class capacity changed/)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: /Confirm Import/ })).toBeDisabled();
+        expect(screen.getByRole("button", { name: /Xác nhận nhập/ })).toBeDisabled();
     });
     it("refreshes the real trainee list and readiness after successful import, preserving canonical identity", async () => {
         let trainees: Trainee[] = [];
@@ -111,12 +111,12 @@ describe("Trainee Excel preview, smart validation, and confirmation", () => {
         });
         const { user, client } = renderAt(<TraineeListTab classItem={{ id: 12, traineeSource: "internal", site: "HN" }} />, { route: "/classes/12" });
         const invalidate = vi.spyOn(client, "invalidateQueries");
-        await screen.findByText("No trainees enrolled in this class yet.");
-        await user.click(screen.getByRole("button", { name: "Import Excel" }));
-        await user.upload(screen.getByLabelText(/Select Excel file/), file()); await user.click(screen.getByRole("button", { name: /Preview & Validate/ }));
-        await waitFor(() => expect(screen.getByRole("button", { name: /Confirm Import/ })).toBeEnabled());
-        await user.click(screen.getByRole("button", { name: /Confirm Import/ }));
-        const table = screen.getByRole("table", { name: "Trainee List" });
+        await screen.findByText("Lớp chưa có học viên.");
+        await user.click(screen.getByRole("button", { name: "Nhập Excel" }));
+        await user.upload(screen.getByLabelText(/Chọn tệp Excel/), file()); await user.click(screen.getByRole("button", { name: /Xem trước và kiểm tra/ }));
+        await waitFor(() => expect(screen.getByRole("button", { name: /Xác nhận nhập/ })).toBeEnabled());
+        await user.click(screen.getByRole("button", { name: /Xác nhận nhập/ }));
+        const table = screen.getByRole("table", { name: "Danh sách học viên" });
         expect(await within(table).findByText("SE999001")).toBeInTheDocument();
         expect(within(table).queryByText("HE999001")).not.toBeInTheDocument();
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["classes", "readiness", "12"] });
@@ -125,7 +125,7 @@ describe("Trainee Excel preview, smart validation, and confirmation", () => {
     it("blocks profiles and import without enrollment permissions", () => {
         grant("CLASS_READ");
         renderAt(<TraineeListTab classItem={{ id: 12, traineeSource: "internal" }} />, { route: "/classes/12" });
-        expect(screen.getByRole("alert")).toHaveTextContent("do not have permission");
+        expect(screen.getByRole("alert")).toHaveTextContent("không có quyền");
         expect(fakeHttp.calls).toHaveLength(0);
     });
     it("stages existing identities and saves through the internal batch API", async () => {
@@ -137,30 +137,30 @@ describe("Trainee Excel preview, smart validation, and confirmation", () => {
             return { message: "Saved", trainees };
         });
         const { user } = renderAt(<TraineeListTab classItem={{ id: 12, traineeSource: "internal" }} />, { route: "/classes/12" });
-        await screen.findByText("No trainees enrolled in this class yet.");
-        await user.click(screen.getByRole("button", { name: "+ Add Trainee" }));
-        const dialog = await screen.findByRole("dialog", { name: "Enroll Existing Trainee" });
-        await user.type(within(dialog).getByLabelText(/Student ID/), "EXISTING_01");
-        await user.type(within(dialog).getByLabelText(/Full Name/), "Existing Student");
-        expect(within(dialog).getByLabelText(/Personal Email/)).toBeInTheDocument();
-        expect(within(dialog).getByLabelText(/DOB/)).toBeInTheDocument();
-        expect(within(dialog).getByLabelText(/Gender/)).toBeInTheDocument();
-        expect(within(dialog).getByLabelText(/Status/)).toBeInTheDocument();
-        await user.click(within(dialog).getByRole("button", { name: "Add Trainee" }));
+        await screen.findByText("Lớp chưa có học viên.");
+        await user.click(screen.getByRole("button", { name: "+ Thêm học viên" }));
+        const dialog = await screen.findByRole("dialog", { name: "Ghi danh học viên" });
+        await user.type(within(dialog).getByLabelText(/Mã học viên/), "EXISTING_01");
+        await user.type(within(dialog).getByLabelText(/Họ tên/), "Existing Student");
+        expect(within(dialog).getByLabelText(/Email cá nhân/)).toBeInTheDocument();
+        expect(within(dialog).getByLabelText(/Ngày sinh/)).toBeInTheDocument();
+        expect(within(dialog).getByLabelText(/Giới tính/)).toBeInTheDocument();
+        expect(within(dialog).getByLabelText(/Trạng thái/)).toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", { name: "Thêm học viên" }));
         expect(await screen.findByText("Existing Student")).toBeInTheDocument();
         expect(fakeHttp.callsTo("put", "/classes/12/trainees/batch")).toHaveLength(0);
-        await user.click(screen.getByRole("button", { name: /Save Changes/ }));
+        await user.click(screen.getByRole("button", { name: /Lưu thay đổi/ }));
         await waitFor(() => expect(fakeHttp.callsTo("put", "/classes/12/trainees/batch")).toHaveLength(1));
     });
     it("paginates real memberships and exports selected rows without National ID", async () => {
         const trainees = Array.from({ length: 11 }, (_, index) => ({ id: index + 1, fptAccount: `STUDENT_${index + 1}`, fullName: `Test Student ${index + 1}`, nationalId: "999999999999", status: "Active" }));
         fakeHttp.on("get", "/classes/12/trainees", trainees);
         const { user } = renderAt(<TraineeListTab classItem={{ id: 12, traineeSource: "internal" }} />, { route: "/classes/12" });
-        await screen.findByText("Showing 1–10 of 11 trainees");
-        await user.click(screen.getByRole("button", { name: "Next trainees" }));
-        expect(await screen.findByText("Showing 11–11 of 11 trainees")).toBeInTheDocument();
-        await user.click(screen.getByRole("checkbox", { name: "Select Test Student 11" }));
-        await user.click(screen.getByRole("button", { name: /Export Selected/ }));
+        await screen.findByText("Hiển thị 1–10 trên 11 học viên");
+        await user.click(screen.getByRole("button", { name: "Trang học viên sau" }));
+        expect(await screen.findByText("Hiển thị 11–11 trên 11 học viên")).toBeInTheDocument();
+        await user.click(screen.getByRole("checkbox", { name: "Chọn học viên Test Student 11" }));
+        await user.click(screen.getByRole("button", { name: /Xuất mục đã chọn/ }));
         const workbook = vi.mocked(XLSX.writeFile).mock.calls[0][0];
         const exportedSheet = workbook.Sheets[workbook.SheetNames[0]];
         const exported = XLSX.utils.sheet_to_json<Record<string, unknown>>(exportedSheet);
@@ -177,43 +177,43 @@ describe("Trainee Excel preview, smart validation, and confirmation", () => {
         }));
         fakeHttp.on("get", "/classes/12/trainees", trainees);
         const { user } = renderAt(<TraineeListTab classItem={{ id: 12, traineeSource: "internal" }} />, { route: "/classes/12" });
-        await screen.findByText("Showing 1–10 of 14 trainees");
+        await screen.findByText("Hiển thị 1–10 trên 14 học viên");
 
-        const selectAll = screen.getByRole("checkbox", { name: "Select all trainees" });
+        const selectAll = screen.getByRole("checkbox", { name: "Chọn tất cả học viên" });
         expect(selectAll).toHaveAttribute("data-state", "unchecked");
 
         // Click header checkbox selects ALL 14 trainees across all pages
         await user.click(selectAll);
-        expect(screen.getByText("14 Trainees Selected")).toBeInTheDocument();
+        expect(screen.getByText("Đã chọn 14 học viên")).toBeInTheDocument();
         expect(selectAll).toHaveAttribute("data-state", "checked");
 
         // Page 2 items are also checked
-        await user.click(screen.getByRole("button", { name: "Next trainees" }));
-        expect(await screen.findByText("Showing 11–14 of 14 trainees")).toBeInTheDocument();
-        expect(screen.getByRole("checkbox", { name: "Select Test Student 11" })).toBeChecked();
-        expect(screen.getByRole("checkbox", { name: "Select Test Student 14" })).toBeChecked();
+        await user.click(screen.getByRole("button", { name: "Trang học viên sau" }));
+        expect(await screen.findByText("Hiển thị 11–14 trên 14 học viên")).toBeInTheDocument();
+        expect(screen.getByRole("checkbox", { name: "Chọn học viên Test Student 11" })).toBeChecked();
+        expect(screen.getByRole("checkbox", { name: "Chọn học viên Test Student 14" })).toBeChecked();
 
         // Unchecking 1 row puts header checkbox into indeterminate state and keeps 13 selected
-        await user.click(screen.getByRole("checkbox", { name: "Select Test Student 14" }));
-        expect(screen.getByText("13 Trainees Selected")).toBeInTheDocument();
+        await user.click(screen.getByRole("checkbox", { name: "Chọn học viên Test Student 14" }));
+        expect(screen.getByText("Đã chọn 13 học viên")).toBeInTheDocument();
         expect(selectAll).toHaveAttribute("data-state", "indeterminate");
         expect(selectAll).toHaveAttribute("aria-checked", "mixed");
 
-        // Export Selected operates across all pages (13 trainees)
-        await user.click(screen.getByRole("button", { name: /Export Selected/ }));
+        // Xuất mục đã chọn operates across all pages (13 trainees)
+        await user.click(screen.getByRole("button", { name: /Xuất mục đã chọn/ }));
         const workbook = vi.mocked(XLSX.writeFile).mock.calls[0][0];
         const exported = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]]);
         expect(exported).toHaveLength(13);
 
         // Clicking indeterminate header checkbox selects all 14 again
         await user.click(selectAll);
-        expect(screen.getByText("14 Trainees Selected")).toBeInTheDocument();
+        expect(screen.getByText("Đã chọn 14 học viên")).toBeInTheDocument();
         expect(selectAll).toHaveAttribute("data-state", "checked");
 
         // Clicking checked header checkbox deselects all across all pages
         await user.click(selectAll);
-        expect(screen.queryByText(/Trainees? Selected/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Đã chọn \d+ học viên/)).not.toBeInTheDocument();
         expect(selectAll).toHaveAttribute("data-state", "unchecked");
-        expect(screen.getByRole("checkbox", { name: "Select Test Student 11" })).not.toBeChecked();
+        expect(screen.getByRole("checkbox", { name: "Chọn học viên Test Student 11" })).not.toBeChecked();
     });
 });

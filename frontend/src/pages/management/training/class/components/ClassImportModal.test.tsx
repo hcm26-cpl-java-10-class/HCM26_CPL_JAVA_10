@@ -24,8 +24,8 @@ describe("Class import modal request and error display", () => {
         fakeHttp.on("post", "/classes/import", []);
         const success = vi.fn();
         const { user } = renderAt(<ClassImportModal open onOpenChange={vi.fn()} onSuccess={success} />, { route: "/classes" });
-        await user.upload(screen.getByLabelText("Chọn file Excel"), excelFile(count));
-        const button = await screen.findByRole("button", { name: `Tiến hành Import (${count})` });
+        await user.upload(screen.getByLabelText("Chọn tệp Excel"), excelFile(count));
+        const button = await screen.findByRole("button", { name: `Nhập ${count} lớp học` });
         await waitFor(() => expect(button).toBeEnabled());
         await user.click(button);
         await waitFor(() => expect(success).toHaveBeenCalledOnce());
@@ -39,17 +39,17 @@ describe("Class import modal request and error display", () => {
         fakeHttp.on("post", "/classes/import", () => { throw httpError(400, { message: "Validation failed", errors: { "[1].code": ["Class code already exists"] } }); });
         const success = vi.fn();
         const { user } = renderAt(<ClassImportModal open onOpenChange={vi.fn()} onSuccess={success} />, { route: "/classes" });
-        await user.upload(screen.getByLabelText("Chọn file Excel"), excelFile(6));
-        await user.click(await screen.findByRole("button", { name: "Tiến hành Import (6)" }));
-        expect(await screen.findByText(/Dòng 3.*Class code already exists/)).toHaveTextContent("code");
+        await user.upload(screen.getByLabelText("Chọn tệp Excel"), excelFile(6));
+        await user.click(await screen.findByRole("button", { name: "Nhập 6 lớp học" }));
+        expect(await screen.findByText(/Dòng 3.*Mã lớp đã được sử dụng/)).toHaveTextContent("Mã lớp");
         expect(success).not.toHaveBeenCalled();
     });
 
     it("blocks a missing required name and identifies its Excel row", async () => {
         const { user } = renderAt(<ClassImportModal open onOpenChange={vi.fn()} onSuccess={vi.fn()} />, { route: "/classes" });
-        await user.upload(screen.getByLabelText("Chọn file Excel"), excelFile(1, true));
-        expect(await screen.findByRole("alert")).toHaveTextContent("Dòng 2 — name: Trường bắt buộc.");
-        expect(screen.getByRole("button", { name: "Tiến hành Import (1)" })).toBeDisabled();
+        await user.upload(screen.getByLabelText("Chọn tệp Excel"), excelFile(1, true));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Dòng 2 — Tên lớp: Trường bắt buộc.");
+        expect(screen.getByRole("button", { name: "Nhập 1 lớp học" })).toBeDisabled();
         expect(fakeHttp.callsTo("post", "/classes/import")).toHaveLength(0);
     });
 
@@ -63,14 +63,14 @@ describe("Class import modal request and error display", () => {
             return saved;
         });
         const { user } = renderAt(<ClassListPage />, { route: "/classes" });
-        await screen.findByText("The master training system has no classes yet.");
-        await user.click(screen.getByRole("button", { name: /^import$/i }));
-        await user.upload(screen.getByLabelText("Chọn file Excel"), excelFile(6));
-        await user.click(await screen.findByRole("button", { name: "Tiến hành Import (6)" }));
-        const table = await screen.findByRole("table", { name: "Classes" });
+        await screen.findByText("Chưa có lớp học.");
+        await user.click(screen.getByRole("button", { name: /^nhập excel$/i }));
+        await user.upload(screen.getByLabelText("Chọn tệp Excel"), excelFile(6));
+        await user.click(await screen.findByRole("button", { name: "Nhập 6 lớp học" }));
+        const table = await screen.findByRole("table", { name: "Danh sách lớp học" });
         expect(within(table).getAllByRole("row")).toHaveLength(7);
         expect(screen.getByRole("link", { name: "HCM26_IMPORT_6" })).toBeInTheDocument();
-        expect(await within(screen.getByRole("button", { name: "Total Classes" })).findByText("6")).toBeInTheDocument();
+        expect(await within(screen.getByRole("button", { name: "Tổng số lớp" })).findByText("6")).toBeInTheDocument();
         expect(fakeHttp.callsTo("get", "/classes")).toHaveLength(2);
     });
 
@@ -86,13 +86,15 @@ describe("Class import modal request and error display", () => {
             return saved;
         });
         const { user } = renderAt(<ClassListPage />, { route: "/classes" });
-        await screen.findByRole("table", { name: "Classes" });
-        await user.click(screen.getByRole("button", { name: /^import$/i }));
-        await user.upload(screen.getByLabelText("Chọn file Excel"), excelFile(6));
-        await user.click(await screen.findByRole("button", { name: "Tiến hành Import (6)" }));
+        await screen.findByRole("table", { name: "Danh sách lớp học" });
+        await user.click(screen.getByRole("button", { name: /^nhập excel$/i }));
+        await user.upload(screen.getByLabelText("Chọn tệp Excel"), excelFile(6));
+        await user.click(await screen.findByRole("button", { name: "Nhập 6 lớp học" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-        await user.type(screen.getByRole("textbox", { name: "Search classes" }), "HCM26_IMPORT_6");
+        await user.type(screen.getByRole("textbox", { name: "Tìm lớp học" }), "HCM26_IMPORT_6");
         expect(await screen.findByRole("link", { name: "HCM26_IMPORT_6" })).toBeInTheDocument();
         expect(fakeHttp.callsTo("get", "/classes").some(call => (call.params as { page?: number }).page === 1)).toBe(true);
     });
 });
+
+vi.mock("@/hooks/usePermissions", () => import("@/test/mocks").then(m => m.permissionsModule()));
