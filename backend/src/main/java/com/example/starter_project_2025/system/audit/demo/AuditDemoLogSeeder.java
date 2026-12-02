@@ -11,6 +11,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -22,12 +23,13 @@ import java.util.List;
 
 /**
  * Fills audit_logs with demo history from a start date until now, for testing and SRS screenshots.
- * Off by default. Turn on with APP_SEED_AUDIT_LOGS_ENABLED=true (or app.seed.audit-logs.enabled=true).
+ * Enabled by default outside prod/test. Turn off with APP_SEED_AUDIT_LOGS_ENABLED=false.
  * Re-running replaces the previous demo rows (correlation id starts with "demo-seed-") and never
  * touches real audit rows. Rows are inserted with plain SQL because the entity stamps "now" on save.
  */
 @Component
 @StartupMutation
+@Profile("!prod & !test")
 @Order(Ordered.LOWEST_PRECEDENCE)
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.seed.audit-logs.enabled", havingValue = "true")
