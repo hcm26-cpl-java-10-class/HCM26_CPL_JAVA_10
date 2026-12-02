@@ -224,10 +224,24 @@ class CertificateLifecycleAndSecurityTest {
     }
 
     @Test
-    void qrServiceShouldGenerateValidPngBytes() {
-        CertificateQrService qrService = new CertificateQrService();
-        byte[] png = qrService.generateVerificationQrPng(UUID.randomUUID());
+    void qrServiceShouldGenerateValidPngBytesAndResolveLanUrlWhenLocalhost() {
+        CertificateQrService qrService = new CertificateQrService() {
+            @Override
+            protected String detectLanIpv4() {
+                return "10.88.54.212";
+            }
+        };
+        UUID token = UUID.randomUUID();
+        qrService.setFrontendDomainForTest("http://localhost:5173");
 
+        String localUrl = qrService.buildVerificationUrl(token, "http://localhost:5174");
+        assertEquals("http://10.88.54.212:5174/verify-certificate/" + token, localUrl);
+
+        qrService.setFrontendDomainForTest("https://lms.fams.edu.vn");
+        String prodUrl = qrService.buildVerificationUrl(token, "http://localhost:5173");
+        assertEquals("https://lms.fams.edu.vn/verify-certificate/" + token, prodUrl);
+
+        byte[] png = qrService.generateVerificationQrPng(token, "http://localhost:5173");
         assertNotNull(png);
         assertTrue(png.length > 100);
         // PNG magic signature: 89 50 4E 47
