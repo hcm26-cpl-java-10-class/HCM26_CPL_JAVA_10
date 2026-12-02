@@ -1,5 +1,7 @@
 package com.example.starter_project_2025.system.audit;
 
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.Role;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
@@ -18,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Collects the rules of every {@link AuditRuleProvider} and finds the rule of a method.
  */
 @Component
+@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 public class AuditRuleRegistry {
 
     private final Map<String, List<AuditRule>> rulesByMethod = new HashMap<>();

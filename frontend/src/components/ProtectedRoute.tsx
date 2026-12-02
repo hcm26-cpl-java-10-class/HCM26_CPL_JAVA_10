@@ -4,6 +4,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import type { RootState } from "@/store/store";
 import { usePermissions } from "@/hooks/usePermissions";
+import { isAuditAdmin } from "@/components/audit/auditAccess";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -13,13 +14,13 @@ interface ProtectedRouteProps {
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
-  children,
-  requiredPermission,
-  requiredPermissions,
-  requireAll = false,
-}) => {
+                                                                children,
+                                                                requiredPermission,
+                                                                requiredPermissions,
+                                                                requireAll = false,
+                                                              }) => {
   const { isAuthenticated } = useSelector((state: RootState) => state.auth);
-  const { activeRole, hasPermission, hasAnyPermission, hasAllPermissions } = usePermissions();
+  const { activeRole, hasPermission, hasAnyPermission, hasAllPermissions, user } = usePermissions();
 
   const { pathname } = useLocation();
 
@@ -37,12 +38,19 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   if (requiredPermissions?.length) {
     const hasAccess = requireAll
-      ? hasAllPermissions(requiredPermissions)
-      : hasAnyPermission(requiredPermissions);
+        ? hasAllPermissions(requiredPermissions)
+        : hasAnyPermission(requiredPermissions);
 
     if (!hasAccess) {
       return <Navigate to="/unauthorized" replace />;
     }
+  }
+
+  if (
+    (pathname === "/admin/audit-log" || pathname === "/admin/security") &&
+    !isAuditAdmin(user.roles)
+  ) {
+    return <Navigate to="/unauthorized" replace />;
   }
 
   return <>{children}</>;

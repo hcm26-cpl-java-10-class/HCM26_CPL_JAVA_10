@@ -4,6 +4,10 @@ import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.security.UserDetailsServiceImpl;
 import com.example.starter_project_2025.security.UserPrincipal;
+import com.example.starter_project_2025.system.audit.AuditAction;
+import com.example.starter_project_2025.system.audit.AuditLogService;
+import com.example.starter_project_2025.system.audit.guard.SecurityAlertService;
+import com.example.starter_project_2025.system.audit.AuditSupport;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditAction;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditService;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.ChangePasswordRequest;
@@ -66,6 +70,8 @@ public class AuthServiceImpl implements AuthService {
     TenantRepository tenantRepository;
     PasswordEncoder passwordEncoder;
     AuthAuditService authAuditService;
+    AuditLogService auditLogService;
+    SecurityAlertService securityAlertService;
 
     @NonFinal
     @Value("${app.auth.sso.jit-provisioning-enabled:true}")
@@ -86,8 +92,12 @@ public class AuthServiceImpl implements AuthService {
                     new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
             );
         } catch (AuthenticationException ex) {
+            if (ex instanceof LockedException) {
+                securityAlertService.raiseBlockedAttempt(normalizedEmail, ipAddress, "/api/auth/login");
+            }
             authAuditService.record(null, null, normalizedEmail, null,
                     AuthAuditAction.LOGIN_FAILED, ipAddress, userAgent, ex.getClass().getSimpleName());
+            auditLogService.logLoginFailure(normalizedEmail, UUID.randomUUID().toString());
             throw ex;
         }
 
@@ -104,10 +114,25 @@ public class AuthServiceImpl implements AuthService {
         );
         String accessToken = refreshTokenService.generateAccessToken(authentication, created.sessionId());
 
+        securityAlertService.checkLogin(user, ipAddress);
+
         authAuditService.record(user.getTenantId(), user.getId(), user.getEmail(), user.getId(),
                 AuthAuditAction.LOGIN_SUCCESS, ipAddress, userAgent, "sessionId=" + created.sessionId());
 
-        return buildAuthResponse(principal, accessToken, created.rawToken(), rememberMe);
+        AuthenticationResponse response =
+                buildAuthResponse(principal, accessToken, created.rawToken(), rememberMe);
+
+        auditLogService.log(
+                "LOGIN",
+                "AUTH",
+                String.valueOf(user.getId()),
+                null,
+                null,
+                UUID.randomUUID().toString(),
+                "SUCCESS"
+        );
+
+        return response;
     }
 
     @Override
@@ -183,7 +208,17 @@ public class AuthServiceImpl implements AuthService {
 
         user.getRoles().add(getDefaultStudentRole());
 
-        userRepository.save(user);
+        User savedUser = userRepository.save(user);
+
+        auditLogService.logEventAs(
+                savedUser.getId(),
+                savedUser.getEmail(),
+                AuditAction.REGISTER,
+                "USER",
+                String.valueOf(savedUser.getId()),
+                null,
+                AuditSupport.json("email", savedUser.getEmail())
+        );
 
         verificationService.sendEmailVerification(user.getEmail());
     }
@@ -208,7 +243,7 @@ public class AuthServiceImpl implements AuthService {
 
         User user = refreshToken.getUser();
 
-        if (Boolean.TRUE.equals(user.getLocked())) {
+        if (user.hasActiveLock()) {
             refreshTokenService.revokeAllRefreshTokens(user.getId(), "ACCOUNT_LOCKED");
             authAuditService.record(user.getTenantId(), user.getId(), user.getEmail(), user.getId(),
                     AuthAuditAction.REFRESH_FAILED, ipAddress, userAgent, "Account is locked");
@@ -277,15 +312,24 @@ public class AuthServiceImpl implements AuthService {
             String ipAddress,
             String userAgent
     ) {
-        if (StringUtils.hasText(rawRefreshToken)) {
-            refreshTokenService.revokeRefreshToken(rawRefreshToken);
+        String correlationId = UUID.randomUUID().toString();
+
+        try {
+            if (StringUtils.hasText(rawRefreshToken)) {
+                refreshTokenService.revokeRefreshToken(rawRefreshToken);
+            }
+            if (StringUtils.hasText(sessionId)) {
+                refreshTokenService.revokeSession(sessionId, "LOGOUT");
+            }
+        } catch (RuntimeException ex) {
+            auditLogService.logLogout(actorId, actorEmail, correlationId, "FAILURE");
+            throw ex;
         }
-        if (StringUtils.hasText(sessionId)) {
-            refreshTokenService.revokeSession(sessionId, "LOGOUT");
-        }
+
         authAuditService.record(null, actorId, actorEmail, actorId,
                 AuthAuditAction.LOGOUT, ipAddress, userAgent,
                 StringUtils.hasText(sessionId) ? "sessionId=" + sessionId : "cookie-logout");
+        auditLogService.logLogout(actorId, actorEmail, correlationId, "SUCCESS");
     }
 
     @Override
@@ -306,6 +350,16 @@ public class AuthServiceImpl implements AuthService {
 
         authAuditService.record(user.getTenantId(), user.getId(), user.getEmail(), user.getId(),
                 AuthAuditAction.PASSWORD_RESET, null, null, "Password reset completed; all sessions revoked");
+
+        auditLogService.logEventAs(
+                user.getId(),
+                user.getEmail(),
+                AuditAction.RESET_PASSWORD,
+                "USER",
+                String.valueOf(user.getId()),
+                null,
+                null
+        );
     }
 
     @Override
@@ -401,9 +455,10 @@ public class AuthServiceImpl implements AuthService {
             String userAgent,
             AuthAuditAction failAction
     ) {
-        if (Boolean.TRUE.equals(user.getLocked())) {
+        if (user.hasActiveLock()) {
             authAuditService.record(user.getTenantId(), user.getId(), user.getEmail(), user.getId(),
                     failAction, ipAddress, userAgent, "Account is locked");
+            securityAlertService.raiseBlockedAttempt(user.getEmail(), ipAddress, "/api/auth");
             throw new LockedException("Account is locked");
         }
         if (!Boolean.TRUE.equals(user.getIsActive())) {
@@ -444,6 +499,11 @@ public class AuthServiceImpl implements AuthService {
 
     private User updateUserFromGoogleProfile(User user, String firstName, String lastName) {
         boolean shouldUpdate = false;
+
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            user.setIsActive(true);
+            shouldUpdate = true;
+        }
 
         if (!StringUtils.hasText(user.getFirstName())) {
             user.setFirstName(resolveFirstName(firstName, user.getEmail()));

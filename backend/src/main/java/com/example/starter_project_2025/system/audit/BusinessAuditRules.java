@@ -1,5 +1,7 @@
 package com.example.starter_project_2025.system.audit;
 
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.Role;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -13,6 +15,7 @@ import java.util.Map;
  * the audited service itself is not modified.
  */
 @Component
+@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 public class BusinessAuditRules implements AuditRuleProvider {
 
     @Override
@@ -91,39 +94,65 @@ public class BusinessAuditRules implements AuditRuleProvider {
                                 "rowCount", call.arg(1) instanceof Collection<?> rows ? rows.size() : null))
                         .build(),
 
-                // ---- invitation ----
-                AuditRule.on("InvitationActionService", "inviteSingle")
+                // ---- invitation (InvitationService of the exam module) ----
+                AuditRule.on("InvitationService", "createInvitation")
                         .action(AuditAction.INVITE)
                         .entityType("INVITATION")
                         .entityId(call -> text(call.resultProp("id")))
                         .newValue(call -> fields(
-                                "examId", call.argProp(0, "examId"),
-                                "userId", call.argProp(0, "userId")))
+                                "examId", call.arg(0),
+                                "userId", call.argProp(1, "userId")))
                         .build(),
 
-                AuditRule.on("InvitationActionService", "inviteBatch")
+                AuditRule.on("InvitationService", "createAnonymousInvitation")
+                        .action(AuditAction.INVITE)
+                        .entityType("INVITATION")
+                        .entityId(call -> text(call.resultProp("id")))
+                        .newValue(call -> fields(
+                                "examId", call.arg(0),
+                                "studentEmail", call.argProp(1, "studentEmail")))
+                        .build(),
+
+                AuditRule.on("InvitationService", "createBatchInvitations")
                         .action(AuditAction.BATCH_INVITE)
                         .entityType("INVITATION")
                         .newValue(call -> fields(
-                                "examId", call.resultProp("examId"),
+                                "examId", call.arg(0),
                                 "total", call.resultProp("totalRequested"),
                                 "success", call.resultProp("successCount"),
                                 "skipped", call.resultProp("skippedCount"),
-                                "failed", call.resultProp("failedCount")))
+                                "failed", call.resultProp("failureCount")))
                         .build(),
 
-                AuditRule.on("InvitationActionService", "resend")
+                AuditRule.on("InvitationService", "createInvitationsByCourse")
+                        .action(AuditAction.BATCH_INVITE)
+                        .entityType("INVITATION")
+                        .newValue(call -> fields(
+                                "examId", call.arg(0),
+                                "courseId", call.argProp(1, "courseId"),
+                                "total", call.resultProp("totalRequested"),
+                                "success", call.resultProp("successCount"),
+                                "skipped", call.resultProp("skippedCount"),
+                                "failed", call.resultProp("failureCount")))
+                        .build(),
+
+                AuditRule.on("InvitationService", "resendInvitation")
                         .action(AuditAction.RESEND)
                         .entityType("INVITATION")
                         .entityId(call -> text(call.arg(0)))
-                        .newValue(call -> fields("resendCount", call.resultProp("resendCount")))
                         .build(),
 
-                AuditRule.on("InvitationActionService", "revoke")
+                AuditRule.on("InvitationService", "revokeInvitation")
                         .action(AuditAction.REVOKE)
                         .entityType("INVITATION")
                         .entityId(call -> text(call.arg(0)))
-                        .newValue(call -> fields("reason", call.argProp(1, "reason")))
+                        .newValue(call -> fields("reason", call.arg(1)))
+                        .build(),
+
+                AuditRule.on("InvitationService", "deleteInvitation")
+                        .action(AuditAction.DELETE)
+                        .entityType("INVITATION")
+                        .entityId(call -> text(call.arg(0)))
                         .build(),
 
                 // ---- account ----
@@ -154,9 +183,7 @@ public class BusinessAuditRules implements AuditRuleProvider {
         return fields(
                 "fileName", fileName(call.arg(0)),
                 "successCount", call.resultProp("successCount"),
-                "failureCount", call.resultProp("failureCount"),
-                "updatedCount", call.resultProp("updatedCount"),
-                "skippedCount", call.resultProp("skippedCount")
+                "failureCount", call.resultProp("failureCount")
         );
         // credentials and passwords are deliberately never written to the audit log
     }

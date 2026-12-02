@@ -1,5 +1,6 @@
 import { moduleApi, moduleGroupApi } from "@/api";
 import { usePermissions } from "@/hooks/usePermissions";
+import { isAuditAdmin } from "@/components/audit/auditAccess";
 import type { ModuleDTO, ModuleGroupDTO, Pagination } from "@/types";
 import {
     canAccessByPermission,
@@ -50,14 +51,15 @@ const modulePagination: Pagination = {
 };
 
 export function useActiveModuleGroups(enabled = true) {
-    const { activeRole, effectivePermissions, hasPermission } = usePermissions();
+    const { activeRole, effectivePermissions, hasPermission, user } = usePermissions();
+    const canSeeAuditLog = user ? isAuditAdmin(user.roles) : false;
     const permissionCacheKey = useMemo(
         () => [...effectivePermissions].sort().join("|"),
         [effectivePermissions],
     );
 
     return useQuery<SidebarModuleGroup[]>({
-        queryKey: ["sidebar-menu", "active-module-groups", activeRole, permissionCacheKey],
+        queryKey: ["sidebar-menu", "active-module-groups", activeRole, permissionCacheKey, canSeeAuditLog],
         enabled: enabled && !!activeRole,
         /**
          * Keep the previous role's menu while the new role's menu is loading.
@@ -80,6 +82,12 @@ export function useActiveModuleGroups(enabled = true) {
                 }))
                 .filter((module) => {
                     const url = module.url ?? "";
+
+                    // Audit Log is only for users who really have the ADMIN role
+                    if (url === "/admin/audit-log" || url === "/admin/security") {
+                        return canSeeAuditLog;
+                    }
+
                     const isExcludedPath = [
                         "/management/project-templates",
                         "/management/project-teams",

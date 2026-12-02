@@ -21,4 +21,8 @@ public interface AuthAuditRepository extends JpaRepository<AuthAuditLog, Long> {
             @Param("email") String email,
             Pageable pageable
     );
+
+    boolean existsByTargetUserIdAndAction(Long targetUserId, AuthAuditAction action);
+
+    boolean existsByTargetUserIdAndActionAndIpAddress(Long targetUserId, AuthAuditAction action, String ipAddress);
 }
