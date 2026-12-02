@@ -49,6 +49,18 @@ public class LocationController
         return Location.class;
     }
 
+    @GetMapping("/{locationId}/impact")
+    @PreAuthorize("hasAuthority('LOCATION_READ')")
+    public ResponseEntity<LocationImpactResponse> getImpact(@PathVariable Long locationId) {
+        return ResponseEntity.ok(locationService.getImpact(locationId));
+    }
+
+    @PostMapping(value = "/location-department/import", consumes = "multipart/form-data")
+    @PreAuthorize("hasAuthority('LOCATION_CREATE')")
+    public ResponseEntity<ImportResult> importForDepartmentPage(@RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(locationImportService.importForDepartmentPage(file));
+    }
+
     @GetMapping("/tree")
     public ResponseEntity<List<LocationTreeDTO>> getTree() {
         return ResponseEntity.ok(locationService.getTree());

@@ -7,6 +7,8 @@ import com.example.starter_project_2025.base.crud.service.BaseCrudServiceImpl;
 import com.example.starter_project_2025.base.crud.validation.ValidationContext;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import com.example.starter_project_2025.system.demo.department.DepartmentRepository;
+import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -31,6 +33,7 @@ public class LocationServiceImpl
     LocationMapper locationMapper;
     LocationRepository locationRepository;
     UserRepository userRepository;
+    DepartmentRepository departmentRepository;
 
     @Override
     protected BaseCrudRepository<Location, Long> getRepository() {
@@ -91,8 +94,29 @@ public class LocationServiceImpl
         if (location.getUsers() != null && !location.getUsers().isEmpty()) {
             ctx.add("id", "Cannot delete a location that still has assigned users");
         }
+        if (departmentRepository.existsByLocationId(location.getId())) {
+            ctx.add("id", "Cannot delete a location that still has departments");
+        }
 
         ctx.throwIfErrors();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LocationImpactResponse getImpact(Long locationId) {
+        checkPermission(CrudAction.READ);
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Location not found"));
+        List<LocationImpactResponse.LocationReference> children = location.getChildren().stream()
+                .map(child -> new LocationImpactResponse.LocationReference(
+                        child.getId(), child.getCode(), child.getName()))
+                .toList();
+        List<LocationImpactResponse.DepartmentReference> departments =
+                departmentRepository.findByLocationId(locationId).stream()
+                        .map(department -> new LocationImpactResponse.DepartmentReference(
+                                department.getId(), department.getCode(), department.getName()))
+                        .toList();
+        return new LocationImpactResponse(children, departments);
     }
 
     @Override

@@ -6,6 +6,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import java.util.List;
 
 @Getter
 @Setter
@@ -31,4 +34,19 @@ public class DepartmentDTO extends BaseDTO {
 
     @Size(max = 500)
     String description;
+
+    @Setter(AccessLevel.NONE)
+    Long parentDepartmentId;
+    @JsonIgnore
+    boolean parentDepartmentIdSpecified;
+    String parentDepartmentName;
+    Long locationId;
+    String locationName;
+    DepartmentStatus status;
+    List<DepartmentDTO> children;
+
+    public void setParentDepartmentId(Long parentDepartmentId) {
+        this.parentDepartmentId = parentDepartmentId;
+        this.parentDepartmentIdSpecified = true;
+    }
 }

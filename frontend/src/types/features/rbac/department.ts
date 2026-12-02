@@ -4,6 +4,11 @@ export interface DepartmentDTO extends BaseDTO {
   code?: string;
   name?: string;
   parentDepartmentId?: string | number | null;
+  locationId?: string | number | null;
+  parentDepartmentName?: string | null;
+  locationName?: string | null;
+  children?: DepartmentDTO[];
+  userCount?: number;
   status?: string;
 }
 

@@ -12,7 +12,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@ant-design/icons": "^6.3.4",
     "@vladmandic/face-api": "^1.7.15",
+    "antd": "^6.7.2",
     "axios": "^1.6.2",
     "cn": "^0.5.2",
     "exceljs": "^4.4.0",

@@ -1,8 +1,11 @@
 package com.example.starter_project_2025.system.rbac.location;
 
+import com.example.starter_project_2025.base.dataio.importer.result.ImportResult;
+import com.example.starter_project_2025.base.dataio.importer.result.RowError;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.*;
@@ -140,6 +143,49 @@ public class LocationImportService {
         }
     }
 
+    @Transactional
+    public ImportResult importForDepartmentPage(MultipartFile file) {
+        ImportPreview preview = preview(file);
+        ImportResult result = new ImportResult();
+        result.setTotalCount(preview.totalRows());
+        if (preview.invalidRows() > 0) {
+            result.setFailureCount(preview.invalidRows());
+            preview.rows().stream().filter(row -> !row.valid()).forEach(row ->
+                    result.getErrors().add(new RowError(row.rowNumber(), row.message())));
+            return result;
+        }
+
+        List<Location> imported = preview.rows().stream()
+                .map(row -> Location.builder()
+                        .code(row.code())
+                        .name(row.name())
+                        .status(LocationStatus.valueOf(row.status()))
+                        .build())
+                .toList();
+        Map<String, Location> locationsByCode = new HashMap<>();
+        locationRepository.findAll().forEach(location ->
+                locationsByCode.put(normalizeCode(location.getCode()), location));
+        for (Location location : imported) {
+            locationsByCode.put(normalizeCode(location.getCode()), location);
+        }
+
+        // Persist all rows first so parent references are managed, then attach the hierarchy.
+        locationRepository.saveAll(imported);
+        for (int index = 0; index < preview.rows().size(); index++) {
+            PreviewRow row = preview.rows().get(index);
+            if (row.parentCode().isBlank()) continue;
+            Location location = imported.get(index);
+            Location parent = locationsByCode.get(normalizeCode(row.parentCode()));
+            if (parent == null) {
+                throw new IllegalStateException("Parent location disappeared during import.");
+            }
+            location.setParentLocation(parent);
+        }
+        locationRepository.saveAll(imported);
+        result.setSuccessCount(imported.size());
+        return result;
+    }
+
     private boolean isBlankRow(Row row) {
         for (Cell cell : row) {
             if (cell != null && !cell.toString().isBlank()) return false;
@@ -149,6 +195,16 @@ public class LocationImportService {
 
     private String text(Row row, Map<String, Integer> headers, String header) {
         Integer index = headers.get(header);
+        if (index == null) {
+            String alias = switch (header) {
+                case "code" -> "mã địa điểm";
+                case "name" -> "tên địa điểm";
+                case "parent code" -> "địa điểm cha (mã)";
+                case "status" -> "trạng thái";
+                default -> header;
+            };
+            index = headers.get(alias);
+        }
         if (index == null) return "";
         Cell cell = row.getCell(index);
         if (cell == null) return "";
@@ -162,6 +218,10 @@ public class LocationImportService {
 
     private String normalizeHeader(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizeCode(String value) {
+        return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
     }
 
 }

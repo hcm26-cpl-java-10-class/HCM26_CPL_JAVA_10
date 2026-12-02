@@ -3,6 +3,7 @@ package com.example.starter_project_2025.system.demo.department;
 import com.example.starter_project_2025.base.crud.domain.BaseCrudRepository;
 import org.springframework.stereotype.Repository;
 import java.util.Optional;
+import java.util.List;
 
 @Repository
 public interface DepartmentRepository
@@ -23,4 +24,15 @@ public interface DepartmentRepository
     );
 
     Optional<Department> findByCodeIgnoreCase(String code);
+
+    List<Department> findByParentIsNull();
+
+    List<Department> findByParentId(Long parentId);
+
+    boolean existsByParentIdAndStatus(Long parentId, DepartmentStatus status);
+
+    List<Department> findByLocationId(Long locationId);
+
+    boolean existsByLocationId(Long locationId);
+
 }

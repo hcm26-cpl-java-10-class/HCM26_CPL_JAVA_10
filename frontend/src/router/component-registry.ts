@@ -7,6 +7,7 @@ import { MyLearningPage } from "@/pages/management/learning";
 import { ModuleGroupsPage } from "@/pages/management/fams/ModuleGroupsPage";
 import { ModulesPage } from "@/pages/management/fams/ModulesPage";
 import { LocationPage } from "@/pages/management/rbac/location";
+import LocationDepartmentPage from "@/pages/management/fams/LocationDepartmentPage";
 import NotificationCenterPage from "@/pages/notifications/NotificationCenterPage";
 import EmailHistoryPage from "@/pages/communications/EmailHistoryPage";
 import EmailComposePage from "@/pages/communications/EmailComposePage";
@@ -196,9 +197,8 @@ export const routes: RouteConfig[] = [
   { path: "/locations", component: LocationPage, requiredPermission: "LOCATION_READ" },
   { path: "/management/rbac/locations", component: LocationPage, requiredPermission: "LOCATION_READ" },
   {
-    path: "/system-management/locations",
-    component: LocationPage,
-    requiredPermission: "LOCATION_READ",
+    path: "/fams/location-department",
+    component: LocationDepartmentPage,
     isModuleDriven: true,
   },
   {
@@ -875,12 +875,6 @@ export const routes: RouteConfig[] = [
   // MANAGE STUDENT
   {
     path: "/manage-students",
-    component: DepartmentManagementPage,
-    requiredPermission: "DEPARTMENT_READ",
-    isModuleDriven: true,
-  },
-  {
-    path: "/system-management/departments",
     component: DepartmentManagementPage,
     requiredPermission: "DEPARTMENT_READ",
     isModuleDriven: true,
