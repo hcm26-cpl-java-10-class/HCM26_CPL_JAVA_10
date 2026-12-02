@@ -1,35 +1,11 @@
 import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { AssignmentMember, AssignmentRole, AssignmentRolePolicy, AssignmentTeam } from "@/types/features/project-assignment";
+import type { AssignmentRole, AssignmentRolePolicy, AssignmentTeam } from "@/types/features/project-assignment";
 import type { TeamMemberRole } from "@/types/features/team-allocation";
+import { assignmentMemberRoles, type MemberRoleChoices } from "./assignment-roles.utils";
 
-export type MemberRoleChoices = Record<number, AssignmentRole[]>;
 const roles: TeamMemberRole[] = ["PM", "BA", "DEV", "QA"];
-
-export function assignmentMemberRoles(member: AssignmentMember, choices: MemberRoleChoices): AssignmentRole[] {
-  return choices[member.memberId] ?? member.roles;
-}
-
-export function assignmentRoleErrors(team: AssignmentTeam, policy: AssignmentRolePolicy, choices: MemberRoleChoices, leaderId: number | null): string[] {
-  const errors: string[] = [];
-  if (!team.members.some(member => member.memberId === leaderId)) {
-    errors.push(team.status === "DRAFT" ? "Chọn Leader cho Team." : "Chọn một Leader đang hoạt động trong màn Phân nhóm dự án.");
-  }
-  const counts = new Map<AssignmentRole, number>();
-  for (const member of team.members) {
-    const selected = assignmentMemberRoles(member, choices);
-    if (!selected.length) errors.push(`Chọn vai trò cho ${member.name}.`);
-    else if (!policy.allowMultiRole && selected.length !== 1) errors.push(`${member.name} cần có đúng một vai trò.`);
-    selected.forEach(role => counts.set(role, (counts.get(role) ?? 0) + 1));
-  }
-  for (const quota of policy.quotas) {
-    const count = counts.get(quota.role) ?? 0;
-    if (count < quota.min) errors.push(`${quota.role} cần ít nhất ${quota.min} người, hiện có ${count}.`);
-    else if (count > quota.max) errors.push(`${quota.role} cho phép tối đa ${quota.max} người, hiện có ${count}.`);
-  }
-  return errors;
-}
 
 export function TeamMemberRoleInput({ label, selected, multiple, showAllRoles = false, disabled, placeholder = "Select a role", onChange }: {
   label: string; selected: TeamMemberRole[]; multiple: boolean; disabled?: boolean;
@@ -89,6 +65,7 @@ export function AssignmentTeamRoles({ team, projectName, policy, choices, leader
           ? <span className="font-medium text-teal-700 dark:text-teal-300">Kiêm nhiệm · Chọn một hoặc nhiều vai trò cho mỗi người</span>
           : "Mỗi người chọn một vai trò."}
       </p>
+      <p className="mt-1 text-xs text-muted-foreground">Team có đúng 1 PM. Chọn PM cho người khác sẽ chuyển vai trò PM sang người đó.</p>
     </div>
     <div className="grid items-start gap-3 sm:grid-cols-2">
       {readOnly ? <div className="space-y-1">

@@ -66,8 +66,8 @@ describe("student table smart search", () => {
 describe("combined user and student analytics", () => {
   it("counts inherited student accounts once and prefers student account details", () => {
     const users: UserDTO[] = [
-      { id: 1, email: "an@example.com", gender: "FEMALE", status: "ACTIVE" },
-      { id: 2, email: "binh@example.com", gender: "MALE", status: "LOCKED" },
+      { id: 1, email: "an@example.com", status: "ACTIVE" },
+      { id: 2, email: "binh@example.com", status: "LOCKED" },
     ];
     const studentRecords: StudentDTO[] = [
       { id: 1, email: "an@example.com", gender: "FEMALE", accountStatus: "INACTIVE", status: "ACTIVE" },

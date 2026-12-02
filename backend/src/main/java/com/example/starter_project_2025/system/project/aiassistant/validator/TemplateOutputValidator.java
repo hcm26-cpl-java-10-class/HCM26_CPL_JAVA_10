@@ -178,11 +178,19 @@ public class TemplateOutputValidator {
                 || quotas.qa() < 0) {
             errors.add("Role quotas must not contain negative values");
         }
+        if (quotas.pm() != 1) {
+            errors.add("PM quota is fixed at 1");
+        }
 
         int totalQuotas =
                 quotas.pm() + quotas.ba() + quotas.dev() + quotas.qa();
 
-        if (totalQuotas > teamConstraints.maxMembers()) {
+        if (teamConstraints.allowMultiRole()) {
+            if (java.util.stream.IntStream.of(quotas.pm(), quotas.ba(), quotas.dev(), quotas.qa())
+                    .anyMatch(minimum -> minimum > teamConstraints.maxMembers())) {
+                errors.add("Each role minimum must not exceed maximum team members");
+            }
+        } else if (totalQuotas > teamConstraints.maxMembers()) {
             errors.add("Total role quotas must not exceed maximum team members");
         }
 

@@ -79,6 +79,7 @@ export interface CustomizedCourseFromSyllabusRequest {
   sections: CourseDraftOutlineSection[];
   selectedTopicIds: number[];
   resources?: CourseAiResource[];
+  publish?: boolean;
 }
 
 const path = "/courses";

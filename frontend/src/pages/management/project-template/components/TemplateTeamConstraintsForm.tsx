@@ -34,10 +34,14 @@ interface TemplateTeamConstraintsFormProps {
 }
 
 export function TemplateTeamConstraintsForm({ template, editable, onSaved, save }: TemplateTeamConstraintsFormProps) {
+  const canEdit = editable && template.status === "DRAFT" && !template.readOnly;
+  const savedValues = toTeamConstraintsValues(template.teamConstraints);
+  const initialValues = canEdit ? { ...savedValues, roleQuotas: { ...savedValues.roleQuotas, pm: "1" } } : savedValues;
+  const needsPmUpdate = canEdit && template.teamConstraints !== null && template.teamConstraints.roleQuotas.pm !== 1;
   const formId = useId();
   const fieldId = (field: string) => `${formId}-team-${field.replaceAll(".", "-")}`;
   const { values, setValues, hasChanges, lockVersion, acceptSaved } = useTemplateDraft(
-    toTeamConstraintsValues(template.teamConstraints), template.lockVersion,
+    initialValues, template.lockVersion,
   );
   const [errors, setErrors] = useState<TeamConstraintsErrors>({});
   const [submitError, setSubmitError] = useState<ReturnType<typeof getTemplateError> | null>(null);
@@ -59,7 +63,6 @@ export function TemplateTeamConstraintsForm({ template, editable, onSaved, save 
     },
     onSettled: () => { submitting.current = false; },
   });
-  const canEdit = editable && template.status === "DRAFT" && !template.readOnly;
   const disabled = mutation.isPending || !canEdit;
   const total = teamRoleTotal(values);
 
@@ -68,12 +71,13 @@ export function TemplateTeamConstraintsForm({ template, editable, onSaved, save 
     setErrors((current) => ({ ...current, minMembers: undefined, maxMembers: undefined, roleQuotas: undefined }));
   };
   const changeRole = (role: keyof TemplateRoleQuotas, value: string) => {
+    if (role === "pm") return;
     setValues((current) => ({ ...current, roleQuotas: { ...current.roleQuotas, [role]: value } }));
     setErrors((current) => ({ ...current, [`roleQuotas.${role}`]: undefined, roleQuotas: undefined }));
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting.current || !canEdit || !hasChanges) return;
+    if (submitting.current || !canEdit || (!hasChanges && !needsPmUpdate)) return;
     setSubmitError(null);
     const nextErrors = validateTeamConstraints(values);
     setErrors(nextErrors);
@@ -87,7 +91,7 @@ export function TemplateTeamConstraintsForm({ template, editable, onSaved, save 
       minMembers: Number(values.minMembers),
       maxMembers: Number(values.maxMembers),
       roleQuotas: {
-        pm: Number(values.roleQuotas.pm),
+        pm: 1,
         ba: Number(values.roleQuotas.ba),
         dev: Number(values.roleQuotas.dev),
         qa: Number(values.roleQuotas.qa),
@@ -140,10 +144,12 @@ export function TemplateTeamConstraintsForm({ template, editable, onSaved, save 
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="font-medium">Minimum role quotas</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Use 0 for roles that are not required.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{values.roleQuotas.pm === "1"
+                      ? "PM is fixed at 1. Use 0 for other roles that are not required."
+                      : "Saved role quotas. New assignments require exactly 1 PM."}</p>
                   </div>
                   <Badge variant={errors.roleQuotas ? "destructive" : "secondary"}>
-                    Total minimum: {total ?? "—"}
+                    {values.allowMultiRole ? "Minimum role assignments" : "Total minimum"}: {total ?? "—"}
                   </Badge>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -153,8 +159,9 @@ export function TemplateTeamConstraintsForm({ template, editable, onSaved, save 
                     return (
                       <div key={key} className="grid content-start gap-2">
                         <Label htmlFor={inputId}>{label} <span className="text-destructive">*</span></Label>
-                        <p className="text-xs text-muted-foreground">{name}</p>
+                        <p className="text-xs text-muted-foreground">{name}{key === "pm" && values.roleQuotas.pm === "1" && " · Fixed at 1"}</p>
                         <Input id={inputId} inputMode="numeric" value={values.roleQuotas[key]}
+                          disabled={disabled || key === "pm"} readOnly={key === "pm"}
                           onChange={(event) => changeRole(key, event.target.value)}
                           aria-invalid={!!errors[field]?.length || !!errors.roleQuotas?.length}
                           aria-describedby={`${inputId}-error ${fieldId("roleQuotas")}-error`} />
@@ -164,7 +171,9 @@ export function TemplateTeamConstraintsForm({ template, editable, onSaved, save 
                   })}
                 </div>
                 <div id={`${fieldId("roleQuotas")}-error`} aria-live="polite"><FieldError errors={errors.roleQuotas} /></div>
-                <p className="text-xs text-muted-foreground">Total minimum quotas must not exceed maximum members, including when multiple roles are allowed.</p>
+                <p className="text-xs text-muted-foreground">{values.allowMultiRole
+                  ? "A member can count toward several role quotas. Each role minimum must not exceed maximum members."
+                  : "Total minimum role quotas must not exceed maximum members."}</p>
               </div>
 
               <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
@@ -183,7 +192,7 @@ export function TemplateTeamConstraintsForm({ template, editable, onSaved, save 
       </Card>
       {canEdit && (
         <div className="flex justify-end rounded-xl border bg-background p-3">
-          <Button type="submit" disabled={disabled || !hasChanges}>
+          <Button type="submit" disabled={disabled || (!hasChanges && !needsPmUpdate)}>
             {mutation.isPending ? <Loader2 className="animate-spin" /> : <Save />}
             {mutation.isPending ? "Saving..." : "Save team rules"}
           </Button>

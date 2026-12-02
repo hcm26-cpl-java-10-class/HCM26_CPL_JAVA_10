@@ -28,6 +28,7 @@ public interface CourseRepository extends BaseCrudRepository<Course, Long> {
     List<Course> findBySyllabus_Id(Long syllabusId);
     boolean existsByThumbnailUrlEndingWith(String suffix);
 
+    @Query("select case when count(distinct c.id) > 0 then true else false end from Course c left join c.syllabus s left join c.additionalSyllabuses a where s.id = :syllabusId or a.id = :syllabusId")
     boolean existsBySyllabus_Id(Long syllabusId);
 
     boolean existsByCategories_Id(Long categoryId);

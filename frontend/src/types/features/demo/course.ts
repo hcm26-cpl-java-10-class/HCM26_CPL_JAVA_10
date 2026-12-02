@@ -123,6 +123,7 @@ export interface CourseDetail {
   courseType?: CourseType;
   status?: CourseStatus;
   syllabus?: { id: number; code: string; name: string } | null;
+  linkedSyllabuses?: { id: number; code: string; name: string }[];
   id: number;
   name: string;
   description?: string | null;
