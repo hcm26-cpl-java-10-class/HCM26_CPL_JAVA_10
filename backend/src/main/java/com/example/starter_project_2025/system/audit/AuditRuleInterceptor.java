@@ -19,6 +19,11 @@ class AuditRuleInterceptor implements MethodInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(AuditRuleInterceptor.class);
 
+    /** Set while an audited call is running on this thread, so nested audited calls are not logged twice. */
+    private static final ThreadLocal<Boolean> RUNNING = new ThreadLocal<>();
+
+    private static final int MAX_JSON_LENGTH = 8000;
+
     private final AuditRuleRegistry registry;
     private final ObjectProvider<AuditLogService> auditLogService;
     private final ObjectProvider<ObjectMapper> objectMapper;
@@ -46,16 +51,29 @@ class AuditRuleInterceptor implements MethodInterceptor {
             return invocation.proceed();
         }
 
+        // Only the outermost audited call of a request is logged (one user action = one log line)
+        boolean outermost = RUNNING.get() == null;
+
+        if (outermost) {
+            RUNNING.set(Boolean.TRUE);
+        }
+
         Object result;
 
         try {
             result = invocation.proceed();
         } catch (Throwable error) {
-            write(rule.get(), invocation, null, error);
+            if (outermost) {
+                RUNNING.remove();
+                write(rule.get(), invocation, null, error);
+            }
             throw error;
         }
 
-        write(rule.get(), invocation, result, null);
+        if (outermost) {
+            RUNNING.remove();
+            write(rule.get(), invocation, result, null);
+        }
 
         return result;
     }
@@ -118,8 +136,12 @@ class AuditRuleInterceptor implements MethodInterceptor {
         }
 
         try {
-            return objectMapper.getObject().writeValueAsString(value);
-        } catch (Exception exception) {
+            String json = objectMapper.getObject().writeValueAsString(value);
+
+            return json.length() > MAX_JSON_LENGTH
+                    ? "{\"_truncated\":true,\"_length\":" + json.length() + "}"
+                    : json;
+        } catch (Exception | StackOverflowError exception) {
             log.warn("Cannot serialize audit data", exception);
             return null;
         }

@@ -151,6 +151,7 @@ import MockInterviewsPage from "@/pages/management/project/interviews/MockInterv
 import StudentInterviewDetailPage from "@/pages/student/StudentInterviewDetailPage";
 import RecordedInterviewManagementPage from "@/pages/management/project/interviews/RecordedInterviewManagementPage";
 import RecordedInterviewResponsePage from "@/pages/student/RecordedInterviewResponsePage";
+import SecurityCenterPage from "@/pages/management/security";
 
 export interface RouteConfig {
   path: string;
@@ -773,6 +774,14 @@ export const routes: RouteConfig[] = [
     path: "/unauthorized",
     component: Unauthorized,
     isPublic: true,
+  },
+
+
+  // SECURITY CENTER (ADMIN only)
+  {
+    path: "/admin/security",
+    component: SecurityCenterPage,
+    isModuleDriven: true,
   },
 
   // CURRICULUM

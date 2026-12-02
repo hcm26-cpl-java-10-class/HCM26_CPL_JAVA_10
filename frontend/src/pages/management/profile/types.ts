@@ -11,6 +11,7 @@ export interface UserProfileData {
   employeeCode: string;
   phoneNumber: string;
   role: string;
+  roles?: string[];
   department: string;
   status: "Active" | "Inactive";
   initials: string;

@@ -1,6 +1,7 @@
 
 
 import React, { useState, useMemo, useEffect } from "react";
+import axios from "axios";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -10,12 +11,17 @@ import { initialProfileData } from "./mockData";
 import { ProfileHeader } from "./components/ProfileHeader";
 import { ProfileSummaryCard } from "./components/ProfileSummaryCard";
 import { PersonalInfoCard } from "./components/PersonalInfoCard";
+import { RecentAccountActivityCard } from "./components/RecentAccountActivityCard";
+import { AccountOverviewCard } from "./components/AccountOverviewCard";
+import { AccountSecurityCard } from "./components/AccountSecurityCard";
 
 import type { UserProfileData, ProfileFormValues } from "./types";
+import type { UserSessionDTO } from "@/types/features/auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertTriangle, ShieldX, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { profileApi } from "@/api/features/profile.api";
+import { authApi } from "@/api/features/auth.api";
 import { updateUserProfile } from "@/store/slices/auth/authSlice";
 
 export const PersonalProfilePage: React.FC = () => {
@@ -59,6 +65,13 @@ export const PersonalProfilePage: React.FC = () => {
   const [profileError, setProfileError] = useState(false);
   const [reload, setReload] = useState(0);
 
+  // Real security overview & active session activity state
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean | null>(null);
+  const [twoFactorLoading, setTwoFactorLoading] = useState<boolean>(false);
+  const [sessions, setSessions] = useState<UserSessionDTO[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState<boolean>(false);
+  const [sessionsError, setSessionsError] = useState<boolean>(false);
+
   const displayedProfile = profile.email ? profile : initialData;
 
   // Optional preview states for edge-case verification requested by SRS note
@@ -90,10 +103,11 @@ export const PersonalProfilePage: React.FC = () => {
             lastName: data.lastName,
           })
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!cancelled) setProfileError(true);
         // Fallback to initial local profile if backend is not reachable or unauthenticated
-        console.warn("Could not fetch profile from backend, using current session profile:", err?.message);
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn("Could not fetch profile from backend, using current session profile:", msg);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -104,6 +118,47 @@ export const PersonalProfilePage: React.FC = () => {
     fetchProfile();
     return () => { cancelled = true; };
   }, [auth.isAuthenticated, auth.email, dispatch, reload]);
+
+  // Fetch real security overview (2FA status & active sessions) when authenticated
+  useEffect(() => {
+    let cancelled = false;
+    const fetchSecurityOverview = async () => {
+      if (!auth.isAuthenticated && !localStorage.getItem("token")) {
+        setTwoFactorEnabled(null);
+        setSessions([]);
+        return;
+      }
+
+      setTwoFactorLoading(true);
+      setSessionsLoading(true);
+      setSessionsError(false);
+
+      const [twoFactorRes, sessionsRes] = await Promise.allSettled([
+        authApi.getTwoFactorStatus(),
+        authApi.listSessions(),
+      ]);
+
+      if (cancelled) return;
+
+      if (twoFactorRes.status === "fulfilled") {
+        setTwoFactorEnabled(twoFactorRes.value.enabled);
+      } else {
+        setTwoFactorEnabled(null);
+      }
+      setTwoFactorLoading(false);
+
+      if (sessionsRes.status === "fulfilled") {
+        setSessions(sessionsRes.value ?? []);
+      } else {
+        setSessions([]);
+        setSessionsError(true);
+      }
+      setSessionsLoading(false);
+    };
+
+    void fetchSecurityOverview();
+    return () => { cancelled = true; };
+  }, [auth.isAuthenticated, auth.email, reload]);
 
   // Save profile handler
   const handleSaveProfile = async (values: ProfileFormValues) => {
@@ -143,11 +198,12 @@ export const PersonalProfilePage: React.FC = () => {
       toast.success("Profile updated successfully!", {
         description: "Your personal information has been saved.",
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errData = axios.isAxiosError(err) ? err.response?.data : undefined;
       const serverMsg =
-        err?.response?.data?.message ||
-        (err?.response?.data?.errors
-          ? Object.values(err.response.data.errors).flat().join(", ")
+        errData?.message ||
+        (errData?.errors
+          ? Object.values(errData.errors).flat().join(", ")
           : null) ||
         "Failed to update profile. Please try again.";
 
@@ -160,6 +216,7 @@ export const PersonalProfilePage: React.FC = () => {
 
   return (
     <MainLayout
+      compactHeader
       pathName={{
         "/fams/ho-so-ca-nhan-oi-mat-khau": "Personal Profile",
         "/fams/ho-so-ca-nhan-doi-mat-khau": "Personal Profile",
@@ -169,15 +226,9 @@ export const PersonalProfilePage: React.FC = () => {
         identity: "Identity",
       }}
     >
-      <div className="flex-1 w-full max-w-7xl mx-auto space-y-6">
-        {/* Header with Breadcrumb, Title & Top Action Buttons */}
-        <ProfileHeader
-          isEditing={isEditing}
-          disabled={isLoading || profileError}
-          isSaving={isSaving}
-          onTriggerUpdateProfile={() => { if (!profileError && !isLoading) setIsEditing(true); }}
-          onCancelEditing={() => setIsEditing(false)}
-        />
+      <div className="flex-1 w-full sm:w-[92%] lg:w-[88%] max-w-[1440px] mx-auto space-y-4">
+        {/* Compact Header with Title & Profile/Security Tabs */}
+        <ProfileHeader />
 
         {profileError && <Alert variant="destructive">
           <AlertTitle>Profile could not be loaded</AlertTitle>
@@ -217,19 +268,22 @@ export const PersonalProfilePage: React.FC = () => {
 
         {/* Loading State Skeleton */}
         {isLoading || demoState === "loading" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
-            <div className="lg:col-span-8 space-y-6">
-              <div className="h-32 bg-gray-200 dark:bg-muted rounded-xl" />
-              <div className="h-80 bg-gray-200 dark:bg-muted rounded-xl" />
-            </div>
-            <div className="lg:col-span-4 space-y-6">
-              <div className="h-44 bg-gray-200 dark:bg-muted rounded-xl" />
-              <div className="h-32 bg-gray-200 dark:bg-muted rounded-xl" />
+          <div className="space-y-4 animate-pulse">
+            <div className="h-[76px] bg-muted rounded-xl" />
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,13fr)_minmax(0,7fr)] gap-4 items-stretch">
+              <div className="space-y-4">
+                <div className="h-52 bg-muted rounded-xl" />
+                <div className="h-36 bg-muted rounded-xl" />
+              </div>
+              <div className="space-y-4">
+                <div className="h-44 bg-muted rounded-xl" />
+                <div className="h-44 bg-muted rounded-xl" />
+              </div>
             </div>
           </div>
         ) : demoState === "empty" ? (
-          <div className="bg-white dark:bg-card rounded-xl border border-dashed border-gray-300 dark:border-border p-12 text-center space-y-3">
-            <p className="text-gray-500 text-sm">No profile data could be retrieved for this account.</p>
+          <div className="bg-card rounded-xl border border-dashed border-border p-10 text-center space-y-3">
+            <p className="text-muted-foreground text-sm">No profile data could be retrieved for this account.</p>
             <Button
               variant="outline"
               size="sm"
@@ -241,23 +295,51 @@ export const PersonalProfilePage: React.FC = () => {
             </Button>
           </div>
         ) : demoState !== "permission_denied" ? (
-          /* Main Two-Column Layout (Matching SCR-27 Reference) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Column: Profile Summary & Personal Information */}
-            <div className="lg:col-span-8 flex flex-col gap-6">
-              <ProfileSummaryCard profile={displayedProfile} />
-              <PersonalInfoCard
-                key={auth.email}
-                disabled={isLoading || profileError}
-                isSaving={isSaving}
-                profile={displayedProfile}
-                isEditing={isEditing}
-                onStartEditing={() => { if (!profileError && !isLoading) setIsEditing(true); }}
-                onCancelEditing={() => setIsEditing(false)}
-                onSaveProfile={handleSaveProfile}
-              />
-            </div>
+          <div className="space-y-4">
+            {/* Compact Full-Width User Profile Summary with Inline Edit Action */}
+            <ProfileSummaryCard
+              profile={displayedProfile}
+              isEditing={isEditing}
+              disabled={isLoading || profileError}
+              isSaving={isSaving}
+              onTriggerUpdateProfile={() => { if (!profileError && !isLoading) setIsEditing(true); }}
+              onCancelEditing={() => setIsEditing(false)}
+            />
 
+            {/* High-Density Responsive Two-Column Layout (~65% Left / ~35% Right) */}
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,13fr)_minmax(0,7fr)] gap-4 items-stretch">
+              <div className="min-w-0 flex flex-col gap-4">
+                <PersonalInfoCard
+                  key={auth.email}
+                  disabled={isLoading || profileError}
+                  isSaving={isSaving}
+                  profile={displayedProfile}
+                  isEditing={isEditing}
+                  onStartEditing={() => { if (!profileError && !isLoading) setIsEditing(true); }}
+                  onCancelEditing={() => setIsEditing(false)}
+                  onSaveProfile={handleSaveProfile}
+                />
+                <RecentAccountActivityCard
+                  profile={displayedProfile}
+                  sessions={sessions}
+                  sessionsLoading={sessionsLoading}
+                  sessionsError={sessionsError}
+                  className="flex-1"
+                />
+              </div>
+
+              <div className="min-w-0 flex flex-col gap-4">
+                <AccountOverviewCard profile={displayedProfile} />
+                <AccountSecurityCard
+                  twoFactorEnabled={twoFactorEnabled}
+                  twoFactorLoading={twoFactorLoading}
+                  activeSessionsCount={sessions.length}
+                  sessionsLoading={sessionsLoading}
+                  sessionsError={sessionsError}
+                  className="flex-1"
+                />
+              </div>
+            </div>
           </div>
         ) : null}
       </div>

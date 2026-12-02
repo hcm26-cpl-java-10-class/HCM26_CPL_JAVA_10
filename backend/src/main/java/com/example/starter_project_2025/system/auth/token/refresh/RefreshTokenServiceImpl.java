@@ -176,6 +176,13 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     }
 
     @Override
+    public boolean isSessionActive(String sessionId) {
+        return StringUtils.hasText(sessionId)
+                && refreshTokenRepository.existsBySessionIdAndRevokedFalseAndExpiryDateAfter(
+                        sessionId, Instant.now());
+    }
+
+    @Override
     public void revokeRefreshToken(String rawToken) {
         String hash = TokenUtil.hash(rawToken);
 
@@ -251,6 +258,12 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                         .expiresAt(token.getExpiryDate())
                         .build())
                 .toList();
+    }
+
+    @Override
+    public List<RefreshToken> listActiveSessions(Long userId) {
+        return refreshTokenRepository.findAllByUserIdAndRevokedFalseAndExpiryDateAfterOrderByCreatedAtDesc(
+                userId, Instant.now());
     }
 
     @Override

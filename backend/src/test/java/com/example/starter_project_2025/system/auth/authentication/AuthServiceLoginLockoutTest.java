@@ -2,6 +2,8 @@ package com.example.starter_project_2025.system.auth.authentication;
 
 import com.example.starter_project_2025.system.auth.authentication.dto.request.LoginRequest;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditService;
+import com.example.starter_project_2025.system.audit.AuditLogService;
+import com.example.starter_project_2025.system.audit.guard.SecurityAlertService;
 import com.example.starter_project_2025.system.auth.loginactivity.LoginActivityRecorder;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserLockReason;
@@ -9,6 +11,7 @@ import com.example.starter_project_2025.system.rbac.user.UserRepository;
 import com.example.starter_project_2025.system.rbac.useranomaly.UserAnomalyDetectionService;
 import com.example.starter_project_2025.system.rbac.useranomaly.SessionAnomalyService;
 import com.example.starter_project_2025.system.auth.twofactor.TwoFactorService;
+import com.example.starter_project_2025.system.project.tenant.TenantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -35,6 +38,9 @@ class AuthServiceLoginLockoutTest {
     private AuthenticationManager authenticationManager;
     private LoginActivityRecorder loginActivityRecorder;
     private UserAnomalyDetectionService anomalyDetectionService;
+    private AuthAuditService authAuditService;
+    private AuditLogService auditLogService;
+    private SecurityAlertService securityAlertService;
     private AuthServiceImpl authService;
 
     @BeforeEach
@@ -42,8 +48,12 @@ class AuthServiceLoginLockoutTest {
         authenticationManager = mock(AuthenticationManager.class);
         loginActivityRecorder = mock(LoginActivityRecorder.class);
         anomalyDetectionService = mock(UserAnomalyDetectionService.class);
+        authAuditService = mock(AuthAuditService.class);
+        auditLogService = mock(AuditLogService.class);
+        securityAlertService = mock(SecurityAlertService.class);
         authService = new AuthServiceImpl(
                 authenticationManager,
+                null,
                 null,
                 null,
                 null,
@@ -56,7 +66,9 @@ class AuthServiceLoginLockoutTest {
                 anomalyDetectionService,
                 mock(SessionAnomalyService.class),
                 mock(TwoFactorService.class),
-                mock(AuthAuditService.class)
+                authAuditService,
+                auditLogService,
+                securityAlertService
         );
     }
 
@@ -161,11 +173,14 @@ class AuthServiceLoginLockoutTest {
                 userRepository,
                 null,
                 null,
+                null,
                 loginActivityRecorder,
                 anomalyDetectionService,
                 mock(SessionAnomalyService.class),
                 mock(TwoFactorService.class),
-                mock(AuthAuditService.class)
+                mock(AuthAuditService.class),
+                mock(AuditLogService.class),
+                mock(SecurityAlertService.class)
         );
 
         LockedException exception = assertThrows(
@@ -204,11 +219,14 @@ class AuthServiceLoginLockoutTest {
                 userRepository,
                 null,
                 null,
+                null,
                 loginActivityRecorder,
                 anomalyDetectionService,
                 mock(SessionAnomalyService.class),
                 mock(TwoFactorService.class),
-                mock(AuthAuditService.class)
+                mock(AuthAuditService.class),
+                mock(AuditLogService.class),
+                mock(SecurityAlertService.class)
         );
 
         assertThrows(BadCredentialsException.class, () -> serviceWithRepo.login(loginRequest()));
@@ -243,11 +261,14 @@ class AuthServiceLoginLockoutTest {
                 userRepository,
                 null,
                 null,
+                null,
                 loginActivityRecorder,
                 anomalyDetectionService,
                 mock(SessionAnomalyService.class),
                 mock(TwoFactorService.class),
-                mock(AuthAuditService.class)
+                mock(AuthAuditService.class),
+                mock(AuditLogService.class),
+                mock(SecurityAlertService.class)
         );
 
         LockedException exception = assertThrows(

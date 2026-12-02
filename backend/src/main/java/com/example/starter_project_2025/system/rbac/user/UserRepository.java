@@ -285,4 +285,11 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
             @Param("tenantId") Long tenantId,
             @Param("roleNames") java.util.Collection<String> roleNames);
 
+    @Query("select distinct u from User u join u.roles role "
+            + "where role.name = 'ADMIN' and u.isActive = true")
+    List<User> findActiveAdmins();
+
+    List<User> findByBlockedUntilAfterOrderByBlockedUntilAsc(java.time.LocalDateTime now);
+
+    List<User> findByBlockedUntilNotNullAndBlockedUntilBefore(java.time.LocalDateTime now);
 }

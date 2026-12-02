@@ -17,6 +17,7 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     private final AuditLogRepository auditLogRepository;
     private final AuditDataSanitizer auditDataSanitizer;
+    private final com.example.starter_project_2025.system.audit.guard.AuditActivityMonitor activityMonitor;
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -170,5 +171,7 @@ public class AuditLogServiceImpl implements AuditLogService {
 
         auditLog.setResult(result);
         auditLogRepository.save(auditLog);
+
+        activityMonitor.record(actorId, actorEmail, action, entityType, correlationId);
     }
 }

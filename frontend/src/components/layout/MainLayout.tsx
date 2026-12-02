@@ -1,5 +1,6 @@
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import HeaderRight from "@/components/layout/HeaderRight";
+import { PageHistoryButton } from "@/components/audit/PageHistoryButton";
 import { SidebarMenu } from "@/components/layout/Sidebar.tsx";
 import DynamicBreadcrumbs from "@/components/layout/DynamicBreadcrumbs.tsx";
 import { StudentNavbar } from "@/components/layout/StudentNavbar";
@@ -26,6 +27,7 @@ export function MainLayout({
                                dense = false,
                                focusMode = false,
                                headerActions,
+                               showAuditHistory = true,
                            }: {
     children: ReactNode;
     pathName?: Record<string, string>;
@@ -41,6 +43,8 @@ export function MainLayout({
     focusMode?: boolean;
     /** Optional per-page control beside the breadcrumb (e.g. Student Syllabus translation). */
     headerActions?: ReactNode;
+    /** Show the shared "Audit history" button in the header. Pages with their own history pass false. */
+    showAuditHistory?: boolean;
 }) {
     const isEmbedded = useContext(EmbeddedLayoutContext);
     // Hooks must run before any early return so hook order stays stable.
@@ -92,8 +96,16 @@ export function MainLayout({
                             {compactHeader ? <div className="hidden min-w-0 xl:block"><DynamicBreadcrumbs pathTitles={pathName} pathLinks={pathLinks} ignorePaths={ignorePaths} /></div>
                                 : <DynamicBreadcrumbs pathTitles={pathName} pathLinks={pathLinks} ignorePaths={ignorePaths} />}
                         </div>
-                        {headerActions && <div className="shrink-0">{headerActions}</div>}
-                        <div className="shrink-0"><HeaderRight /></div>
+                        {headerActions && (
+                            <div className="shrink-0">
+                                {headerActions}
+                            </div>
+                        )}
+
+                        <div className="flex shrink-0 items-center gap-2">
+                            {showAuditHistory && <PageHistoryButton />}
+                            <HeaderRight />
+                        </div>
                     </div>
                 </header>
 

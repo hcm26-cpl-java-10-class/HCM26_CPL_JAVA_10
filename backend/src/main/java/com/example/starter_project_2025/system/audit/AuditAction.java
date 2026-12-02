@@ -35,4 +35,30 @@ public final class AuditAction {
     public static final String BATCH_INVITE = "BATCH_INVITE";
     public static final String RESEND = "RESEND";
     public static final String REVOKE = "REVOKE";
+
+    // business verbs used by ModuleAuditRules
+    public static final String RESOLVE = "RESOLVE";
+    public static final String REVIEW = "REVIEW";
+    public static final String SUBMIT = "SUBMIT";
+    public static final String PUBLISH = "PUBLISH";
+    public static final String UNPUBLISH = "UNPUBLISH";
+    public static final String GRADE = "GRADE";
+    public static final String ASSIGN = "ASSIGN";
+    public static final String LINK = "LINK";
+    public static final String UNLINK = "UNLINK";
+    public static final String ARCHIVE = "ARCHIVE";
+    public static final String ACTIVATE = "ACTIVATE";
+    public static final String LOCK = "LOCK";
+    public static final String UPLOAD = "UPLOAD";
+    public static final String SEND = "SEND";
+    public static final String CONFIRM = "CONFIRM";
+    public static final String APPLY = "APPLY";
+    public static final String ACCEPT = "ACCEPT";
+    public static final String REJECT = "REJECT";
+
+    // training / security
+    public static final String APPROVE = "APPROVE";
+    public static final String CLONE = "CLONE";
+    public static final String DEACTIVATE = "DEACTIVATE";
+    public static final String CHANGE_PASSWORD = "CHANGE_PASSWORD";
 }

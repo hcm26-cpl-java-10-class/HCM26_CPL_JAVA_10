@@ -1,6 +1,8 @@
 package com.example.starter_project_2025.system.auth.authentication;
 
 import com.example.starter_project_2025.exception.BadRequestException;
+import com.example.starter_project_2025.system.audit.AuditLogService;
+import com.example.starter_project_2025.system.audit.guard.SecurityAlertService;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditAction;
 import com.example.starter_project_2025.system.auth.audit.AuthAuditService;
 import com.example.starter_project_2025.system.auth.authentication.dto.request.ChangePasswordRequest;
@@ -18,6 +20,7 @@ import com.example.starter_project_2025.system.auth.verify.VerificationService;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import com.example.starter_project_2025.system.project.tenant.TenantRepository;
 import com.example.starter_project_2025.system.rbac.useranomaly.SessionAnomalyService;
 import com.example.starter_project_2025.system.rbac.useranomaly.UserAnomalyDetectionService;
 import com.example.starter_project_2025.security.UserDetailsServiceImpl;
@@ -57,12 +60,15 @@ class AuthFlowSecurityTest {
     @Mock AuthMapper authMapper;
     @Mock UserRepository userRepository;
     @Mock RoleRepository roleRepository;
+    @Mock TenantRepository tenantRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock LoginActivityRecorder loginActivityRecorder;
     @Mock UserAnomalyDetectionService userAnomalyDetectionService;
     @Mock SessionAnomalyService sessionAnomalyService;
     @Mock TwoFactorService twoFactorService;
     @Mock AuthAuditService authAuditService;
+    @Mock AuditLogService auditLogService;
+    @Mock SecurityAlertService securityAlertService;
     @Mock JwtEncoder jwtEncoder;
     @Mock JwtDecoder jwtDecoder;
     @Mock RefreshTokenRepository refreshTokenRepository;
@@ -80,12 +86,15 @@ class AuthFlowSecurityTest {
                 authMapper,
                 userRepository,
                 roleRepository,
+                tenantRepository,
                 passwordEncoder,
                 loginActivityRecorder,
                 userAnomalyDetectionService,
                 sessionAnomalyService,
                 twoFactorService,
-                authAuditService
+                authAuditService,
+                auditLogService,
+                securityAlertService
         );
     }
 

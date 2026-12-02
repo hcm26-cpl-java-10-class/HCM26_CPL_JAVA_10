@@ -21,6 +21,9 @@ public interface RefreshTokenService {
 
     String rotateRefreshToken(RefreshToken oldToken);
 
+    /** Checks whether an access token's session identifier still has a live refresh token. */
+    boolean isSessionActive(String sessionId);
+
     void revokeRefreshToken(String rawToken);
 
     void revokeAllRefreshTokens(Long userId);
@@ -30,6 +33,9 @@ public interface RefreshTokenService {
     int revokeOtherSessions(Long userId, String currentSessionId, String reason);
 
     List<UserSessionDTO> getActiveSessions(Long userId, String currentSessionId);
+
+    /** Returns the live sessions for security monitoring. */
+    List<RefreshToken> listActiveSessions(Long userId);
 
     void revokeSession(Long userId, String sessionId);
 
