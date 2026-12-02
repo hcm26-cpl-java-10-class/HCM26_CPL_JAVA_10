@@ -546,32 +546,11 @@ export function AiQuestionGeneratorDialog({
                             </div>
                           ) : (
                             <p className="text-xs text-muted-foreground mt-1 italic">
-                              Chưa tải tập tin. Bạn có thể dán trực tiếp nội dung bài học vào ô bên dưới.
+                              Chưa tải tập tin. Hãy chọn hoặc kéo thả tập tin PDF, DOCX hoặc TXT để AI trích xuất nội dung tự động.
                             </p>
                           )}
                         </div>
                       </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="doc-content" className="text-xs text-muted-foreground">
-                          Nội dung tài liệu / Giáo trình chi tiết:
-                        </Label>
-                        {documentContent.length > 0 && (
-                          <span className="text-[10px] font-mono text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded">
-                            {documentContent.length} ký tự
-                          </span>
-                        )}
-                      </div>
-                      <Textarea
-                        id="doc-content"
-                        rows={2}
-                        placeholder="Dán nội dung bài giảng, tóm tắt lý thuyết hoặc nội dung trích xuất tại đây..."
-                        value={documentContent}
-                        onChange={(e) => setDocumentContent(e.target.value)}
-                        className="resize-none text-xs font-mono"
-                      />
                     </div>
 
                     {/* Dặn dò thêm & Chủ đề & Ngôn ngữ for Document mode */}

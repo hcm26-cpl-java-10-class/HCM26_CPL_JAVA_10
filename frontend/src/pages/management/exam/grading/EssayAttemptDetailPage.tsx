@@ -145,7 +145,10 @@ export default function EssayAttemptDetailPage() {
             void queryClient.invalidateQueries({ queryKey: ["essay-attempts", numericExamId] });
             void queryClient.invalidateQueries({ queryKey: ["ai-review-queue", numericExamId] });
             void queryClient.invalidateQueries({ queryKey: ["batch-ai-preview", numericExamId] });
+            void queryClient.invalidateQueries({ queryKey: ["exam-result-statistics", numericExamId] });
+            void queryClient.invalidateQueries({ queryKey: ["exam-result-publication", numericExamId] });
             toast.success("Đã xác nhận và lưu điểm chính thức thành công.");
+            backToList();
         },
         onError: (error) => {
             toast.error(getErrorMessage(error, "Failed to save official grades."));

@@ -33,6 +33,7 @@ import {
     Flag,
     ListChecks,
     Loader2,
+    Maximize2,
     Play,
     RefreshCw,
     Search,
@@ -163,6 +164,10 @@ export function BatchAiGradingPanel({ examId, onBatchCompleted }: BatchAiGrading
     const [isBulkConfirmModalOpen, setIsBulkConfirmModalOpen] = useState(false);
     const [applyAllInputText, setApplyAllInputText] = useState("");
 
+    // Trạng thái hộp thoại lớn để soạn thảo Rubric / Đáp án mẫu
+    const [expandedField, setExpandedField] = useState<"rubric" | "reference" | null>(null);
+    const [expandedDraft, setExpandedDraft] = useState("");
+
     // Trạng thái bấm nút "Làm mới" thủ công — tách riêng khỏi background refetch để nút không bị nhấp nháy
     const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
@@ -283,7 +288,8 @@ export function BatchAiGradingPanel({ examId, onBatchCompleted }: BatchAiGrading
             void queryClient.invalidateQueries({ queryKey: ["batch-ai-preview", examId] });
             void queryClient.invalidateQueries({ queryKey: ["ai-review-queue", examId] });
             void queryClient.invalidateQueries({ queryKey: ["essay-attempts", examId] });
-            void queryClient.invalidateQueries({ queryKey: ["exam-attempt-statistics", examId] });
+            void queryClient.invalidateQueries({ queryKey: ["exam-result-statistics", examId] });
+            void queryClient.invalidateQueries({ queryKey: ["exam-result-publication", examId] });
             onBatchCompletedRef.current?.();
             if (result.skippedLowScoreCount > 0) {
                 toast.warning(result.message);
@@ -367,7 +373,7 @@ export function BatchAiGradingPanel({ examId, onBatchCompleted }: BatchAiGrading
                         Làm mới
                     </Button>
 
-                    {(preview?.alreadyAiGradedCount ?? 0) > 0 && (
+                    {autoConfirmableCount > 0 && (
                         <Button
                             size="sm"
                             variant="outline"
@@ -388,7 +394,8 @@ export function BatchAiGradingPanel({ examId, onBatchCompleted }: BatchAiGrading
                         size="sm"
                         className="gap-1.5 bg-purple-600 text-white hover:bg-purple-700 dark:bg-purple-600 dark:hover:bg-purple-500"
                         onClick={() => void handleOpenTriggerModal()}
-                        disabled={!validId || isBatchActive || startBatchMutation.isPending}
+                        disabled={!validId || isBatchActive || startBatchMutation.isPending || (preview?.eligibleCount ?? 0) === 0}
+                        title={(preview?.eligibleCount ?? 0) === 0 ? "Không có bài tự luận đủ điều kiện chưa xác nhận" : undefined}
                         data-testid="btn-open-batch-ai"
                     >
                         {isBatchActive ? (
@@ -533,7 +540,7 @@ export function BatchAiGradingPanel({ examId, onBatchCompleted }: BatchAiGrading
             </div>
 
             {/* Review Queue Table */}
-            <div className="overflow-hidden rounded-lg border bg-background">
+            <div className="overflow-x-auto rounded-lg border bg-background">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -772,39 +779,77 @@ export function BatchAiGradingPanel({ examId, onBatchCompleted }: BatchAiGrading
 
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <div className="space-y-1.5">
-                                        <label
-                                            htmlFor="batch-ai-rubric-input"
-                                            className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
-                                        >
-                                            <ListChecks className="size-3.5 text-purple-600" />
-                                            Tiêu chí chấm điểm (Rubric)
-                                        </label>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label
+                                                htmlFor="batch-ai-rubric-input"
+                                                className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                                            >
+                                                <ListChecks className="size-3.5 text-purple-600" />
+                                                Tiêu chí chấm điểm (Rubric)
+                                            </label>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-6 px-2 text-[11px] text-purple-700 hover:bg-purple-100 dark:text-purple-300 dark:hover:bg-purple-950"
+                                                onClick={() => {
+                                                    setExpandedDraft(customRubric);
+                                                    setExpandedField("rubric");
+                                                }}
+                                            >
+                                                <Maximize2 className="mr-1 size-3" />
+                                                Mở hộp thoại lớn
+                                            </Button>
+                                        </div>
                                         <Textarea
                                             id="batch-ai-rubric-input"
                                             rows={4}
                                             value={customRubric}
                                             onChange={(e) => setCustomRubric(e.target.value)}
-                                            placeholder="VD:&#10;- Nêu đúng định nghĩa & nguyên lý: 40%&#10;- Phân tích ưu/nhược điểm & quy trình: 40%&#10;- Ví dụ minh họa thực tế rõ ràng: 20%&#10;(Để trống nếu muốn AI tự động thiết lập tiêu chí từ đề bài)"
-                                            className="resize-y bg-background font-mono text-xs"
+                                            onClick={() => {
+                                                setExpandedDraft(customRubric);
+                                                setExpandedField("rubric");
+                                            }}
+                                            placeholder="Bấm vào đây để mở hộp thoại lớn soạn thảo Rubric...&#10;(Để trống nếu muốn AI tự động thiết lập tiêu chí từ đề bài)"
+                                            className="cursor-pointer resize-y bg-background font-mono text-xs"
                                             data-testid="input-batch-ai-rubric"
                                         />
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label
-                                            htmlFor="batch-ai-reference-input"
-                                            className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
-                                        >
-                                            <FileText className="size-3.5 text-purple-600" />
-                                            Câu trả lời mẫu / Đáp án chuẩn
-                                        </label>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label
+                                                htmlFor="batch-ai-reference-input"
+                                                className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                                            >
+                                                <FileText className="size-3.5 text-purple-600" />
+                                                Câu trả lời mẫu / Đáp án chuẩn
+                                            </label>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-6 px-2 text-[11px] text-purple-700 hover:bg-purple-100 dark:text-purple-300 dark:hover:bg-purple-950"
+                                                onClick={() => {
+                                                    setExpandedDraft(customReferenceAnswer);
+                                                    setExpandedField("reference");
+                                                }}
+                                            >
+                                                <Maximize2 className="mr-1 size-3" />
+                                                Mở hộp thoại lớn
+                                            </Button>
+                                        </div>
                                         <Textarea
                                             id="batch-ai-reference-input"
                                             rows={4}
                                             value={customReferenceAnswer}
                                             onChange={(e) => setCustomReferenceAnswer(e.target.value)}
-                                            placeholder="VD: Trình bày khái niệm cốt lõi, các bước giải quyết vấn đề và kết luận...&#10;(Để trống nếu muốn AI tự động trích xuất đáp án mẫu từ nội dung câu hỏi)"
-                                            className="resize-y bg-background font-mono text-xs"
+                                            onClick={() => {
+                                                setExpandedDraft(customReferenceAnswer);
+                                                setExpandedField("reference");
+                                            }}
+                                            placeholder="Bấm vào đây để mở hộp thoại lớn soạn thảo Đáp án mẫu...&#10;(Để trống nếu muốn AI tự động trích xuất đáp án mẫu từ nội dung câu hỏi)"
+                                            className="cursor-pointer resize-y bg-background font-mono text-xs"
                                             data-testid="input-batch-ai-reference"
                                         />
                                     </div>
@@ -984,6 +1029,81 @@ export function BatchAiGradingPanel({ examId, onBatchCompleted }: BatchAiGrading
                             {bulkConfirmMutation.isPending
                                 ? "Đang xác nhận..."
                                 : `Xác nhận ${autoConfirmableCount} bài hợp lệ`}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Expanded Large Editor Dialog for Rubric & Model Answer */}
+            <Dialog open={expandedField !== null} onOpenChange={(open) => { if (!open) setExpandedField(null); }}>
+                <DialogContent className="sm:max-w-3xl" data-testid="batch-ai-expanded-editor-modal">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            {expandedField === "rubric" ? (
+                                <>
+                                    <ListChecks className="size-5 text-purple-600" />
+                                    Soạn thảo Tiêu chí chấm điểm (Rubric)
+                                </>
+                            ) : (
+                                <>
+                                    <FileText className="size-5 text-purple-600" />
+                                    Soạn thảo Câu trả lời mẫu / Đáp án chuẩn
+                                </>
+                            )}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {expandedField === "rubric"
+                                ? "Nhập chi tiết các tiêu chí phân bổ điểm để AI chấm bám sát thang điểm. Để trống nếu muốn AI tự động thiết lập."
+                                : "Nhập câu trả lời mẫu hoặc các ý chính cần có để AI đối chiếu khi chấm tự luận."}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-2 py-2">
+                        <Textarea
+                            rows={14}
+                            value={expandedDraft}
+                            onChange={(e) => setExpandedDraft(e.target.value)}
+                            placeholder={
+                                expandedField === "rubric"
+                                    ? "VD:\n- Nêu đúng định nghĩa & nguyên lý: 40%\n- Phân tích ưu/nhược điểm & quy trình: 40%\n- Ví dụ minh họa thực tế rõ ràng: 20%"
+                                    : "VD:\n1. Khái niệm cốt lõi...\n2. Các bước giải quyết vấn đề...\n3. Kết luận và ví dụ minh họa..."
+                            }
+                            className="min-h-[320px] resize-y font-mono text-sm leading-relaxed"
+                            autoFocus
+                        />
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                            <span>{expandedDraft.length} ký tự</span>
+                            {expandedDraft.trim() && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 text-xs text-destructive hover:text-destructive"
+                                    onClick={() => setExpandedDraft("")}
+                                >
+                                    Xóa nội dung
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button type="button" variant="outline" onClick={() => setExpandedField(null)}>
+                            Hủy
+                        </Button>
+                        <Button
+                            type="button"
+                            className="bg-purple-600 text-white hover:bg-purple-700"
+                            onClick={() => {
+                                if (expandedField === "rubric") {
+                                    setCustomRubric(expandedDraft);
+                                } else if (expandedField === "reference") {
+                                    setCustomReferenceAnswer(expandedDraft);
+                                }
+                                setExpandedField(null);
+                            }}
+                        >
+                            Lưu nội dung
                         </Button>
                     </DialogFooter>
                 </DialogContent>

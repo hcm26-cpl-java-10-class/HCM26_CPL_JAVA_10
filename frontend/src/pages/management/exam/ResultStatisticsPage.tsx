@@ -1079,6 +1079,8 @@ export default function ResultStatisticsPage({
                                     onBatchCompleted={() => {
                                         void attemptsQuery.refetch();
                                         void gradingQuery.refetch();
+                                        void statisticsQuery.refetch();
+                                        void publicationQuery.refetch();
                                     }}
                                 />
                             )}
@@ -1425,7 +1427,11 @@ export default function ResultStatisticsPage({
                                                 unpublishMutation.isPending ||
                                                 !validExamId
                                             }
-                                            onClick={() => setPublishPreviewOpen(true)}
+                                            onClick={() => {
+                                                void statisticsQuery.refetch();
+                                                void attemptsQuery.refetch();
+                                                setPublishPreviewOpen(true);
+                                            }}
                                             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                                         >
                                             {publishMutation.isPending
@@ -1918,10 +1924,17 @@ export default function ResultStatisticsPage({
 
                                     {/* Modal Footer with Confirmation */}
                                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4">
-                                        <p className="text-xs text-muted-foreground">
-                                            Students will be notified according to policy:{" "}
-                                            <strong>{policies.find((p) => p.value === releasePolicy)?.label}</strong>
-                                        </p>
+                                        <div className="space-y-1">
+                                            <p className="text-xs text-muted-foreground">
+                                                Students will be notified according to policy:{" "}
+                                                <strong>{policies.find((p) => p.value === releasePolicy)?.label}</strong>
+                                            </p>
+                                            {(statistics?.pendingGradingAttempts ?? 0) > 0 && (
+                                                <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                                                    Còn {statistics?.pendingGradingAttempts} bài thi chưa xác nhận điểm chính thức (do chưa chấm hoặc bị gắn cờ điểm thấp cần giáo viên duyệt thủ công).
+                                                </p>
+                                            )}
+                                        </div>
 
                                         <div className="flex items-center gap-2">
                                             <Button

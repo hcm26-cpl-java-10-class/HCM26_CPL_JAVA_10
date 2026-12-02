@@ -955,13 +955,13 @@ export function ExamQuestionsPanel({ examId, preview }: ExamQuestionsProps) {
         </aside>
 
         {/* ---------------- Question library ---------------- */}
-        <section className="flex min-h-0 flex-col rounded-md border">
-          <div className="flex items-center justify-between gap-2 border-b p-2.5 flex-wrap xl:flex-nowrap">
+        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b p-2.5">
             <div className="shrink-0 flex items-center gap-2">
               <h3 className="text-sm font-semibold">Question library</h3>
               <span className="text-xs text-muted-foreground">({filtered.length})</span>
             </div>
-            <div className="flex items-center gap-1 flex-nowrap py-0.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-0.5">
               <Button
                 type="button"
                 variant="outline"
