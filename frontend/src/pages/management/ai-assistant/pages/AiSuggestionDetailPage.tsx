@@ -437,8 +437,9 @@ function TeamConstraintsEditor({
     </Card>
   );
 
-  const quotas = constraints.roleQuotas ?? { pm: 0, ba: 0, dev: 1, qa: 0 };
+  const quotas = constraints.roleQuotas ?? { pm: 1, ba: 0, dev: 1, qa: 0 };
   const updateQuota = (role: keyof typeof quotas, value: string) => {
+    if (role === "pm") return;
     onChange({
       ...constraints,
       roleQuotas: { ...quotas, [role]: value === "" ? 0 : Number(value) },
@@ -473,7 +474,8 @@ function TeamConstraintsEditor({
           ] as const).map(([role, label]) => (
             <div key={role} className="grid gap-2">
               <Label htmlFor={`team-quota-${role}`}>{label} quota</Label>
-              <Input id={`team-quota-${role}`} type="number" min={role === "dev" ? 1 : 0} step={1}
+              <Input id={`team-quota-${role}`} type="number" min={role === "dev" || role === "pm" ? 1 : 0} step={1}
+                disabled={role === "pm"} readOnly={role === "pm"}
                 value={quotas[role]} onChange={(event) => updateQuota(role, event.target.value)} />
             </div>
           ))}
@@ -484,8 +486,9 @@ function TeamConstraintsEditor({
           Allow a team member to take multiple roles
         </label>
         <p className="text-xs text-muted-foreground">
-          Total role quotas: {quotas.pm + quotas.ba + quotas.dev + quotas.qa} / {constraints.maxMembers} maximum members.
-          At least one Developer is required.
+          PM is fixed at 1. At least one Developer is required. {constraints.allowMultiRole
+            ? "A member can cover several role quotas; each role minimum must fit the team size."
+            : `Total minimum role quotas: ${quotas.pm + quotas.ba + quotas.dev + quotas.qa} / ${constraints.maxMembers} maximum members.`}
         </p>
       </CardContent>
     </Card>
@@ -625,7 +628,13 @@ function SuggestionReviewEditor({
   onSaved: (suggestion: AiSuggestionDetail) => void;
   onApproved: (suggestion: AiSuggestionDetail) => void;
 }) {
-  const [output, setOutput] = useState(suggestion.output);
+  const [output, setOutput] = useState<GeneratedTemplateOutput>(() => ({
+    ...suggestion.output,
+    teamConstraints: suggestion.output.teamConstraints ? {
+      ...suggestion.output.teamConstraints,
+      roleQuotas: { ...(suggestion.output.teamConstraints.roleQuotas ?? { ba: 0, dev: 1, qa: 0 }), pm: 1 },
+    } : null,
+  }));
   const [selectedModules, setSelectedModules] = useState(() => (suggestion.output.modules ?? []).map(() => true));
   const [selectedBacklog, setSelectedBacklog] = useState(() => (suggestion.output.backlogItems ?? []).map(() => true));
 

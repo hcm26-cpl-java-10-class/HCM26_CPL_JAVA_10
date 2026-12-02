@@ -75,6 +75,13 @@ public class TemplateTeamConstraintsMapper {
 
     private void quota(ObjectNode roles, JsonNode existing, String role, int minimum) {
         JsonNode old = existing.has(role) ? existing.path(role) : existing.path(role.toLowerCase(java.util.Locale.ROOT));
+        if ("PM".equals(role)) {
+            ObjectNode value = old instanceof ObjectNode object ? object.deepCopy() : objectMapper.createObjectNode();
+            value.put("min", 1);
+            value.put("max", 1);
+            roles.set(role, value);
+            return;
+        }
         if (old instanceof ObjectNode object) {
             ObjectNode value = object.deepCopy();
             value.put("min", minimum);

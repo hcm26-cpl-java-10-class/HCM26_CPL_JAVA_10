@@ -63,7 +63,10 @@ public class ProjectTemplateValidator {
         if (quotas == null) {
             errors.put("roleQuotas", List.of("Enter the minimum number for PM, BA, DEV and QA"));
         } else {
-            integer(errors, "roleQuotas.pm", quotas.pm(), 0, "PM minimum must be a whole number of 0 or greater");
+            boolean validPm = integer(errors, "roleQuotas.pm", quotas.pm(), 1, "PM quota is fixed at 1");
+            if (validPm && quotas.pm().compareTo(BigDecimal.ONE) != 0) {
+                errors.put("roleQuotas.pm", List.of("PM quota is fixed at 1"));
+            }
             integer(errors, "roleQuotas.ba", quotas.ba(), 0, "BA minimum must be a whole number of 0 or greater");
             integer(errors, "roleQuotas.dev", quotas.dev(), 0, "DEV minimum must be a whole number of 0 or greater");
             integer(errors, "roleQuotas.qa", quotas.qa(), 0, "QA minimum must be a whole number of 0 or greater");
@@ -72,7 +75,15 @@ public class ProjectTemplateValidator {
             if (validMaximum && validRoles) {
                 long total = quotas.pm().longValueExact() + quotas.ba().longValueExact()
                         + quotas.dev().longValueExact() + quotas.qa().longValueExact();
-                if (total > request.maxMembers().intValueExact()) {
+                if (Boolean.TRUE.equals(request.allowMultiRole())) {
+                    Map.of("pm", quotas.pm(), "ba", quotas.ba(), "dev", quotas.dev(), "qa", quotas.qa())
+                            .forEach((role, minimum) -> {
+                                if (minimum.compareTo(request.maxMembers()) > 0) {
+                                    errors.put("roleQuotas." + role, List.of(
+                                            "A role minimum must not exceed maximum members"));
+                                }
+                            });
+                } else if (total > request.maxMembers().intValueExact()) {
                     errors.put("roleQuotas", List.of("Total minimum role quotas must not exceed maximum members"));
                 }
             }
