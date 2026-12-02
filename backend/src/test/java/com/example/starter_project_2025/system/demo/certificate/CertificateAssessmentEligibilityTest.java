@@ -1,4 +1,3 @@
-
 package com.example.starter_project_2025.system.demo.certificate;
 
 import com.example.starter_project_2025.system.demo.course.*;
@@ -42,6 +41,16 @@ class CertificateAssessmentEligibilityTest {
 
     @BeforeEach
     void setup() {
+        // Default course rule (100 percent of lessons + assessments) so these tests keep their old meaning.
+        when(completionRules.get(any())).thenReturn(new com.example.starter_project_2025.system.demo.coursepolicy.CoursePolicyDTO.CompletionRuleResponse(100, true, false));
+        when(completionRules.isComplete(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any())).thenAnswer(inv -> {
+            int active = inv.getArgument(1);
+            int done = inv.getArgument(2);
+            java.util.function.BooleanSupplier assessmentsOk = inv.getArgument(3);
+            return com.example.starter_project_2025.system.demo.coursepolicy.CompletionRuleLogic.lessonsDone(active, done, 100)
+                    && assessmentsOk.getAsBoolean();
+        });
+
         Course course = Course.builder().id(1L).build();
 
         enrollment = CourseEnrollment.builder()

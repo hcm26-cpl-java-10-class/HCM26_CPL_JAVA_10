@@ -13,6 +13,7 @@ import com.example.starter_project_2025.system.demo.certificate.CertificateExtra
 import com.example.starter_project_2025.system.demo.course.Course;
 import com.example.starter_project_2025.system.demo.course.CourseAssessmentService;
 import com.example.starter_project_2025.system.demo.course.CourseRepository;
+import com.example.starter_project_2025.system.demo.coursepolicy.CompletionRuleLogic;
 import com.example.starter_project_2025.system.demo.coursepolicy.CourseCompletionRuleService;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
@@ -356,25 +357,32 @@ public class CertificateServiceImpl
             boolean planReady = assessments.plan(course.getId()).ready();
             boolean assessmentsPassed = ("NO_ASSESSMENTS".equals(grade.status()) || "PASSED".equals(grade.status())) && planReady;
 
+            var rule = rules.get(course.getId());
+            int requiredLessons = CompletionRuleLogic.requiredLessons(total, rule.minLessonPercent());
+            boolean lessonsDone = CompletionRuleLogic.lessonsDone(total, completed, rule.minLessonPercent());
+
             List<String> missing = new ArrayList<>();
             if (total == 0) {
                 missing.add("Course does not have active lessons published yet");
-            } else if (completed < total) {
-                missing.add(String.format("Complete %d remaining lesson(s) (%d/%d done)", total - completed, completed, total));
+            } else if (!lessonsDone) {
+                missing.add(String.format("Complete %d more lesson(s) to reach the required %d (%d/%d done)",
+                        requiredLessons - completed, requiredLessons, completed, total));
             }
 
-            if (!planReady) {
-                missing.add("Course assessment grading plan is being finalized by instructor");
-            } else if ("FAILED".equals(grade.status())) {
-                String scoreStr = grade.overallScore() != null ? grade.overallScore() + "/10" : "below 5.0/10";
-                missing.add("Pass required course assessments (current grade: " + scoreStr + ", minimum 5.0/10)");
-            } else if ("IN_PROGRESS".equals(grade.status())) {
-                missing.add("Complete all required graded quizzes/exams");
-            } else if ("AWAITING_RESULTS".equals(grade.status())) {
-                missing.add("Waiting for instructor to publish exam results");
+            if (rule.requireAssessmentsPass()) {
+                if (!planReady) {
+                    missing.add("Course assessment grading plan is being finalized by instructor");
+                } else if ("FAILED".equals(grade.status())) {
+                    String scoreStr = grade.overallScore() != null ? grade.overallScore() + "/10" : "below 5.0/10";
+                    missing.add("Pass required course assessments (current grade: " + scoreStr + ", minimum 5.0/10)");
+                } else if ("IN_PROGRESS".equals(grade.status())) {
+                    missing.add("Complete all required graded quizzes/exams");
+                } else if ("AWAITING_RESULTS".equals(grade.status())) {
+                    missing.add("Waiting for instructor to publish exam results");
+                }
             }
 
-            boolean eligibleNow = total > 0 && completed >= total && assessmentsPassed;
+            boolean eligibleNow = lessonsDone && (!rule.requireAssessmentsPass() || assessmentsPassed);
             items.add(new StudentCertificateProgressItem(
                     enrollment.getId(),
                     course.getId(),
@@ -532,11 +540,15 @@ public class CertificateServiceImpl
     }
 
     private boolean eligible(CourseEnrollment enrollment) {
-        var active = lessonRepository.findByCourseIdOrdered(enrollment.getCourse().getId()).stream()
+        Long courseId = enrollment.getCourse().getId();
+        Long userId = enrollment.getUser().getId();
+        var active = lessonRepository.findByCourseIdOrdered(courseId).stream()
                 .filter(CourseAssessmentService::activeLesson).toList();
         var completed = lessonProgressRepository.findAllByEnrollment_Id(enrollment.getId()).stream()
                 .filter(LessonProgress::isCompleted).map(p -> p.getLesson().getId()).toList();
-        return !active.isEmpty() && active.stream().allMatch(l -> completed.contains(l.getId()))
-                && assessments.canComplete(enrollment.getCourse().getId(), enrollment.getUser().getId());
+        int completedActive = (int) active.stream().filter(l -> completed.contains(l.getId())).count();
+        // Use the course's completion rule (min lesson % + optional assessments) instead of a hard-coded 100%.
+        return rules.isComplete(courseId, active.size(), completedActive,
+                () -> assessments.canComplete(courseId, userId));
     }
 }

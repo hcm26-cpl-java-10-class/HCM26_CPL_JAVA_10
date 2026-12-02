@@ -75,6 +75,16 @@ class CertificateLifecycleAndSecurityTest {
                 rules
         );
 
+        // Default course rule (100 percent of lessons + assessments) so these tests keep their old meaning.
+        when(rules.get(any())).thenReturn(new com.example.starter_project_2025.system.demo.coursepolicy.CoursePolicyDTO.CompletionRuleResponse(100, true, false));
+        when(rules.isComplete(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any())).thenAnswer(inv -> {
+            int active = inv.getArgument(1);
+            int done = inv.getArgument(2);
+            java.util.function.BooleanSupplier assessmentsOk = inv.getArgument(3);
+            return com.example.starter_project_2025.system.demo.coursepolicy.CompletionRuleLogic.lessonsDone(active, done, 100)
+                    && assessmentsOk.getAsBoolean();
+        });
+
         course = Course.builder().id(1L).name("Java Spring Boot").instructor("Prof. Minh").build();
         studentA = User.builder().id(10L).firstName("Nguyen").lastName("Van A").email("a@test.com").build();
         studentB = User.builder().id(20L).firstName("Tran").lastName("Thi B").email("b@test.com").build();
