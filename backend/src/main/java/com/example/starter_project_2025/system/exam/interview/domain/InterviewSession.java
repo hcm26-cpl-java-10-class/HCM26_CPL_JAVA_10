@@ -70,6 +70,13 @@ public class InterviewSession extends BaseEntity {
     @Column(name = "pushed_question_ids", length = 2000)
     private String pushedQuestionIds;
 
+    @Column(name = "archived")
+    private Boolean archived = false;
+
+    public boolean isArchivedFlag() {
+        return Boolean.TRUE.equals(archived);
+    }
+
     public InterviewRoomMode getEffectiveRoomMode() {
         return roomMode != null ? roomMode : InterviewRoomMode.ONE_TO_ONE;
     }

@@ -101,6 +101,37 @@ public class InterviewSessionController {
         return ResponseEntity.ok(sessionService.cancelSession(sessionId, principal));
     }
 
+    @PostMapping("/{sessionId}/archive")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    @Operation(summary = "Archive an interview session")
+    public ResponseEntity<InterviewSessionDTO> archiveSession(
+            @PathVariable Long sessionId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(sessionService.setArchived(sessionId, true, principal));
+    }
+
+    @PostMapping("/{sessionId}/unarchive")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    @Operation(summary = "Restore an archived interview session to active list")
+    public ResponseEntity<InterviewSessionDTO> unarchiveSession(
+            @PathVariable Long sessionId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(sessionService.setArchived(sessionId, false, principal));
+    }
+
+    @DeleteMapping("/{sessionId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    @Operation(summary = "Soft-delete an interview session")
+    public ResponseEntity<Void> deleteSession(
+            @PathVariable Long sessionId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        sessionService.deleteSession(sessionId, principal);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{sessionId}/leave")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Leave an interview session cleanly")

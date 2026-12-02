@@ -217,6 +217,51 @@ public class InterviewSessionService {
         return toDetailDto(session, questions, true);
     }
 
+    @Transactional
+    public InterviewSessionDTO setArchived(Long sessionId, boolean archived, UserPrincipal principal) {
+        InterviewSession session = requireManageableSession(sessionId, principal);
+
+        if (archived && session.getStatus() == InterviewSessionStatus.IN_PROGRESS) {
+            throw new BadRequestException("End or cancel the active interview before archiving it");
+        }
+        session.setArchived(archived);
+        session = sessionRepository.save(session);
+
+        List<InterviewSessionQuestion> questions =
+                questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(sessionId);
+        return toDetailDto(session, questions, true);
+    }
+
+    @Transactional
+    public void deleteSession(Long sessionId, UserPrincipal principal) {
+        InterviewSession session = requireManageableSession(sessionId, principal);
+
+        if (session.getStatus() == InterviewSessionStatus.IN_PROGRESS) {
+            session.setStatus(InterviewSessionStatus.CANCELLED);
+        }
+        session.setArchived(true);
+        session.setIsActive(false);
+        sessionRepository.save(session);
+
+        List<InterviewInvitation> activeInvitations =
+                invitationRepository.findAllBySession_IdAndIsActiveTrueOrderByCreatedAtDesc(sessionId);
+        for (InterviewInvitation inv : activeInvitations) {
+            inv.setIsActive(false);
+        }
+        if (!activeInvitations.isEmpty()) {
+            invitationRepository.saveAll(activeInvitations);
+        }
+
+        List<InterviewParticipant> activeParticipants =
+                participantRepository.findAllBySession_IdAndIsActiveTrueOrderByQueueOrderAscIdAsc(sessionId);
+        for (InterviewParticipant part : activeParticipants) {
+            part.setIsActive(false);
+        }
+        if (!activeParticipants.isEmpty()) {
+            participantRepository.saveAll(activeParticipants);
+        }
+    }
+
     @Transactional(readOnly = true)
     public InterviewJoinResolveDTO resolveByCode(String rawCode, UserPrincipal principal) {
         User user = requireAuthenticatedUser(principal);
@@ -266,24 +311,7 @@ public class InterviewSessionService {
                 .findBySession_IdAndStudent_IdAndIsActiveTrue(session.getId(), user.getId())
                 .orElseGet(() -> createWaitingParticipant(session, user, linkedInvitation));
 
-        List<InterviewSessionQuestion> questions = Boolean.TRUE.equals(session.getAllowQuestionNavigation())
-                ? questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(session.getId())
-                : List.of();
-
-        return new InterviewJoinResponseDTO(
-                session.getId(),
-                session.getTitle(),
-                session.getOwner() != null ? session.getOwner().getFullName() : "",
-                session.getRoomCode(),
-                session.getStatus(),
-                session.getEffectiveRoomMode(),
-                participant.getId(),
-                participant.getStatus(),
-                participant.getQueueOrder(),
-                Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
-                session.getActiveQuestionId(),
-                questions.stream().map(q -> toQuestionDto(q, false)).toList()
-        );
+        return toJoinResponse(session, participant);
     }
 
     @Transactional
@@ -321,8 +349,15 @@ public class InterviewSessionService {
             throw new AccessDeniedException("Your participation in this interview was cancelled");
         }
 
-        List<InterviewSessionQuestion> questions = Boolean.TRUE.equals(session.getAllowQuestionNavigation())
-                ? questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(sessionId)
+        return toJoinResponse(session, participant);
+    }
+
+    private InterviewJoinResponseDTO toJoinResponse(InterviewSession session, InterviewParticipant participant) {
+        boolean isAdmittedOrDone = canExposeActiveQuestion(participant);
+        boolean canExposeQuestions = isAdmittedOrDone && Boolean.TRUE.equals(session.getAllowQuestionNavigation());
+
+        List<InterviewSessionQuestion> questions = canExposeQuestions
+                ? questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(session.getId())
                 : List.of();
 
         return new InterviewJoinResponseDTO(
@@ -336,9 +371,16 @@ public class InterviewSessionService {
                 participant.getStatus(),
                 participant.getQueueOrder(),
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
-                session.getActiveQuestionId(),
+                isAdmittedOrDone ? session.getActiveQuestionId() : null,
                 questions.stream().map(q -> toQuestionDto(q, false)).toList()
         );
+    }
+
+    private boolean canExposeActiveQuestion(InterviewParticipant participant) {
+        InterviewParticipantStatus status = participant.getStatus();
+        return status == InterviewParticipantStatus.CALLED
+                || status == InterviewParticipantStatus.IN_INTERVIEW
+                || status == InterviewParticipantStatus.COMPLETED;
     }
 
     private InterviewParticipant createWaitingParticipant(
@@ -696,6 +738,7 @@ public class InterviewSessionService {
                 session.getDurationMinutes(),
                 session.getStatus(),
                 session.getEffectiveRoomMode(),
+                session.isArchivedFlag(),
                 qCount,
                 partCount,
                 invCount,
@@ -724,6 +767,7 @@ public class InterviewSessionService {
                 session.getDurationMinutes(),
                 session.getStatus(),
                 session.getEffectiveRoomMode(),
+                session.isArchivedFlag(),
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
                 questions.size(),
                 participantRepository.countBySession_IdAndIsActiveTrue(session.getId()),
@@ -754,6 +798,7 @@ public class InterviewSessionService {
                 session.getDurationMinutes(),
                 session.getStatus(),
                 session.getEffectiveRoomMode(),
+                session.isArchivedFlag(),
                 Boolean.TRUE.equals(session.getAllowQuestionNavigation()),
                 qCount,
                 0L,

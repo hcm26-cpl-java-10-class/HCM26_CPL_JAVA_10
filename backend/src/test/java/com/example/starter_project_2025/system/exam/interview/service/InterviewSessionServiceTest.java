@@ -267,4 +267,43 @@ class InterviewSessionServiceTest {
                 .thenReturn(Optional.of(waiting));
         assertThrows(BadRequestException.class, () -> service.joinByCode("YYYY8888", teacher));
     }
+
+    @Test
+    void archiveRestoreAndSoftDeleteSessionWorkForOwner() {
+        UserPrincipal teacher = userPrincipal(10L, "TEACHER");
+        UserPrincipal student = userPrincipal(20L, "STUDENT");
+        InterviewSession session = activeSession(8L, teacher.getUser(), "ARCH1234", InterviewSessionStatus.WAITING);
+
+        when(sessionRepository.findByIdAndIsActiveTrue(8L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(questionRepository.findAllBySession_IdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(8L))
+                .thenReturn(List.of());
+
+        assertThrows(AccessDeniedException.class, () -> service.setArchived(8L, true, student));
+        assertThrows(AccessDeniedException.class, () -> service.deleteSession(8L, student));
+
+        var archivedDto = service.setArchived(8L, true, teacher);
+        assertTrue(archivedDto.archived());
+        assertTrue(session.isArchivedFlag());
+
+        var restoredDto = service.setArchived(8L, false, teacher);
+        assertFalse(restoredDto.archived());
+        assertFalse(session.isArchivedFlag());
+
+        InterviewInvitation inv = new InterviewInvitation();
+        inv.setId(91L);
+        inv.setIsActive(true);
+        InterviewParticipant part = new InterviewParticipant();
+        part.setId(92L);
+        part.setIsActive(true);
+        when(invitationRepository.findAllBySession_IdAndIsActiveTrueOrderByCreatedAtDesc(8L))
+                .thenReturn(List.of(inv));
+        when(participantRepository.findAllBySession_IdAndIsActiveTrueOrderByQueueOrderAscIdAsc(8L))
+                .thenReturn(List.of(part));
+
+        service.deleteSession(8L, teacher);
+        assertFalse(Boolean.TRUE.equals(session.getIsActive()));
+        assertFalse(Boolean.TRUE.equals(inv.getIsActive()));
+        assertFalse(Boolean.TRUE.equals(part.getIsActive()));
+    }
 }

@@ -114,10 +114,10 @@ class LiveInterviewRoomServiceTest {
         when(sessionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         var called = service.callParticipant(1L, 101L, owner);
-        assertEquals(InterviewParticipantStatus.CALLED, called.status());
+        assertEquals(InterviewParticipantStatus.IN_INTERVIEW, called.status());
         assertEquals(InterviewSessionStatus.IN_PROGRESS, session.getStatus());
 
-        // Calling a second student while p1 is CALLED is rejected (strict 1-1).
+        // Calling a second student while p1 is active is rejected (strict 1-1).
         assertThrows(BadRequestException.class, () -> service.callParticipant(1L, 102L, owner));
     }
 
@@ -211,8 +211,8 @@ class LiveInterviewRoomServiceTest {
 
         var admitted = service.callAllWaitingParticipants(9L, owner);
         assertEquals(2, admitted.size());
-        assertEquals(InterviewParticipantStatus.CALLED, p1.getStatus());
-        assertEquals(InterviewParticipantStatus.CALLED, p2.getStatus());
+        assertEquals(InterviewParticipantStatus.IN_INTERVIEW, p1.getStatus());
+        assertEquals(InterviewParticipantStatus.IN_INTERVIEW, p2.getStatus());
         assertEquals(InterviewSessionStatus.IN_PROGRESS, session.getStatus());
     }
 }

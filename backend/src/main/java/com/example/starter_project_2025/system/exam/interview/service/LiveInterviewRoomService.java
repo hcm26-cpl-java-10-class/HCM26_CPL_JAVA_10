@@ -174,9 +174,16 @@ public class LiveInterviewRoomService {
         }
 
         if (target.getStatus() == InterviewParticipantStatus.WAITING
-                || target.getStatus() == InterviewParticipantStatus.SKIPPED) {
-            target.setStatus(InterviewParticipantStatus.CALLED);
-            target.setCalledAt(Instant.now());
+                || target.getStatus() == InterviewParticipantStatus.SKIPPED
+                || target.getStatus() == InterviewParticipantStatus.CALLED) {
+            Instant now = Instant.now();
+            target.setStatus(InterviewParticipantStatus.IN_INTERVIEW);
+            if (target.getCalledAt() == null) {
+                target.setCalledAt(now);
+            }
+            if (target.getStartedAt() == null) {
+                target.setStartedAt(now);
+            }
             target = participantRepository.save(target);
         }
 
@@ -209,9 +216,15 @@ public class LiveInterviewRoomService {
 
         for (InterviewParticipant p : all) {
             if (p.getStatus() == InterviewParticipantStatus.WAITING
-                    || p.getStatus() == InterviewParticipantStatus.SKIPPED) {
-                p.setStatus(InterviewParticipantStatus.CALLED);
-                p.setCalledAt(now);
+                    || p.getStatus() == InterviewParticipantStatus.SKIPPED
+                    || p.getStatus() == InterviewParticipantStatus.CALLED) {
+                p.setStatus(InterviewParticipantStatus.IN_INTERVIEW);
+                if (p.getCalledAt() == null) {
+                    p.setCalledAt(now);
+                }
+                if (p.getStartedAt() == null) {
+                    p.setStartedAt(now);
+                }
                 p = participantRepository.save(p);
             }
             if (p.getStatus() == InterviewParticipantStatus.CALLED

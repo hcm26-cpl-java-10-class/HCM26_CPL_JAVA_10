@@ -303,11 +303,11 @@ public class LiveInterviewQaService {
 
         List<InterviewSessionQuestion> visibleQuestions = allQuestions.stream()
                 .filter(q -> {
-                    if (allowNav) {
-                        return true;
-                    }
                     if (!isAdmittedOrDone) {
                         return false;
+                    }
+                    if (allowNav) {
+                        return true;
                     }
                     return pushedQuestionIds.contains(q.getId())
                             || Objects.equals(q.getId(), session.getActiveQuestionId())

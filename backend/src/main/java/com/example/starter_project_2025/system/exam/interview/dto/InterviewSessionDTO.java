@@ -23,6 +23,7 @@ public record InterviewSessionDTO(
         Integer durationMinutes,
         InterviewSessionStatus status,
         InterviewRoomMode roomMode,
+        boolean archived,
         boolean allowQuestionNavigation,
         long questionCount,
         long participantCount,

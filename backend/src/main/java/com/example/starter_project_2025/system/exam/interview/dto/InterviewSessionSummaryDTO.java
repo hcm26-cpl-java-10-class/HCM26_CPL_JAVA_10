@@ -23,6 +23,7 @@ public record InterviewSessionSummaryDTO(
         Integer durationMinutes,
         InterviewSessionStatus status,
         InterviewRoomMode roomMode,
+        boolean archived,
         long questionCount,
         long participantCount,
         long invitationCount,

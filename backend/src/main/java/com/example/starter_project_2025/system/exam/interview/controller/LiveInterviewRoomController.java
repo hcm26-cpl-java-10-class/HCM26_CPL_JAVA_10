@@ -2,10 +2,14 @@ package com.example.starter_project_2025.system.exam.interview.controller;
 
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewParticipantDTO;
+import com.example.starter_project_2025.system.exam.interview.dto.InterviewRoomMessageDTO;
 import com.example.starter_project_2025.system.exam.interview.dto.InterviewRoomStateDTO;
+import com.example.starter_project_2025.system.exam.interview.dto.SendInterviewRoomMessageRequest;
+import com.example.starter_project_2025.system.exam.interview.service.LiveInterviewMessageService;
 import com.example.starter_project_2025.system.exam.interview.service.LiveInterviewRoomService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,6 +25,7 @@ import java.util.List;
 public class LiveInterviewRoomController {
 
     private final LiveInterviewRoomService roomService;
+    private final LiveInterviewMessageService messageService;
 
     @GetMapping("/{sessionId}/participants")
     @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
@@ -102,5 +107,26 @@ public class LiveInterviewRoomController {
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         return ResponseEntity.ok(roomService.leaveCall(sessionId, principal));
+    }
+
+    @GetMapping("/{sessionId}/messages")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "List in-room messages / comments exchanged between host and participants")
+    public ResponseEntity<List<InterviewRoomMessageDTO>> listMessages(
+            @PathVariable Long sessionId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(messageService.listMessages(sessionId, principal));
+    }
+
+    @PostMapping("/{sessionId}/messages")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Post an in-room message / comment visible to room participants and host")
+    public ResponseEntity<InterviewRoomMessageDTO> sendMessage(
+            @PathVariable Long sessionId,
+            @Valid @RequestBody SendInterviewRoomMessageRequest request,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(messageService.sendMessage(sessionId, request.messageText(), principal));
     }
 }
