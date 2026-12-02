@@ -4,6 +4,7 @@ import com.example.starter_project_2025.config.startup.StartupMutation;
 
 import com.example.starter_project_2025.init.SeededRandom;
 import com.example.starter_project_2025.system.demo.course.Course;
+import com.example.starter_project_2025.system.demo.course.CourseLevel;
 import com.example.starter_project_2025.system.demo.course.CourseRepository;
 import com.example.starter_project_2025.system.demo.course.CourseStatus;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
@@ -283,21 +284,32 @@ public class ExamDataInitializer implements CommandLineRunner {
         return course.getName() + " - Bài kiểm tra (mẫu)";
     }
 
+    /**
+     * Lấy cấp độ khóa học; dùng BEGINNER nếu dữ liệu cũ đang bị null.
+     * Nên cập nhật các bản ghi null trong database về cấp độ chính xác.
+     */
+    private static CourseLevel levelOf(Course course) {
+        if (course == null) {
+            throw new IllegalArgumentException("Course cannot be null");
+        }
+        return course.getLevel() != null
+                ? course.getLevel()
+                : CourseLevel.BEGINNER;
+    }
+
     private static int durationFor(Course course) {
-        // Khóa dễ -> đề nhanh; khóa nâng cao -> đề dài hơn.
-        return switch (course.getLevel()) {
+        return switch (levelOf(course)) {
             case BEGINNER -> 20;
             case INTERMEDIATE -> 30;
             case ADVANCED -> 45;
-            default -> 30;
         };
     }
 
     private static ExamCategory categoryFor(Course course) {
-        return switch (course.getLevel()) {
+        return switch (levelOf(course)) {
             case BEGINNER -> ExamCategory.QUIZ;
             case ADVANCED -> ExamCategory.FINAL_TEST;
-            default -> ExamCategory.MIDTERM;
+            case INTERMEDIATE -> ExamCategory.MIDTERM;
         };
     }
 
@@ -317,11 +329,10 @@ public class ExamDataInitializer implements CommandLineRunner {
      * khác nhau rõ rệt giữa các khóa.
      */
     private static String passScoreFor(Course course) {
-        return switch (course.getLevel()) {
+        return switch (levelOf(course)) {
             case BEGINNER -> "4";
             case INTERMEDIATE -> "5";
             case ADVANCED -> "6";
-            default -> "5";
         };
     }
 
@@ -555,11 +566,10 @@ public class ExamDataInitializer implements CommandLineRunner {
 
     /** Ti le dat mong muon theo do kho cua khoa hoc. */
     private static double passRateFor(Course course) {
-        return switch (course.getLevel()) {
+        return switch (levelOf(course)) {
             case BEGINNER -> 0.85;
             case INTERMEDIATE -> 0.70;
             case ADVANCED -> 0.55;
-            default -> 0.70;
         };
     }
 
