@@ -24,7 +24,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -45,8 +44,6 @@ public class DepartmentController
 
     DepartmentService departmentService;
     DepartmentRepository departmentRepository;
-    DepartmentManagementService departmentManagementService;
-    DepartmentImportService departmentImportService;
     UserRepository userRepository;
     CourseEnrollmentRepository enrollmentRepository;
 
@@ -64,45 +61,6 @@ public class DepartmentController
     @Override
     protected Class<Department> getEntityClass() {
         return Department.class;
-    }
-
-    @GetMapping("/{id}/impact")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
-    public ResponseEntity<DepartmentImpactResponse> getImpact(@PathVariable Long id) {
-        return ResponseEntity.ok(departmentManagementService.impact(id));
-    }
-
-    @GetMapping("/{id}/history")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
-    public ResponseEntity<?> getHistory(@PathVariable Long id) {
-        return ResponseEntity.ok(departmentManagementService.history(id));
-    }
-
-    @PostMapping("/location-move/preview")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
-    public ResponseEntity<DepartmentLocationMovePreview> previewLocationMove(
-            @RequestBody DepartmentLocationMoveRequest request) {
-        return ResponseEntity.ok(departmentManagementService.previewLocationMove(request));
-    }
-
-    @PostMapping("/location-move")
-    @PreAuthorize("hasAuthority('DEPARTMENT_UPDATE')")
-    public ResponseEntity<Integer> moveLocation(@RequestBody DepartmentLocationMoveRequest request) {
-        return ResponseEntity.ok(departmentManagementService.moveDepartments(request));
-    }
-
-    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('DEPARTMENT_CREATE')")
-    public ResponseEntity<DepartmentImportPreviewResponse> previewImport(
-            @RequestParam("file") MultipartFile file) {
-        return ResponseEntity.ok(departmentImportService.preview(file));
-    }
-
-    @PostMapping(value = "/location-department/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('DEPARTMENT_CREATE')")
-    public ResponseEntity<ImportResult> importLocationDepartment(
-            @RequestParam("file") MultipartFile file) {
-        return ResponseEntity.ok(departmentImportService.importFile(file));
     }
 
     @GetMapping("/{id}/stats")

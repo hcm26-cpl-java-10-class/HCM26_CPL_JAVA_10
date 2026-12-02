@@ -10,8 +10,6 @@ public interface LocationService
 
     List<LocationTreeDTO> getTree();
 
-    LocationImpactResponse getImpact(Long locationId);
-
     void processImportedLocations(List<Location> importedLocations);
 
     ByteArrayInputStream exportLocationsToExcel();

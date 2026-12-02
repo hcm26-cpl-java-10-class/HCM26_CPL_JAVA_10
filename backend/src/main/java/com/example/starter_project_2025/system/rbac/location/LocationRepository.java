@@ -23,6 +23,4 @@ public interface LocationRepository extends BaseCrudRepository<Location, Long> {
 
     // Tìm vị trí theo code
     Optional<Location> findByCode(String code);
-
-    Optional<Location> findByCodeIgnoreCase(String code);
 }
