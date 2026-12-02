@@ -35,6 +35,12 @@ public class GitDevelopmentReportExportService {
 
     public ExportFile project(Long workspaceId, Long projectId, Long sprintId, Long developerId, Long contributorId,
                                LocalDate from, LocalDate to, Format format) throws IOException {
+        return project(workspaceId, projectId, sprintId, developerId, contributorId, from, to, format,
+                DeveloperActivityOrder.Order.TOTAL_COMMITS);
+    }
+
+    public ExportFile project(Long workspaceId, Long projectId, Long sprintId, Long developerId, Long contributorId,
+                               LocalDate from, LocalDate to, Format format, DeveloperActivityOrder.Order developerSort) throws IOException {
         requireExport();
         GitActivityDtos.ProjectDevelopmentReport report = activity.projectDevelopmentReport(
                 workspaceId, projectId, sprintId, from, to, developerId, contributorId);
@@ -58,11 +64,15 @@ public class GitDevelopmentReportExportService {
         TaskBreakdown tasks = new TaskBreakdown(report.totalTasks(), report.todoTasks(), report.inProgressTasks(),
                 report.reviewTasks(), report.doneTasks());
         GitReportModel model = model("Development Report - " + report.projectName(), scope, report.gitActivity(),
-                report.taskTraceability(), tasks, null, report.developerActivity(), report.activityTrend());
+                report.taskTraceability(), tasks, null, report.developerActivity(), report.activityTrend(), developerSort);
         return export(model, name + "-" + period, from, to, developerId, sprintId, format);
     }
 
     public ExportFile sprint(Long workspaceId, Long sprintId, Format format) throws IOException {
+        return sprint(workspaceId, sprintId, format, DeveloperActivityOrder.Order.TOTAL_COMMITS);
+    }
+
+    public ExportFile sprint(Long workspaceId, Long sprintId, Format format, DeveloperActivityOrder.Order developerSort) throws IOException {
         requireExport();
         GitActivityDtos.SprintDevelopmentReport report = activity.sprintDevelopmentReport(workspaceId, sprintId);
         var overview = report.sprintOverview();
@@ -74,7 +84,7 @@ public class GitDevelopmentReportExportService {
                 overview.inProgressTasks(), overview.reviewTasks(), overview.doneTasks());
         GitReportModel model = model("Sprint Development Report - " + overview.name(), scope, report.gitActivity(),
                 report.taskTraceability(), tasks, overview.unfinishedTasks(), report.developerActivity(),
-                report.activityTrend());
+                report.activityTrend(), developerSort);
         return export(model, "sprint-" + sprintId, null, null, null, sprintId, format);
     }
 
@@ -87,7 +97,7 @@ public class GitDevelopmentReportExportService {
     private GitReportModel model(String title, List<Metric> scope, GitActivityDtos.GitActivitySummary git,
                                  GitActivityDtos.TaskTraceability trace, TaskBreakdown tasks, Long unfinishedTasks,
                                  List<GitActivityDtos.DeveloperActivityRow> developers,
-                                 List<GitActivityDtos.ActivityTrendPoint> trend) {
+                                 List<GitActivityDtos.ActivityTrendPoint> trend, DeveloperActivityOrder.Order developerSort) {
         long activeDevelopers = developers.stream().filter(row -> !row.noActivity()).count();
         String traced = tasks.total() == 0 ? "—"
                 : Math.round(100.0 * Math.max(0, tasks.total() - trace.tasksWithoutGitActivity()) / tasks.total()) + "%";
@@ -120,8 +130,11 @@ public class GitDevelopmentReportExportService {
                         new Metric("Tasks without Git activity", trace.tasksWithoutGitActivity()),
                         new Metric("Commits without Task links", trace.unmappedCommits()),
                         new Metric("PRs without Task links", trace.unmappedPullRequests()))));
-        return new GitReportModel(title, Instant.now(), scope, kpis, groups, git, trace, tasks,
-                developers.stream().sorted(GitReportModel.BY_TOTAL_COMMITS).toList(),
+        List<Metric> reportScope = new ArrayList<>(scope);
+        reportScope.add(new Metric("Developer order", developerSort == DeveloperActivityOrder.Order.VIOLATING_COMMITS
+                ? "Most violating commits" : "Most total commits"));
+        return new GitReportModel(title, Instant.now(), reportScope, kpis, groups, git, trace, tasks,
+                developers.stream().sorted(DeveloperActivityOrder.comparator(developerSort)).toList(),
                 trend == null ? List.of() : trend);
     }
 

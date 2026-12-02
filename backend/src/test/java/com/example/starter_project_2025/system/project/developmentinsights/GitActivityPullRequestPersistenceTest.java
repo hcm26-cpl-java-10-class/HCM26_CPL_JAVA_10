@@ -24,6 +24,7 @@ import com.example.starter_project_2025.system.project.developmentinsights.repos
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitActivityScope;
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitActivityScopeService;
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitActivityService;
+import com.example.starter_project_2025.system.project.developmentinsights.service.GitComplianceService;
 import com.example.starter_project_2025.system.project.ProjectRepository;
 import com.example.starter_project_2025.system.project.domain.Project;
 import com.example.starter_project_2025.system.project.domain.ProjectStatus;
@@ -52,7 +53,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.context.ActiveProfiles;
 
 @DataJpaTest
-@Import(GitActivityService.class)
+@Import({GitActivityService.class, GitComplianceService.class})
 @ActiveProfiles("test")
 class GitActivityPullRequestPersistenceTest {
     @Autowired TenantRepository tenants;

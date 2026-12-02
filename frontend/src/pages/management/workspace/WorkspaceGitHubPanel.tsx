@@ -211,7 +211,13 @@ export function WorkspaceGitHubPanel({ workspaceId, projectId, assignedProjectId
     for (const [key, value] of Object.entries(filters)) params.set(key, value);
     return params;
   }, { replace: true });
-  const setPeriod = (period: GitInsightsPeriod) => update({ range: period.range, since: period.since, until: period.until });
+  const setPeriod = (period: GitInsightsPeriod) => setParams(previous => {
+    const next = patchGitHubTabParams(previous, { range: period.range, since: period.since, until: period.until });
+    // One navigation: a panel's separate page update would otherwise overwrite the new dates.
+    next.delete("gitCompliancePage");
+    next.delete("gitUnmappedPage");
+    return next;
+  }, { replace: true });
   /** Development-insight panels read their own `git*` URL parameters and project filter. */
   const insightPanel = (panel: ReactNode) => <GitProjectScopeContext.Provider value={scope}>
     <GitActivityUrlState>{panel}</GitActivityUrlState>

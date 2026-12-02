@@ -28,7 +28,7 @@ const TYPES: Array<{ id: GitUnmappedActivityType; label: ReactNode }> = [
 
 function formatDate(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(date);
 }
 
 function linkable(item: GitUnmappedActivity): LinkableActivity {
@@ -84,7 +84,8 @@ export function GitUnmappedActivitiesWorkspacePanel({ workspaceId, initialProjec
     toolbar={<>
       <ToolbarSearch value={search} onChange={value => { setSearch(value); setPage(0); }} placeholder="Search title, SHA or author" label="Search unmapped activities" />
       <Segmented label="Activity type" value={type} options={TYPES} onChange={pickType} />
-      <InsightsPeriodPicker period={period} onChange={next => { onPeriod(next); setPage(0); }} />
+      <InsightsPeriodPicker period={period} onChange={onPeriod} />
+      <p className="w-full text-[11px] text-muted-foreground">Dates use Vietnam time: committed date for commits and creation date for pull requests. Both selected days are included.</p>
     </>}>
     <KpiStrip items={[
       { label: "Unmapped commits", value: totals.data?.commits ?? "—", icon: GitCommitHorizontal, tone: "sky", onClick: () => pickType("COMMIT") },

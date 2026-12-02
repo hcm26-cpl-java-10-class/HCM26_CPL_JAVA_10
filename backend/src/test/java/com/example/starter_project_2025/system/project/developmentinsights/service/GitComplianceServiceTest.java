@@ -25,6 +25,9 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import com.example.starter_project_2025.system.project.developmentinsights.domain.GitContributor;
 
 class GitComplianceServiceTest {
     private GitActivityScopeService scopes;
@@ -202,6 +205,65 @@ class GitComplianceServiceTest {
         assertThat(report.byRule().get(GitDevelopmentRuleType.TASK_ID).missing()).isEqualTo(1);
         assertThat(report.results().getTotalElements()).isEqualTo(3);
         assertThat(report.violationCount()).isEqualTo(2);
+    }
+
+    @Test
+    void twoFailedRulesStillCountAsOneViolatingCommit() {
+        when(scopes.require(3L)).thenReturn(scope(true));
+        var formatRule = GitDevelopmentRule.configure(root, GitDevelopmentRuleType.CONVENTIONAL_COMMIT,
+                1, true, "feat", false, null, null, Instant.now());
+        var taskRule = GitDevelopmentRule.configure(root, GitDevelopmentRuleType.TASK_ID,
+                1, true, "feat", false, "FA-\\d+", null, Instant.now());
+        when(rules.findAllByRootProject_IdOrderByTypeAscVersionDesc(10L)).thenReturn(List.of(formatRule, taskRule));
+        var formatFailure = GitCommitValidationResult.record(commit, GitDevelopmentRuleType.CONVENTIONAL_COMMIT,
+                1, GitCommitValidationStatus.FAILED, "Bad name", null, Instant.parse("2026-11-21T00:00:00Z"));
+        when(results.findAllByCommit_IdOrderByEvaluatedAtDescIdDesc(50L)).thenReturn(List.of(formatFailure, result));
+        var report = service.report(3L, null, null, null, null, null, null, false, 0, 20);
+        assertThat(report.results().getTotalElements()).isEqualTo(2);
+        assertThat(report.violationCount()).isEqualTo(1);
+        assertThat(report.results()).allSatisfy(row -> assertThat(row.violatingCommits()).isEqualTo(1));
+    }
+
+    @Test
+    void rankingCountsTheFullResultSetBeforePaginationIncludingUnmappedAuthors() {
+        when(scopes.require(3L)).thenReturn(new GitActivityScope(null, 10L, Set.of(10L), true, Set.of(), Map.of(), true));
+        GitContributor few = mock(GitContributor.class);
+        when(few.getId()).thenReturn(201L);
+        when(few.label()).thenReturn("One violation");
+        GitContributor many = mock(GitContributor.class);
+        when(many.getId()).thenReturn(202L);
+        when(many.label()).thenReturn("Two violations");
+        when(commit.getAuthorContributor()).thenReturn(few);
+        GitCommit other = mock(GitCommit.class);
+        GitCommit third = mock(GitCommit.class);
+        when(other.getId()).thenReturn(51L);
+        when(third.getId()).thenReturn(52L);
+        when(other.getAuthorContributor()).thenReturn(many);
+        when(third.getAuthorContributor()).thenReturn(many);
+        var older = Instant.parse("2026-11-18T00:00:00Z");
+        when(results.findAllByCommit_IdOrderByEvaluatedAtDescIdDesc(51L)).thenReturn(List.of(
+                GitCommitValidationResult.record(other, GitDevelopmentRuleType.TASK_ID, 1, GitCommitValidationStatus.INVALID, "Invalid", null, older)));
+        when(results.findAllByCommit_IdOrderByEvaluatedAtDescIdDesc(52L)).thenReturn(List.of(
+                GitCommitValidationResult.record(third, GitDevelopmentRuleType.TASK_ID, 1, GitCommitValidationStatus.OUTSIDE_PROJECT, "Outside", null, older)));
+        when(commits.findAllByRepository_IdInOrderByCommittedAtAscIdAsc(anyCollection())).thenReturn(List.of(commit, other, third));
+        var first = service.report(3L, null, null, null, null, null, null, null, true, 0, 1, GitComplianceService.Order.VIOLATING_COMMITS);
+        var last = service.report(3L, null, null, null, null, null, null, null, true, 2, 1, GitComplianceService.Order.VIOLATING_COMMITS);
+        assertThat(first.results().getTotalElements()).isEqualTo(3);
+        assertThat(first.results()).singleElement().satisfies(row -> {
+            assertThat(row.contributorId()).isEqualTo(202L);
+            assertThat(row.violatingCommits()).isEqualTo(2);
+        });
+        assertThat(last.results()).singleElement().satisfies(row -> assertThat(row.contributorId()).isEqualTo(201L));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-11-19T16:59:59Z,0", "2026-11-19T17:00:00Z,1", "2026-11-20T16:59:59Z,1", "2026-11-20T17:00:00Z,0"})
+    void datesIncludeTheWholeVietnamCommitDayInsteadOfTheEvaluationDay(String instant, long expected) {
+        when(scopes.require(3L)).thenReturn(scope(true));
+        when(commit.getCommittedAt()).thenReturn(Instant.parse(instant));
+        when(result.getEvaluatedAt()).thenReturn(Instant.parse("2026-11-25T00:00:00Z"));
+        var day = java.time.LocalDate.parse("2026-11-20");
+        assertThat(service.report(3L, null, null, null, day, day, null, false, 0, 20).evaluatedCommits()).isEqualTo(expected);
     }
 
     private static GitActivityScope scope(boolean canReadTasks) {

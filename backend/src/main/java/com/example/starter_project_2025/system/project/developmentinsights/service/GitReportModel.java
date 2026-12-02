@@ -18,7 +18,10 @@ record GitReportModel(String title,
 
     static final String COUNTING_NOTE = "Commits exclude merge commits, which are counted separately. "
             + "PRs opened counts PRs created in the range; PRs merged counts merges in the range, "
-            + "so a PR opened earlier may count only as merged.";
+            + "so a PR opened earlier may count only as merged. "
+            + "Violating commits count each non-merge commit once if any latest enabled rule result is a violation. "
+            + "Commit pass rate = passed / (passed + violating) commits. Passing requires every enabled rule to pass; "
+            + "merge commits and pending outcomes are excluded.";
 
     record Metric(String name, Object value) { }
 

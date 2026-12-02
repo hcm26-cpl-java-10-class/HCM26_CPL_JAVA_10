@@ -44,6 +44,8 @@ class GitReportPdfRenderer {
     private static final Color HEADER_FILL = new DeviceRgb(224, 231, 255);
     private static final Color TILE_FILL = new DeviceRgb(0xf5, 0xf6, 0xfa);
     private static final Color RULE = new DeviceRgb(0xe2, 0xe4, 0xec);
+    private static final Color PASS_RATE = new DeviceRgb(5, 150, 105);
+    private static final Color VIOLATIONS = new DeviceRgb(225, 29, 72);
     /** Chart sizes in points: content width is 778pt, split into three columns. */
     private static final int CHART_HEIGHT = 158;
     private static final int NARROW_CHART = 244;
@@ -123,12 +125,12 @@ class GitReportPdfRenderer {
 
     private void details(Document document, GitReportModel model) {
         document.add(sectionTitle("Developer activity"));
-        Table developers = new Table(UnitValue.createPercentArray(new float[]{4, 1.1f, 1.3f, 1.3f, 1.2f, 1.2f, 1.1f, 2.2f}))
+        Table developers = new Table(UnitValue.createPercentArray(new float[]{4, 1.1f, 1.3f, 1.6f, 1.4f, 1.5f, 1.2f, 1.2f, 1.1f, 2.2f}))
                 .useAllAvailableWidth();
-        header(developers, List.of("Developer", "Commits", "Merge commits", "Total commits", "PRs opened",
+        header(developers, List.of("Developer", "Commits", "Merge commits", "Total commits", "Violating commits", "Commit pass rate", "PRs opened",
                 "PRs merged", "Active days", "Last activity"));
         if (model.developers().isEmpty()) {
-            developers.addCell(new Cell(1, 8).add(new Paragraph("No member or contributor activity for these filters.")
+            developers.addCell(new Cell(1, 10).add(new Paragraph("No member or contributor activity for these filters.")
                     .setFontSize(8).setFontColor(TEXT_SECONDARY)).setBorder(Border.NO_BORDER));
         }
         for (var row : model.developers()) {
@@ -139,6 +141,9 @@ class GitReportPdfRenderer {
             developers.addCell(bodyCell(row.mergeCommits(), ink, TextAlignment.RIGHT));
             Cell total = bodyCell(GitReportModel.totalCommits(row), ink, TextAlignment.RIGHT);
             developers.addCell(row.noActivity() ? total : total.setBold());
+            developers.addCell(bodyCell(row.violatingCommits(), VIOLATIONS, TextAlignment.RIGHT).setBold());
+            developers.addCell(bodyCell(row.commitPassRate() == null ? "—" : String.format(Locale.ROOT, "%.2f%%", row.commitPassRate()),
+                    row.commitPassRate() == null ? MUTED_ROW : PASS_RATE, TextAlignment.RIGHT).setBold());
             developers.addCell(bodyCell(row.pullRequests(), ink, TextAlignment.RIGHT));
             developers.addCell(bodyCell(row.mergedPullRequests(), ink, TextAlignment.RIGHT));
             developers.addCell(bodyCell(row.activeDays(), ink, TextAlignment.RIGHT));

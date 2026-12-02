@@ -6,6 +6,7 @@ import type { ProjectTemplateListItem, ProjectTemplateOptions } from "@/types/fe
 import { ArrowRight, CalendarDays, GitBranch, LayoutTemplate } from "lucide-react";
 import { templateLevelLabel } from "../project-template.utils";
 import { ProjectTemplateStatusBadge } from "./ProjectTemplateStatusBadge";
+import { ProjectTemplateKind, ProjectTemplateParent } from "./ProjectTemplateIdentity";
 
 export function ProjectTemplateCard({ row, onView, renderRowActions, levels }: EntityCardRendererProps & {
   levels?: ProjectTemplateOptions["levels"];
@@ -17,7 +18,7 @@ export function ProjectTemplateCard({ row, onView, renderRowActions, levels }: E
       <CardHeader className="gap-3 border-b bg-gradient-to-r from-indigo-50 via-background to-sky-50/60 py-4 dark:from-indigo-950/50 dark:to-sky-950/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            {template.parentTemplateId != null && <Badge variant="secondary">Module</Badge>}
+            <ProjectTemplateKind parentTemplateId={template.parentTemplateId} />
             <ProjectTemplateStatusBadge status={template.status} />
             <Badge variant="outline">{template.versionLabel ?? `v${template.templateVersion}.0`}</Badge>
           </div>
@@ -32,6 +33,7 @@ export function ProjectTemplateCard({ row, onView, renderRowActions, levels }: E
             <CardTitle className="mt-1 line-clamp-2 break-words text-base">{template.name}</CardTitle>
           </div>
         </div>
+        {template.parentTemplateId != null && <ProjectTemplateParent parentId={template.parentTemplateId} />}
       </CardHeader>
       <CardContent className="grid gap-4 text-sm">
         <p className="line-clamp-3 break-words text-muted-foreground">{template.description}</p>

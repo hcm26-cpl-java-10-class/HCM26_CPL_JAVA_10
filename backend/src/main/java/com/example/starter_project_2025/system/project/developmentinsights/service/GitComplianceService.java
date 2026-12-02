@@ -60,6 +60,14 @@ public class GitComplianceService {
                                    GitDevelopmentRuleType ruleType, GitCommitValidationStatus status,
                                    LocalDate from, LocalDate to, String search, boolean failedOnly,
                                    int page, int size) {
+        return report(workspaceId, developerId, contributorId, ruleType, status, from, to, search, failedOnly,
+                page, size, Order.LATEST);
+    }
+
+    public ComplianceReport report(Long workspaceId, Long developerId, Long contributorId,
+                                   GitDevelopmentRuleType ruleType, GitCommitValidationStatus status,
+                                   LocalDate from, LocalDate to, String search, boolean failedOnly,
+                                   int page, int size, Order order) {
         if (developerId != null && contributorId != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a developer or contributor filter, not both");
         }
@@ -115,11 +123,22 @@ public class GitComplianceService {
                         commit.getAuthorContributor() == null || commit.getAuthorContributor().getUser() == null
                         ? null : commit.getAuthorContributor().getUser().getId(), commit.getCommittedAt(),
                         result.getType(), result.getRuleVersion(), result.getStatus(), result.getReason(),
-                        visibleDetails(result, scope), result.getEvaluatedAt()));
+                        visibleDetails(result, scope), result.getEvaluatedAt(),
+                        commit.getAuthorContributor() == null ? null : commit.getAuthorContributor().getId(), 0));
             }
         }
-        visible.sort(Comparator.comparing(ComplianceRow::evaluatedAt, Comparator.reverseOrder())
-                .thenComparing(ComplianceRow::commitId, Comparator.reverseOrder()));
+        // Rank against the entire permitted, filtered result set, before taking a page.
+        Map<String, Set<Long>> violationsByAuthor = new HashMap<>();
+        visible.stream().filter(row -> isViolation(row.status())).forEach(row ->
+                violationsByAuthor.computeIfAbsent(authorKey(row), ignored -> new HashSet<>()).add(row.commitId()));
+        visible.replaceAll(row -> row.withViolatingCommits(violationsByAuthor.getOrDefault(authorKey(row), Set.of()).size()));
+        Comparator<ComplianceRow> latest = Comparator.comparing(ComplianceRow::evaluatedAt, Comparator.reverseOrder())
+                .thenComparing(ComplianceRow::commitId, Comparator.reverseOrder());
+        visible.sort(order == Order.VIOLATING_COMMITS
+                ? Comparator.comparingLong(ComplianceRow::violatingCommits).reversed()
+                    .thenComparing(ComplianceRow::developerName, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(GitComplianceService::authorKey).thenComparing(latest)
+                : latest);
         long evaluatedCommits = visible.stream().map(ComplianceRow::commitId).distinct().count();
         Map<GitDevelopmentRuleType, RuleSummary> summary = new java.util.EnumMap<>(GitDevelopmentRuleType.class);
         for (GitDevelopmentRuleType type : GitDevelopmentRuleType.values()) {
@@ -133,8 +152,44 @@ public class GitComplianceService {
         int end = Math.min(start + size, visible.size());
         return new ComplianceReport(evaluatedCommits, summary,
                 new PageImpl<>(visible.subList(start, end), PageRequest.of(page, size), visible.size()),
-                violations.size());
+                violations.stream().map(ComplianceRow::commitId).distinct().count());
     }
+
+    /** Report callers pass only commits already authorized and filtered by their report window. */
+    public Set<Long> violatingCommitIds(Long rootId, List<GitCommit> visibleCommits) {
+        return commitOutcomes(rootId, visibleCommits).violatingCommitIds();
+    }
+
+    /** A known failure is decisive; passing requires PASSED for every enabled rule. Pending results are not passes. */
+    public CommitOutcomes commitOutcomes(Long rootId, List<GitCommit> visibleCommits) {
+        Set<Long> ids = visibleCommits.stream().filter(commit -> !commit.isMergeCommit()).map(GitCommit::getId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<GitDevelopmentRuleType> enabled = latestRules(rootId).values().stream()
+                .filter(GitDevelopmentRule::isEnabled).map(GitDevelopmentRule::getType).collect(Collectors.toSet());
+        if (ids.isEmpty() || enabled.isEmpty()) return new CommitOutcomes(Set.of(), Set.of());
+        Map<ResultKey, GitCommitValidationResult> latest = new HashMap<>();
+        results.findAllByCommit_IdInOrderByEvaluatedAtDescIdDesc(ids).stream()
+                .filter(result -> ids.contains(result.getCommit().getId()) && enabled.contains(result.getType()))
+                .forEach(result -> latest.putIfAbsent(new ResultKey(result.getCommit().getId(), result.getType()), result));
+        Set<Long> violating = latest.values().stream().filter(result -> isViolation(result.getStatus()))
+                .map(result -> result.getCommit().getId()).collect(Collectors.toSet());
+        Set<Long> passed = ids.stream().filter(id -> enabled.stream().allMatch(type -> {
+            var result = latest.get(new ResultKey(id, type));
+            return result != null && result.getStatus() == GitCommitValidationStatus.PASSED;
+        })).collect(Collectors.toSet());
+        return new CommitOutcomes(violating, passed);
+    }
+
+    public record CommitOutcomes(Set<Long> violatingCommitIds, Set<Long> passedCommitIds) { }
+
+    private static String authorKey(ComplianceRow row) {
+        return row.developerId() != null ? "user:" + row.developerId()
+                : row.contributorId() != null ? "contributor:" + row.contributorId() : "unknown";
+    }
+
+    private record ResultKey(Long commitId, GitDevelopmentRuleType type) { }
+
+    public enum Order { LATEST, VIOLATING_COMMITS }
 
     /**
      * WS-GH-03: latest result of each enabled rule for one commit of the Workspace (the caller checked it is
@@ -167,8 +222,7 @@ public class GitComplianceService {
     }
 
     private static boolean isViolation(GitCommitValidationStatus status) {
-        return status == GitCommitValidationStatus.FAILED || status == GitCommitValidationStatus.MISSING
-                || status == GitCommitValidationStatus.INVALID || status == GitCommitValidationStatus.OUTSIDE_PROJECT;
+        return status != null && status.isViolation();
     }
 
     private static String visibleDetails(GitCommitValidationResult result, GitActivityScope scope) {
@@ -195,7 +249,13 @@ public class GitComplianceService {
     public record RuleSummary(long evaluated, long passed, long failed, long missing, long invalid, long outsideProject) { }
     public record ComplianceRow(Long commitId, String sha, String message, String developerName, Long developerId,
                                 Instant committedAt, GitDevelopmentRuleType ruleType, int ruleVersion,
-                                GitCommitValidationStatus status, String reason, String details, Instant evaluatedAt) { }
+                                GitCommitValidationStatus status, String reason, String details, Instant evaluatedAt,
+                                Long contributorId, long violatingCommits) {
+        ComplianceRow withViolatingCommits(long count) {
+            return new ComplianceRow(commitId, sha, message, developerName, developerId, committedAt, ruleType,
+                    ruleVersion, status, reason, details, evaluatedAt, contributorId, count);
+        }
+    }
     public record ComplianceReport(long evaluatedCommits, Map<GitDevelopmentRuleType, RuleSummary> byRule,
                                    Page<ComplianceRow> results, long violationCount) { }
 }

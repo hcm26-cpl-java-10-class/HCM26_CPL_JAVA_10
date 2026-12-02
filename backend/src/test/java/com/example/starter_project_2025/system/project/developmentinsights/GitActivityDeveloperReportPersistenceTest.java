@@ -25,6 +25,13 @@ import com.example.starter_project_2025.system.project.developmentinsights.repos
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitActivityScope;
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitActivityScopeService;
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitActivityService;
+import com.example.starter_project_2025.system.project.developmentinsights.service.GitComplianceService;
+import com.example.starter_project_2025.system.project.developmentinsights.domain.GitCommitValidationResult;
+import com.example.starter_project_2025.system.project.developmentinsights.domain.GitCommitValidationStatus;
+import com.example.starter_project_2025.system.project.developmentinsights.domain.GitDevelopmentRule;
+import com.example.starter_project_2025.system.project.developmentinsights.domain.GitDevelopmentRuleType;
+import com.example.starter_project_2025.system.project.developmentinsights.repository.GitCommitValidationResultRepository;
+import com.example.starter_project_2025.system.project.developmentinsights.repository.GitDevelopmentRuleRepository;
 import com.example.starter_project_2025.system.project.domain.Project;
 import com.example.starter_project_2025.system.project.domain.ProjectStatus;
 import com.example.starter_project_2025.system.project.sprint.Sprint;
@@ -53,7 +60,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 
 @DataJpaTest
-@Import(GitActivityService.class)
+@Import({GitActivityService.class, GitComplianceService.class})
 @ActiveProfiles("test")
 class GitActivityDeveloperReportPersistenceTest {
     @Autowired TenantRepository tenants;
@@ -67,6 +74,8 @@ class GitActivityDeveloperReportPersistenceTest {
     @Autowired SprintBacklogRepository tasks;
     @Autowired SprintRepository sprints;
     @Autowired GitActivityService service;
+    @Autowired GitCommitValidationResultRepository validations;
+    @Autowired GitDevelopmentRuleRepository rules;
     @MockBean GitActivityScopeService scopes;
 
     Project root;
@@ -464,6 +473,96 @@ class GitActivityDeveloperReportPersistenceTest {
         contributor.setDisplayName(name);
         contributor.setUser(user);
         return contributors.saveAndFlush(contributor);
+    }
+
+    @Test
+    void reportPassRateCountsKnownCommitOutcomesAndRequiresEveryEnabledRuleToPass() {
+        var task = GitDevelopmentRuleType.TASK_ID;
+        var format = GitDevelopmentRuleType.CONVENTIONAL_COMMIT;
+        Instant now = Instant.parse("2026-11-21T00:00:00Z");
+        rules.saveAllAndFlush(List.of(
+                GitDevelopmentRule.configure(root, task, 1, true, "feat", false, "FA-\\d+", null, now),
+                GitDevelopmentRule.configure(root, format, 1, true, "feat", false, "FA-\\d+", null, now)));
+        GitCommit passed = saveCommit("e".repeat(40), mapped, "2026-11-15T02:00:00Z");
+        GitCommit merge = saveCommit("f".repeat(40), mapped, "2026-11-15T03:00:00Z");
+        merge.setMergeCommit(true);
+        commits.saveAndFlush(merge);
+        validations.saveAllAndFlush(List.of(
+                GitCommitValidationResult.record(commitOnSprintDay, task, 1, GitCommitValidationStatus.MISSING, "Missing", null, now),
+                GitCommitValidationResult.record(commitOnSprintDay, format, 1, GitCommitValidationStatus.FAILED, "Format", null, now),
+                GitCommitValidationResult.record(secondCommitOnSprintDay, task, 1, GitCommitValidationStatus.PASSED, "Partial", null, now),
+                GitCommitValidationResult.record(passed, task, 1, GitCommitValidationStatus.PASSED, "OK", null, now),
+                GitCommitValidationResult.record(passed, format, 1, GitCommitValidationStatus.PASSED, "OK", null, now),
+                GitCommitValidationResult.record(merge, task, 1, GitCommitValidationStatus.PASSED, "Merge excluded", null, now),
+                GitCommitValidationResult.record(merge, format, 1, GitCommitValidationStatus.PASSED, "Merge excluded", null, now),
+                GitCommitValidationResult.record(commitOutsideSprint, task, 1, GitCommitValidationStatus.PASSED, "Outside time", null, now),
+                GitCommitValidationResult.record(commitOutsideSprint, format, 1, GitCommitValidationStatus.PASSED, "Outside time", null, now)));
+        LocalDate day = LocalDate.parse("2026-11-15");
+        var report = service.projectDevelopmentReport(94L, root.getId(), null, day, day, null);
+        assertThat(report.developerActivity()).filteredOn(row -> mappedUser.getId().equals(row.developerId()))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.commits()).isEqualTo(3);
+                    assertThat(row.mergeCommits()).isEqualTo(1);
+                    assertThat(row.passedCommits()).isEqualTo(1);
+                    assertThat(row.violatingCommits()).isEqualTo(1);
+                    assertThat(row.evaluatedCommits()).isEqualTo(2);
+                    assertThat(row.commitPassRate()).isEqualTo(50d);
+                    var serialized = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(row);
+                    assertThat(serialized.path("commitPassRate").asDouble()).isEqualTo(50d);
+                    assertThat(serialized.path("evaluatedCommits").asLong()).isEqualTo(2);
+                });
+        assertThat(report.developerActivity()).filteredOn(row -> inactiveUser.getId().equals(row.developerId()))
+                .singleElement().satisfies(row -> assertThat(row.commitPassRate()).isNull());
+        validations.saveAndFlush(GitCommitValidationResult.record(secondCommitOnSprintDay, format, 1,
+                GitCommitValidationStatus.PASSED, "Complete", null, now.plusSeconds(1)));
+        assertThat(service.sprintDevelopmentReport(94L, sprint.getId()).developerActivity())
+                .filteredOn(row -> mappedUser.getId().equals(row.developerId())).singleElement().satisfies(row -> {
+                    assertThat(row.evaluatedCommits()).isEqualTo(3);
+                    assertThat(row.passedCommits()).isEqualTo(2);
+                    assertThat(row.commitPassRate()).isEqualTo(66.67d);
+                });
+    }
+
+    @Test
+    void reportsCountDistinctViolatingCommitsUsingLatestEnabledRulesAndTheReportWindow() {
+        var taskType = GitDevelopmentRuleType.TASK_ID;
+        var formatType = GitDevelopmentRuleType.CONVENTIONAL_COMMIT;
+        Instant now = Instant.parse("2026-11-21T00:00:00Z");
+        rules.saveAllAndFlush(List.of(
+                GitDevelopmentRule.configure(root, taskType, 1, true, "feat", false, "FA-\\d+", null, now),
+                GitDevelopmentRule.configure(root, formatType, 1, true, "feat", false, "FA-\\d+", null, now)));
+        GitCommit merge = saveCommit("e".repeat(40), mapped, "2026-11-15T02:00:00Z");
+        merge.setMergeCommit(true);
+        commits.saveAndFlush(merge);
+        validations.saveAllAndFlush(List.of(
+                GitCommitValidationResult.record(commitOnSprintDay, taskType, 1, GitCommitValidationStatus.MISSING, "Missing", null, now),
+                GitCommitValidationResult.record(commitOnSprintDay, formatType, 1, GitCommitValidationStatus.FAILED, "Format", null, now),
+                GitCommitValidationResult.record(secondCommitOnSprintDay, taskType, 1, GitCommitValidationStatus.INVALID, "Invalid", null, now),
+                GitCommitValidationResult.record(commitOutsideSprint, taskType, 1, GitCommitValidationStatus.MISSING, "Outside time", null, now),
+                GitCommitValidationResult.record(unmappedCommitOutsideDay, taskType, 1, GitCommitValidationStatus.OUTSIDE_PROJECT, "Outside", null, now),
+                GitCommitValidationResult.record(merge, taskType, 1, GitCommitValidationStatus.FAILED, "Historical merge result", null, now)));
+        LocalDate day = LocalDate.parse("2026-11-15");
+        var report = service.projectDevelopmentReport(94L, root.getId(), null, day, day, null);
+        assertThat(report.developerActivity()).filteredOn(row -> mappedUser.getId().equals(row.developerId()))
+                .singleElement().satisfies(row -> assertThat(row.violatingCommits()).isEqualTo(2));
+        assertThat(report.developerActivity()).filteredOn(row -> row.unmapped()).allSatisfy(row ->
+                assertThat(row.violatingCommits()).isZero());
+
+        var latestPass = GitCommitValidationResult.record(secondCommitOnSprintDay, taskType, 1,
+                GitCommitValidationStatus.PASSED, "Fixed", null, now.plusSeconds(1));
+        latestPass.setEvaluationKey("REVALIDATE-FIXED");
+        validations.saveAndFlush(latestPass);
+        var rerun = service.projectDevelopmentReport(94L, root.getId(), null, day, day, null);
+        assertThat(rerun.developerActivity()).filteredOn(row -> mappedUser.getId().equals(row.developerId()))
+                .singleElement().satisfies(row -> assertThat(row.violatingCommits()).isEqualTo(1));
+        rules.saveAllAndFlush(List.of(
+                GitDevelopmentRule.configure(root, taskType, 2, false, "feat", false, "FA-\\d+", null, now.plusSeconds(2)),
+                GitDevelopmentRule.configure(root, formatType, 2, false, "feat", false, "FA-\\d+", null, now.plusSeconds(2))));
+        assertThat(service.sprintDevelopmentReport(94L, sprint.getId()).developerActivity())
+                .allSatisfy(row -> {
+                    assertThat(row.violatingCommits()).isZero();
+                    assertThat(row.commitPassRate()).isNull();
+                });
     }
 
     private GitCommit saveCommit(String sha, GitContributor author, String at) {

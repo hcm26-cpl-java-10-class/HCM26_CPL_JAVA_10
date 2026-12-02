@@ -28,6 +28,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 class GitUnmappedActivityServiceTest {
@@ -136,6 +138,16 @@ class GitUnmappedActivityServiceTest {
         });
         assertThat(outsideDate.activities().getTotalElements()).isZero();
         assertThat(all.canManage()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-11-19T16:59:59Z,0", "2026-11-19T17:00:00Z,2", "2026-11-20T16:59:59Z,2", "2026-11-20T17:00:00Z,0"})
+    void datesIncludeTheWholeVietnamDayForCommitsAndPullRequests(String instant, long expected) {
+        when(commit.getCommittedAt()).thenReturn(Instant.parse(instant));
+        when(pullRequest.getCreatedAt()).thenReturn(Instant.parse(instant));
+        var day = LocalDate.parse("2026-11-20");
+        assertThat(service.list(3L, GitUnmappedActivityDtos.ActivityType.ALL, day, day, null, 0, 20)
+                .activities().getTotalElements()).isEqualTo(expected);
     }
 
     @Test

@@ -6,5 +6,9 @@ public enum GitCommitValidationStatus {
     MISSING,
     INVALID,
     OUTSIDE_PROJECT,
-    NOT_EVALUATED
+    NOT_EVALUATED;
+
+    public boolean isViolation() {
+        return this == FAILED || this == MISSING || this == INVALID || this == OUTSIDE_PROJECT;
+    }
 }

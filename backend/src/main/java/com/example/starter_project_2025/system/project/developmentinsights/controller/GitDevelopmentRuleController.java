@@ -63,7 +63,8 @@ public class GitDevelopmentRuleController {
             @org.springframework.web.bind.annotation.RequestParam(required = false) String search,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean failedOnly,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") @jakarta.validation.constraints.Min(0) int page,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "20") @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) int size) {
-        return compliance.report(workspaceId, developerId, contributorId, ruleType, status, from, to, search, failedOnly, page, size);
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "20") @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) int size,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "LATEST") GitComplianceService.Order sort) {
+        return compliance.report(workspaceId, developerId, contributorId, ruleType, status, from, to, search, failedOnly, page, size, sort);
     }
 }

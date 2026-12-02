@@ -6,7 +6,6 @@ import ActionButton from "@/components/datatable/common/ActionButton";
 import { useProTable } from "@/components/datatable/hook/useProTable";
 import { ProTable } from "@/components/datatable/ProTable";
 import { MainLayout } from "@/components/layout/MainLayout";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ProjectTemplateFilter, ProjectTemplateListItem } from "@/types/features/project-template";
 import type { Pagination } from "@/types";
@@ -14,6 +13,7 @@ import { Bot, Eye, Files, FolderTree, Pen, Plus, RefreshCw, Trash2 } from "lucid
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ProjectTemplateCard } from "./components/ProjectTemplateCard";
+import { ProjectTemplateIdentity } from "./components/ProjectTemplateIdentity";
 import { ProjectTemplateError, ProjectTemplateLoading } from "./components/ProjectTemplateState";
 import { ProjectTemplateStatusBadge } from "./components/ProjectTemplateStatusBadge";
 import { useProjectTemplateOptions } from "./hooks/useProjectTemplateOptions";
@@ -28,7 +28,7 @@ export default function ProjectTemplateListPage() {
   const listApi = useMemo(() => ({
     ...projectTemplateApi,
     getPage: async (pagination: Pagination, search?: string, filter?: ProjectTemplateFilter) => {
-      const filters = { ...filter, includeModules: showModules };
+      const filters = { ...filter, includeModules: showModules, hierarchical: showModules };
       if (canReadVersions) return projectTemplateApi.getVersionPage(pagination, search, filters);
       const page = await projectTemplateApi.getPage(pagination, search, filters);
       const content = (page.content ?? page.items ?? []).map(template => ({ ...template, rowId: `template-${template.id}`,
@@ -69,6 +69,11 @@ export default function ProjectTemplateListPage() {
     <MainLayout pathName={{ "project-templates": "Project Templates" }}>
       <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">
         <h1 className="sr-only">Project Templates</h1>
+        {options.canRead && options.isSuccess && <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+          <FolderTree className="mt-0.5 size-4 shrink-0 text-indigo-500" aria-hidden="true" />
+          {showModules ? "Masters are listed before their modules. Indented modules show their parent, including when search or pagination separates the rows."
+            : "Showing Master templates only. Turn on Show modules to include their modules."}
+        </p>}
         {!options.canRead ? <ProjectTemplateError denied />
           : options.isLoading ? <ProjectTemplateLoading />
           : options.isError ? <ProjectTemplateError error={options.error} onRetry={() => void options.refetch()} />
@@ -91,18 +96,11 @@ export default function ProjectTemplateListPage() {
                 if (field.name === "estimatedDurationWeeks") return template.estimatedDurationWeeks == null ? "—" : `${template.estimatedDurationWeeks} weeks`;
                 if (field.name === "code") return <span className="font-mono text-xs">{template.code}</span>;
                 if (field.name === "templateVersion") return <span className="font-medium">{template.versionLabel}</span>;
-                if (field.name === "name") return (
-                  <div className={`flex min-w-0 items-center gap-2 ${template.parentTemplateId != null ? "border-l-2 pl-3" : ""}`}>
-                    {template.parentTemplateId != null && <Badge variant="outline" className="shrink-0 border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">Module</Badge>}
-                    <button className="min-w-0 truncate text-left font-medium hover:text-primary hover:underline" onClick={() => view(template)}>
-                      {template.name}
-                    </button>
-                  </div>
-                );
+                if (field.name === "name") return <ProjectTemplateIdentity template={template} />;
                 return undefined;
               }}
               headerActions={(
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {table.permission.canCreate && <Button type="button" size="sm"
                     className="gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25 transition-shadow hover:from-indigo-500 hover:to-violet-500 hover:shadow-md focus-visible:ring-indigo-500"
                     onClick={() => navigate("/ai-assistant")}>

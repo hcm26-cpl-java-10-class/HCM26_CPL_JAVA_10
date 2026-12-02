@@ -10,6 +10,7 @@ import com.example.starter_project_2025.system.project.template.exception.Projec
 import com.example.starter_project_2025.system.project.template.mapper.TemplateTeamConstraintsMapper;
 import com.example.starter_project_2025.system.project.template.repository.ProjectTemplateRepository;
 import com.example.starter_project_2025.system.project.template.service.ProjectTemplateAccessService;
+import com.example.starter_project_2025.system.project.template.service.TemplateHierarchyOrder;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.function.Function;
@@ -38,6 +39,11 @@ public class TemplateVersionListService {
 
     public Page<TemplateVersionListItem> getPage(String search, ProjectTemplateFilters filters,
             Pageable pageable, boolean includeModules) {
+        return getPage(search, filters, pageable, includeModules, false);
+    }
+
+    public Page<TemplateVersionListItem> getPage(String search, ProjectTemplateFilters filters,
+            Pageable pageable, boolean includeModules, boolean hierarchical) {
         var user = access.requireUser("READ");
         Specification<ProjectTemplate> readable = (root, query, builder) -> builder.and(
                 builder.isTrue(root.get("isActive")),
@@ -75,6 +81,8 @@ public class TemplateVersionListService {
                         || contains(row.template().name(), keyword) || contains(row.versionLabel(), keyword))
                 .sorted(comparator(pageable.getSort()))
                 .toList();
+        if (hierarchical && includeModules) result = TemplateHierarchyOrder.parentsFirst(result,
+                row -> row.template().id(), row -> row.template().parentTemplateId());
         int start = (int) Math.min(pageable.getOffset(), result.size());
         int end = Math.min(start + pageable.getPageSize(), result.size());
         return new PageImpl<>(result.subList(start, end), pageable, result.size());

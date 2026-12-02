@@ -129,7 +129,7 @@ class GitReportExcelRenderer {
 
     private void developers(Sheet sheet, GitReportModel model, Styles styles) {
         header(sheet.createRow(0), styles, List.of("Developer", "Login", "Commits", "Merge commits",
-                "Total commits", "PRs opened", "PRs merged", "Active days", "Last activity"));
+                "Total commits", "Violating commits", "Commit pass rate", "PRs opened", "PRs merged", "Active days", "Last activity"));
         int rowNum = 1;
         for (var developer : model.developers()) {
             Row row = sheet.createRow(rowNum++);
@@ -139,16 +139,22 @@ class GitReportExcelRenderer {
             row.createCell(3).setCellValue(developer.mergeCommits());
             // A formula keeps the total right if a reader corrects either count in the sheet.
             row.createCell(4).setCellFormula("C" + rowNum + "+D" + rowNum);
-            row.createCell(5).setCellValue(developer.pullRequests());
-            row.createCell(6).setCellValue(developer.mergedPullRequests());
-            row.createCell(7).setCellValue(developer.activeDays());
-            row.createCell(8).setCellValue(developer.lastActiveAt() == null ? ""
+            row.createCell(5).setCellValue(developer.violatingCommits());
+            var passRate = row.createCell(6);
+            if (developer.commitPassRate() == null) passRate.setCellValue("—");
+            else passRate.setCellValue(developer.commitPassRate() / 100.0);
+            row.createCell(7).setCellValue(developer.pullRequests());
+            row.createCell(8).setCellValue(developer.mergedPullRequests());
+            row.createCell(9).setCellValue(developer.activeDays());
+            row.createCell(10).setCellValue(developer.lastActiveAt() == null ? ""
                     : TIMESTAMP.format(developer.lastActiveAt()));
             if (developer.noActivity()) row.forEach(cell -> cell.setCellStyle(styles.mutedRow));
             else row.getCell(4).setCellStyle(styles.bold);
+            row.getCell(5).setCellStyle(styles.violations);
+            passRate.setCellStyle(developer.commitPassRate() == null ? styles.muted : styles.passRate);
         }
         sheet.createFreezePane(0, 1);
-        for (int column = 0; column < 9; column++) sheet.autoSizeColumn(column);
+        for (int column = 0; column < 11; column++) sheet.autoSizeColumn(column);
     }
 
     /** Writes each chart's source table side by side and returns the cell ranges the charts plot. */
@@ -158,6 +164,7 @@ class GitReportExcelRenderer {
         List<List<Object>> developers = new ArrayList<>();
         model.developers().stream()
                 .filter(row -> row.commits() + row.mergeCommits() > 0)
+                .sorted(GitReportModel.BY_TOTAL_COMMITS)
                 .forEach(row -> developers.add(List.of(GitReportModel.developerLabel(row),
                         row.commits(), row.mergeCommits())));
         var git = model.git();
@@ -323,6 +330,8 @@ class GitReportExcelRenderer {
         private final CellStyle tileValue;
         private final CellStyle mutedRow;
         private final CellStyle bold;
+        private final CellStyle violations;
+        private final CellStyle passRate;
 
         private Styles(XSSFWorkbook workbook) {
             Font titleFont = workbook.createFont();
@@ -346,6 +355,18 @@ class GitReportExcelRenderer {
             header.setFont(boldFont);
             bold = workbook.createCellStyle();
             bold.setFont(boldFont);
+
+            Font red = workbook.createFont();
+            red.setBold(true);
+            red.setColor(IndexedColors.RED.getIndex());
+            violations = workbook.createCellStyle();
+            violations.setFont(red);
+            Font green = workbook.createFont();
+            green.setBold(true);
+            green.setColor(IndexedColors.GREEN.getIndex());
+            passRate = workbook.createCellStyle();
+            passRate.setFont(green);
+            passRate.setDataFormat(workbook.createDataFormat().getFormat("0.00%"));
 
             tileLabel = workbook.createCellStyle();
             tileLabel.setFont(mutedFont);

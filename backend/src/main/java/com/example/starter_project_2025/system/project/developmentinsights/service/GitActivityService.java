@@ -60,6 +60,7 @@ public class GitActivityService {
     private final SprintBacklogRepository tasks;
     private final SprintRepository sprints;
     private final ProjectRepository projects;
+    private final GitComplianceService compliance;
 
     public GitActivityDtos.RepositoryStatus status(Long workspaceId) {
         GitActivityScope scope = scopes.require(workspaceId);
@@ -438,10 +439,12 @@ public class GitActivityService {
         membersById.values().forEach(member -> accumulators.put("developer:" + member.userId(),
                 new DeveloperAccumulator(member.userId(), null, member.name(), member.login(), false)));
 
+        var outcomes = compliance.commitOutcomes(scope.rootProjectId(), snapshot.commits());
         for (GitCommit commit : snapshot.commits()) {
             GitContributor contributor = commit.getAuthorContributor();
             DeveloperAccumulator row = developerAccumulator(accumulators, membersById, contributor);
-            row.recordCommit(commit.getCommittedAt(), commit.isMergeCommit());
+            row.recordCommit(commit.getCommittedAt(), commit.isMergeCommit(),
+                    outcomes.violatingCommitIds().contains(commit.getId()), outcomes.passedCommitIds().contains(commit.getId()));
         }
         for (GitPullRequest pullRequest : snapshot.pullRequests()) {
             GitContributor contributor = pullRequest.getAuthorContributor();
@@ -783,6 +786,8 @@ public class GitActivityService {
         private long mergeCommits;
         private long pullRequests;
         private long mergedPullRequests;
+        private long violatingCommits;
+        private long passedCommits;
         private Instant lastActiveAt;
 
         private DeveloperAccumulator(Long developerId, Long contributorId, String name,
@@ -794,9 +799,11 @@ public class GitActivityService {
             this.unmapped = unmapped;
         }
 
-        private void recordCommit(Instant at, boolean merge) {
+        private void recordCommit(Instant at, boolean merge, boolean violation, boolean passed) {
             if (merge) mergeCommits++;
             else commits++;
+            if (violation) violatingCommits++;
+            if (passed) passedCommits++;
             recordActivity(at);
         }
 
@@ -823,7 +830,8 @@ public class GitActivityService {
         private GitActivityDtos.DeveloperActivityRow toRow() {
             return new GitActivityDtos.DeveloperActivityRow(developerId, contributorId, name, login,
                     unmapped, commits == 0 && mergeCommits == 0 && pullRequests == 0 && mergedPullRequests == 0,
-                    commits, mergeCommits, pullRequests, mergedPullRequests, activityDays.size(), lastActiveAt);
+                    commits, mergeCommits, pullRequests, mergedPullRequests, activityDays.size(), lastActiveAt,
+                    violatingCommits, passedCommits);
         }
     }
 

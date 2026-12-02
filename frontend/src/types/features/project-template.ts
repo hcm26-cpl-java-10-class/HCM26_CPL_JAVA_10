@@ -260,6 +260,18 @@ export interface ProjectTemplateFilter {
   level?: ProjectTemplateLevel | ProjectTemplateLevel[];
   category?: string | string[];
   includeModules?: boolean;
+  hierarchical?: boolean;
+}
+
+export interface ProjectTemplateHierarchyNode {
+  id: number;
+  parentTemplateId: number | null;
+  code: string;
+  name: string;
+  status: ProjectTemplateStatus;
+  templateVersion: number;
+  versionId: number | null;
+  modules: ProjectTemplateHierarchyNode[];
 }
 
 export interface ProjectTemplateOptions {

@@ -37,7 +37,7 @@ class GitDevelopmentReportExportServiceTest {
         var summary = new GitActivityDtos.GitActivitySummary(3, 1, 2, 1, 1, 0);
         var traceability = new GitActivityDtos.TaskTraceability(1, 1, 1, 2, 1);
         var developer = new GitActivityDtos.DeveloperActivityRow(101L, 201L, "Nguy\u1EC5n An", "nguyen-an",
-                false, false, 3, 1, 2, 1, 2, Instant.parse("2026-11-20T12:00:00Z"));
+                false, false, 3, 1, 2, 1, 2, Instant.parse("2026-11-20T12:00:00Z"), 0, 3);
         var unmapped = new GitActivityDtos.DeveloperActivityRow(null, 301L, "octocat", "octocat",
                 true, false, 1, 0, 0, 0, 1, Instant.parse("2026-11-19T08:00:00Z"));
         var trend = List.of(
@@ -89,7 +89,7 @@ class GitDevelopmentReportExportServiceTest {
                     .contains("D\u1EF1 \u00E1n m\u1EABu");
             var developers = workbook.getSheet("Developer Activity");
             assertThat(developers.getRow(1).getCell(0).getStringCellValue()).isEqualTo("Nguy\u1EC5n An");
-            assertThat(developers.getRow(0).getLastCellNum()).isEqualTo((short) 9);
+            assertThat(developers.getRow(0).getLastCellNum()).isEqualTo((short) 11);
             assertThat(developers.getRow(0).getCell(3).getStringCellValue()).isEqualTo("Merge commits");
             assertThat(developers.getRow(1).getCell(3).getNumericCellValue()).isEqualTo(1d);
             assertThat(developers.getRow(0).getCell(4).getStringCellValue()).isEqualTo("Total commits");
@@ -109,6 +109,48 @@ class GitDevelopmentReportExportServiceTest {
         }
         verify(activity, org.mockito.Mockito.times(2))
                 .projectDevelopmentReport(3L, 10L, 77L, from, to, 101L, null);
+    }
+
+    @Test
+    void projectAndSprintExportsUseTheChosenViolationOrderAndKeepOneCountPerCommit() throws Exception {
+        var fewerViolations = new GitActivityDtos.DeveloperActivityRow(101L, 201L, "More commits", "more-commits",
+                false, false, 10, 1, 0, 0, 2, Instant.parse("2026-11-20T12:00:00Z"), 1, 9);
+        var moreViolations = new GitActivityDtos.DeveloperActivityRow(null, 301L, "More violations", "more-violations",
+                true, false, 2, 0, 0, 0, 1, Instant.parse("2026-11-19T12:00:00Z"), 2, 0);
+        var rows = List.of(fewerViolations, moreViolations);
+        projectReport = new GitActivityDtos.ProjectDevelopmentReport(10L, 10L, "Violation ranking", "owner/repo", null,
+                true, false, 5, 1, 1, 1, 2, projectReport.gitActivity(), projectReport.taskTraceability(), rows, projectReport.activityTrend());
+        sprintReport = new GitActivityDtos.SprintDevelopmentReport(sprintReport.sprintOverview(), sprintReport.gitActivity(),
+                sprintReport.taskTraceability(), rows, sprintReport.activityTrend(), true, false);
+        when(activity.projectDevelopmentReport(3L, 10L, null, null, null, null, null)).thenReturn(projectReport);
+        when(activity.sprintDevelopmentReport(3L, 77L)).thenReturn(sprintReport);
+        var pdf = exports.project(3L, 10L, null, null, null, null, null,
+                GitDevelopmentReportExportService.Format.PDF, DeveloperActivityOrder.Order.VIOLATING_COMMITS);
+        try (var document = new PdfDocument(new PdfReader(new ByteArrayInputStream(pdf.bytes())))) {
+            String details = PdfTextExtractor.getTextFromPage(document.getPage(2));
+            assertThat(details).contains("Violating", "commits");
+            assertThat(details).contains("pass rate", "90.00%", "0.00%");
+            assertThat(details.indexOf("More violations")).isLessThan(details.indexOf("More commits"));
+        }
+        var excel = exports.sprint(3L, 77L, GitDevelopmentReportExportService.Format.EXCEL,
+                DeveloperActivityOrder.Order.VIOLATING_COMMITS);
+        try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(excel.bytes()))) {
+            var sheet = workbook.getSheet("Developer Activity");
+            assertThat(sheet.getRow(0).getCell(5).getStringCellValue()).isEqualTo("Violating commits");
+            assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).startsWith("More violations");
+            assertThat(sheet.getRow(1).getCell(5).getNumericCellValue()).isEqualTo(2d);
+            assertThat(sheet.getRow(2).getCell(5).getNumericCellValue()).isEqualTo(1d);
+            assertThat(sheet.getRow(0).getCell(6).getStringCellValue()).isEqualTo("Commit pass rate");
+            assertThat(sheet.getRow(1).getCell(6).getNumericCellValue()).isZero();
+            assertThat(sheet.getRow(2).getCell(6).getNumericCellValue()).isEqualTo(0.9d);
+            assertThat(sheet.getRow(2).getCell(6).getCellStyle().getDataFormatString()).contains("%");
+            assertThat(sheet.getRow(2).getCell(6).getCellStyle().getFontIndex()).isNotEqualTo(sheet.getRow(2).getCell(5).getCellStyle().getFontIndex());
+            assertThat(workbook.getFontAt(sheet.getRow(2).getCell(6).getCellStyle().getFontIndex()).getColor())
+                    .isEqualTo(org.apache.poi.ss.usermodel.IndexedColors.GREEN.getIndex());
+            assertThat(workbook.getFontAt(sheet.getRow(2).getCell(5).getCellStyle().getFontIndex()).getColor())
+                    .isEqualTo(org.apache.poi.ss.usermodel.IndexedColors.RED.getIndex());
+            assertThat(allText(workbook)).contains("Most violating commits");
+        }
     }
 
     @Test

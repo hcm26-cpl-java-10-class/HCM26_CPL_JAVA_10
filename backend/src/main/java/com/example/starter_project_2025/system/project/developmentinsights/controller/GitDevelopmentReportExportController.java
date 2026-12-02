@@ -1,6 +1,7 @@
 package com.example.starter_project_2025.system.project.developmentinsights.controller;
 
 import com.example.starter_project_2025.system.project.developmentinsights.service.GitDevelopmentReportExportService;
+import com.example.starter_project_2025.system.project.developmentinsights.service.DeveloperActivityOrder;
 import java.io.IOException;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
@@ -34,17 +35,19 @@ public class GitDevelopmentReportExportController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam GitDevelopmentReportExportService.Format format) throws IOException {
-        var file = exports.project(workspaceId, projectId, sprintId, developerId, contributorId, from, to, format);
+            @RequestParam GitDevelopmentReportExportService.Format format,
+            @RequestParam(defaultValue = "TOTAL_COMMITS") DeveloperActivityOrder.Order developerSort) throws IOException {
+        var file = exports.project(workspaceId, projectId, sprintId, developerId, contributorId, from, to, format, developerSort);
         return response(file);
     }
 
     @GetMapping("/export/sprints/{sprintId}")
     public ResponseEntity<byte[]> exportSprint(@PathVariable Long workspaceId,
                                                 @PathVariable Long sprintId,
-                                                @RequestParam GitDevelopmentReportExportService.Format format)
+                                                @RequestParam GitDevelopmentReportExportService.Format format,
+                                                @RequestParam(defaultValue = "TOTAL_COMMITS") DeveloperActivityOrder.Order developerSort)
             throws IOException {
-        return response(exports.sprint(workspaceId, sprintId, format));
+        return response(exports.sprint(workspaceId, sprintId, format, developerSort));
     }
 
     private ResponseEntity<byte[]> response(GitDevelopmentReportExportService.ExportFile file) {

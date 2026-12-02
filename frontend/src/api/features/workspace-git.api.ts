@@ -204,6 +204,9 @@ export interface GitCodeReviewAnalytics {
   }>;
 }
 
+export type GitDeveloperOrder = "TOTAL_COMMITS" | "VIOLATING_COMMITS";
+export type GitComplianceOrder = "LATEST" | "VIOLATING_COMMITS";
+
 export interface GitDeveloperActivityRow {
   developerId: number | null;
   contributorId: number | null;
@@ -218,6 +221,12 @@ export interface GitDeveloperActivityRow {
   mergedPullRequests: number;
   activeDays: number;
   lastActiveAt: string | null;
+  /** Distinct non-merge commits with any latest enabled rule violation. */
+  violatingCommits?: number;
+  passedCommits?: number;
+  evaluatedCommits?: number;
+  /** Percentage of passed / (passed + violating) non-merge commits; null when none have a known outcome. */
+  commitPassRate?: number | null;
 }
 
 export interface GitDeveloperActivity {
@@ -322,7 +331,7 @@ export interface GitComplianceReport {
   results: ApiPage<{
     commitId: number; sha: string; message: string; developerName: string; developerId: number | null;
     committedAt: string; ruleType: GitDevelopmentRuleType; ruleVersion: number; status: GitCommitValidationStatus;
-    reason: string; details: string | null; evaluatedAt: string;
+    reason: string; details: string | null; evaluatedAt: string; contributorId?: number | null; violatingCommits?: number;
   }>;
   violationCount: number;
 }
@@ -406,13 +415,13 @@ export const workspaceGitApi = {
       params: query, signal,
     })).data,
   exportProjectDevelopmentReport: async (id: number, query: Pick<GitCommitQuery, "projectId" | "developerId" | "contributorId" | "from" | "to"> & {
-    sprintId?: number; format: "PDF" | "EXCEL";
+    sprintId?: number; format: "PDF" | "EXCEL"; developerSort?: GitDeveloperOrder;
   }) => api.get<Blob>(`/workspaces/${id}/git-activity/reports/export/project`, {
     params: query, responseType: "blob",
   }),
-  exportSprintDevelopmentReport: async (id: number, sprintId: number, format: "PDF" | "EXCEL") =>
+  exportSprintDevelopmentReport: async (id: number, sprintId: number, format: "PDF" | "EXCEL", developerSort?: GitDeveloperOrder) =>
     api.get<Blob>(`/workspaces/${id}/git-activity/reports/export/sprints/${sprintId}`, {
-      params: { format }, responseType: "blob",
+      params: { format, developerSort }, responseType: "blob",
     }),
   developmentRules: async (id: number, signal?: AbortSignal) =>
     (await api.get<GitDevelopmentRule[]>(`/workspaces/${id}/git-activity/rules`, { signal })).data,
@@ -425,7 +434,7 @@ export const workspaceGitApi = {
       `/workspaces/${id}/git-activity/rules/validate`, undefined, { headers: { "Idempotency-Key": crypto.randomUUID() } })).data,
   complianceReport: async (id: number, query: {
     developerId?: number; contributorId?: number; ruleType?: GitDevelopmentRuleType; status?: GitCommitValidationStatus;
-    from?: string; to?: string; search?: string; failedOnly?: boolean; page?: number; size?: number;
+    from?: string; to?: string; search?: string; failedOnly?: boolean; page?: number; size?: number; sort?: GitComplianceOrder;
   }, signal?: AbortSignal) =>
     (await api.get<GitComplianceReport>(`/workspaces/${id}/git-activity/rules/compliance`, { params: query, signal })).data,
   unmappedActivities: async (id: number, query: {

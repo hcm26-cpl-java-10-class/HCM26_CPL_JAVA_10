@@ -73,6 +73,37 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles({"test", "artifact-real-scope"})
 @AutoConfigureMockMvc
 class AssignmentCatalogIntegrationTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/project-templates", "/api/project-templates/versions"})
+    void hierarchicalTemplateListOrdersParentsBeforePaginationAndPreservesTheFlatDefault(String endpoint) throws Exception {
+        String marker = "ORDER-" + UUID.randomUUID();
+        Long[] ids = tx.execute(status -> {
+            var root = ProjectTemplate.builder().tenantId(tenantId).code(marker + "-ROOT").name(marker + " Master")
+                    .category("Web Application").level("INTERMEDIATE").estimatedDurationWeeks(4).build();
+            em.persist(root); em.flush();
+            var first = ProjectTemplate.builder().tenantId(tenantId).parentTemplate(root).code(marker + "-A")
+                    .name(marker + " Module A").category("Web Application").level("INTERMEDIATE").estimatedDurationWeeks(4).build();
+            var second = ProjectTemplate.builder().tenantId(tenantId).parentTemplate(root).code(marker + "-B")
+                    .name(marker + " Module B").category("Web Application").level("INTERMEDIATE").estimatedDurationWeeks(4).build();
+            em.persist(first); em.persist(second); em.flush();
+            return new Long[]{root.getId(), first.getId(), second.getId()};
+        });
+        String idPath = endpoint.endsWith("/versions") ? "$.content[*].template.id" : "$.content[*].id";
+        mvc.perform(get(endpoint).header("Authorization", "Bearer " + admin).param("search", marker)
+                        .param("includeModules", "true").param("hierarchical", "true").param("sort", "id,desc").param("size", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath(idPath).value(contains(ids[0].intValue(), ids[2].intValue())));
+        mvc.perform(get(endpoint).header("Authorization", "Bearer " + admin).param("search", marker)
+                        .param("includeModules", "true").param("hierarchical", "true").param("sort", "id,desc")
+                        .param("size", "2").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath(idPath).value(contains(ids[1].intValue())));
+        mvc.perform(get(endpoint).header("Authorization", "Bearer " + admin).param("search", marker)
+                        .param("includeModules", "true").param("sort", "id,desc").param("size", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath(idPath).value(contains(ids[2].intValue(), ids[1].intValue())));
+        mvc.perform(get(endpoint).header("Authorization", "Bearer " + student).param("hierarchical", "true"))
+                .andExpect(status().isForbidden());
+    }
+
     @Autowired MockMvc mvc;
     @Autowired EntityManager em;
     @Autowired TransactionTemplate tx;

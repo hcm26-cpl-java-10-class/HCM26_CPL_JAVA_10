@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -74,6 +75,11 @@ public class ProjectTemplateService {
 
     public Page<ProjectTemplateResponse> getPage(String search, ProjectTemplateFilters filters,
             Pageable pageable, boolean includeModules) {
+        return getPage(search, filters, pageable, includeModules, false);
+    }
+
+    public Page<ProjectTemplateResponse> getPage(String search, ProjectTemplateFilters filters,
+            Pageable pageable, boolean includeModules, boolean hierarchical) {
         User user = access.requireUser("READ");
         if (pageable.getSort().stream().anyMatch(order -> !SORT_FIELDS.contains(order.getProperty()))) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid sort field");
@@ -99,6 +105,14 @@ public class ProjectTemplateService {
             return builder.and(conditions.toArray(Predicate[]::new));
         };
         boolean canUpdate = access.can(user, "UPDATE");
+        if (hierarchical && includeModules) {
+            var ordered = TemplateHierarchyOrder.parentsFirst(templates.findAll(filter, pageable.getSort()),
+                    ProjectTemplate::getId, ProjectTemplate::getParentTemplateId);
+            int start = (int) Math.min(pageable.getOffset(), ordered.size());
+            int end = Math.min(start + pageable.getPageSize(), ordered.size());
+            return new PageImpl<>(ordered.subList(start, end).stream().map(template -> response(template, canUpdate)).toList(),
+                    pageable, ordered.size());
+        }
         return templates.findAll(filter, pageable).map(template -> response(template, canUpdate));
     }
 

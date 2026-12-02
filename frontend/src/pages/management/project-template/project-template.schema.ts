@@ -6,7 +6,7 @@ export const projectTemplateSchema: EntitySchema = {
   idField: "id",
   fields: [
     { name: "code", label: "Code", type: "text", sortable: true, width: 130 },
-    { name: "name", label: "Template name", type: "text", sortable: true, hideable: false, width: 220, minWidth: 180 },
+    { name: "name", label: "Template / parent", type: "text", sortable: true, hideable: false, width: 350, minWidth: 260 },
     {
       name: "status", label: "Status", type: "select", sortable: true, width: 110,
       filterable: true, filterType: "select", filterMultiple: true,

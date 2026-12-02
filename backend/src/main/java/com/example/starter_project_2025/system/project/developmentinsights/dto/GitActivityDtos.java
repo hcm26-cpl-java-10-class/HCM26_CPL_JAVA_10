@@ -5,6 +5,7 @@ import com.example.starter_project_2025.system.project.developmentinsights.domai
 import com.example.starter_project_2025.system.project.developmentinsights.domain.GitPullRequestReviewState;
 import com.example.starter_project_2025.system.project.developmentinsights.domain.GitPullRequestState;
 import com.example.starter_project_2025.system.project.developmentinsights.domain.TaskGitLinkSource;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -57,7 +58,29 @@ public final class GitActivityDtos {
                                        String name, String login, boolean unmapped,
                                        boolean noActivity, long commits, long mergeCommits,
                                        long pullRequests, long mergedPullRequests, long activeDays,
-                                       Instant lastActiveAt) { }
+                                       Instant lastActiveAt, long violatingCommits, long passedCommits) {
+        public DeveloperActivityRow(Long developerId, Long contributorId, String name, String login, boolean unmapped,
+                                    boolean noActivity, long commits, long mergeCommits, long pullRequests,
+                                    long mergedPullRequests, long activeDays, Instant lastActiveAt, long violatingCommits) {
+            this(developerId, contributorId, name, login, unmapped, noActivity, commits, mergeCommits,
+                    pullRequests, mergedPullRequests, activeDays, lastActiveAt, violatingCommits, 0);
+        }
+
+        public DeveloperActivityRow(Long developerId, Long contributorId, String name, String login, boolean unmapped,
+                                    boolean noActivity, long commits, long mergeCommits, long pullRequests,
+                                    long mergedPullRequests, long activeDays, Instant lastActiveAt) {
+            this(developerId, contributorId, name, login, unmapped, noActivity, commits, mergeCommits,
+                    pullRequests, mergedPullRequests, activeDays, lastActiveAt, 0, 0);
+        }
+
+        @JsonProperty("evaluatedCommits")
+        public long evaluatedCommits() { return passedCommits + violatingCommits; }
+
+        @JsonProperty("commitPassRate")
+        public Double commitPassRate() {
+            return evaluatedCommits() == 0 ? null : Math.round(10000.0 * passedCommits / evaluatedCommits()) / 100.0;
+        }
+    }
 
     public record DeveloperActivity(List<DeveloperActivityRow> developers,
                                     long totalCommits, long mergeCommits, long totalPullRequests,

@@ -9,11 +9,19 @@ import java.util.Comparator;
  * before unmapped GitHub accounts, then name.
  */
 public final class DeveloperActivityOrder {
+    public enum Order { TOTAL_COMMITS, VIOLATING_COMMITS }
     public static final Comparator<DeveloperActivityRow> BY_TOTAL_COMMITS =
             Comparator.comparingLong(DeveloperActivityOrder::totalCommits).reversed()
                     .thenComparing(Comparator.comparingLong(DeveloperActivityRow::mergedPullRequests).reversed())
                     .thenComparing(DeveloperActivityRow::unmapped)
                     .thenComparing(DeveloperActivityRow::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+
+    public static final Comparator<DeveloperActivityRow> BY_VIOLATING_COMMITS =
+            Comparator.comparingLong(DeveloperActivityRow::violatingCommits).reversed().thenComparing(BY_TOTAL_COMMITS);
+
+    public static Comparator<DeveloperActivityRow> comparator(Order order) {
+        return order == Order.VIOLATING_COMMITS ? BY_VIOLATING_COMMITS : BY_TOTAL_COMMITS;
+    }
 
     private DeveloperActivityOrder() { }
 

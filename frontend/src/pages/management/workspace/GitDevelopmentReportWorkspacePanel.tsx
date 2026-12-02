@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, FileBarChart2, LoaderCircle } from "lucide-react";
 import {
   workspaceGitApi, type GitActivitySummary, type GitActivityTrendPoint, type GitDeveloperActivityRow,
-  type GitTaskTraceability, type GitUnmappedActivityType,
+  type GitTaskTraceability, type GitUnmappedActivityType, type GitDeveloperOrder,
 } from "@/api/features/workspace-git.api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { Segmented } from "@/pages/management/git-integration/components/activity/ActivityControls";
 import { DateRangeFilter } from "@/pages/management/git-integration/components/activity/DateRangeFilter";
 import { DeveloperActivityTable } from "./DeveloperActivityTable";
-import { REPORT_COLORS } from "./developer-activity";
+import { orderDevelopers, REPORT_COLORS } from "./developer-activity";
 import { GitDeveloperSelect } from "./GitDeveloperSelect";
 import { CommitTrendChart, DeveloperCommitsChart, DonutChart, TraceabilityChart } from "./GitReportCharts";
 import { InsightError, InsightPanel, KpiStrip } from "./InsightPanel";
@@ -65,6 +65,8 @@ export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProject
   const [contributorId, setContributorId] = useGitActivityParam<number | undefined>("gitReportContributorId", undefined, "number");
   const [from, setFrom] = useGitActivityParam<string>("gitReportFrom", "");
   const [to, setTo] = useGitActivityParam<string>("gitReportTo", "");
+  const [selectedOrder, setOrder] = useGitActivityParam<GitDeveloperOrder>("gitReportDeveloperSort", "TOTAL_COMMITS");
+  const order: GitDeveloperOrder = selectedOrder === "VIOLATING_COMMITS" ? selectedOrder : "TOTAL_COMMITS";
   const [exporting, setExporting] = useState<"PDF" | "EXCEL" | null>(null);
   const options = useQuery({
     queryKey: ["git-activity", "report-options", workspaceId, user.email, activeRole, projectId],
@@ -126,9 +128,9 @@ export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProject
     setExporting(format);
     try {
       const response = view === "sprint"
-        ? await workspaceGitApi.exportSprintDevelopmentReport(workspaceId, selectedSprintId!, format)
+        ? await workspaceGitApi.exportSprintDevelopmentReport(workspaceId, selectedSprintId!, format, order)
         : await workspaceGitApi.exportProjectDevelopmentReport(workspaceId, {
-          projectId, sprintId, developerId, contributorId, from: from || undefined, to: to || undefined, format,
+          projectId, sprintId, developerId, contributorId, from: from || undefined, to: to || undefined, format, developerSort: order,
         });
       const blobUrl = URL.createObjectURL(response.data);
       const anchor = document.createElement("a");
@@ -193,13 +195,15 @@ export function GitDevelopmentReportWorkspacePanel({ workspaceId, initialProject
         <Skeleton className="h-56" /></div>
       : current.isError ? <InsightError message={errorMessage(current.error, "The development report could not be loaded.")}
         busy={current.isFetching} onRetry={() => void current.refetch()} />
-      : model && <ReportBody model={model} chart={chart} onOpenUnmapped={onOpenUnmapped} />}
+      : model && <ReportBody model={model} chart={chart} order={order} onOrderChange={setOrder} onOpenUnmapped={onOpenUnmapped} />}
   </InsightPanel>;
 }
 
-function ReportBody({ model, chart, onOpenUnmapped }: {
+function ReportBody({ model, chart, order, onOrderChange, onOpenUnmapped }: {
   model: ReportModel;
   chart: "bar" | "line";
+  order: GitDeveloperOrder;
+  onOrderChange: (order: GitDeveloperOrder) => void;
   onOpenUnmapped: (type: Exclude<GitUnmappedActivityType, "ALL">) => void;
 }) {
   const { git, trace, tasks } = model;
@@ -263,9 +267,17 @@ function ReportBody({ model, chart, onOpenUnmapped }: {
     <p className="text-[11px] text-muted-foreground">Commits exclude merge commits, which are counted apart. PRs opened counts pull requests created in the period; PRs merged counts merges in the period, so a pull request opened earlier may count only as merged. A task without Git activity is not proof that it was not done.</p>
 
     <section aria-label="Developer activity" className="space-y-2">
-      <h4 className="text-sm font-semibold">Developer activity</h4>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">Developer activity</h4>
+        <Select value={order} onValueChange={value => { onOrderChange(value as GitDeveloperOrder); setPage(0); }}>
+          <SelectTrigger aria-label="Sort report developers" size="sm" className="h-8 w-52 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="TOTAL_COMMITS">Most total commits</SelectItem>
+            <SelectItem value="VIOLATING_COMMITS">Most violating commits</SelectItem></SelectContent>
+        </Select>
+      </div>
       {model.developers.length === 0 ? <p className="text-sm text-muted-foreground">No member or contributor activity for these filters.</p>
-        : <DeveloperActivityTable rows={model.developers} page={page} onPageChange={setPage} label="report developers" />}
+        : <DeveloperActivityTable rows={orderDevelopers(model.developers, order)} page={page} onPageChange={setPage}
+            order={order} showViolations label="report developers" />}
     </section>
   </div>;
 }

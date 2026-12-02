@@ -3,6 +3,7 @@ import type { PageResponse, Pagination } from "@/types/common/pageable";
 import type { ProjectTemplateOption } from "@/types/features/team-allocation";
 import type {
   ProjectTemplateDTO,
+  ProjectTemplateHierarchyNode,
   ProjectTemplateListItem,
   TemplateVersionListResponse,
   ProjectTemplateFilter,
@@ -78,6 +79,13 @@ export const projectTemplateApi = {
 
   async getById(id: string, signal?: AbortSignal) {
     const response = await axiosInstance.get<ProjectTemplateDTO>(`${path}/${id}`, { signal });
+    return response.data;
+  },
+
+  async getHierarchy(id: number, versionId?: number | null, signal?: AbortSignal) {
+    const response = await axiosInstance.get<ProjectTemplateHierarchyNode>(`${path}/${id}/hierarchy`, {
+      params: { versionId: versionId ?? undefined }, signal,
+    });
     return response.data;
   },
 

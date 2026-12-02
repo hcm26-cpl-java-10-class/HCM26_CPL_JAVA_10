@@ -92,12 +92,13 @@ public class ProjectTemplateController {
             @RequestParam(required = false) List<ProjectTemplateStatus> status,
             @RequestParam MultiValueMap<String, String> parameters,
             @RequestParam(defaultValue = "true") boolean includeModules,
+            @RequestParam(defaultValue = "false") boolean hierarchical,
             @RequestParam(defaultValue = "0") String page,
             @RequestParam(defaultValue = "10") String size,
             Pageable pageable) {
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.DESC, "createdAt");
         return service.getPage(search, filters(status, parameters),
-                PageRequest.of(number(page, "page", 0, Integer.MAX_VALUE), number(size, "size", 1, 100), sort), includeModules);
+                PageRequest.of(number(page, "page", 0, Integer.MAX_VALUE), number(size, "size", 1, 100), sort), includeModules, hierarchical);
     }
 
     @GetMapping("/{id}")
@@ -113,12 +114,13 @@ public class ProjectTemplateController {
             @RequestParam(required = false) List<ProjectTemplateStatus> status,
             @RequestParam MultiValueMap<String, String> parameters,
             @RequestParam(defaultValue = "true") boolean includeModules,
+            @RequestParam(defaultValue = "false") boolean hierarchical,
             @RequestParam(defaultValue = "0") String page,
             @RequestParam(defaultValue = "10") String size,
             Pageable pageable) {
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.DESC, "createdAt");
         return versionListService.getPage(search, filters(status, parameters),
-                PageRequest.of(number(page, "page", 0, Integer.MAX_VALUE), number(size, "size", 1, 100), sort), includeModules);
+                PageRequest.of(number(page, "page", 0, Integer.MAX_VALUE), number(size, "size", 1, 100), sort), includeModules, hierarchical);
     }
 
     private ProjectTemplateFilters filters(List<ProjectTemplateStatus> statuses, MultiValueMap<String, String> parameters) {
