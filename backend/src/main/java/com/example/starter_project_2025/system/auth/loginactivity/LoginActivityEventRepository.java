@@ -48,6 +48,12 @@ public interface LoginActivityEventRepository extends JpaRepository<LoginActivit
             Instant cutoff
     );
 
+    long countByUserIdAndOutcomeAndOccurredAtAfter(
+            Long userId,
+            LoginActivityOutcome outcome,
+            Instant cutoff
+    );
+
     List<LoginActivityEvent> findByOccurredAtGreaterThanEqualOrderByOccurredAtAscIdAsc(Instant cutoff);
 
     java.util.Optional<LoginActivityEvent> findFirstByUserIdOrderByOccurredAtDesc(Long userId);

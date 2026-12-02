@@ -65,7 +65,7 @@ export function UserEditPage() {
       toast.error("Vui lòng kiểm tra lại các trường bị lỗi.");
       return;
     }
-    updateMutation.mutate({ ...userQuery.data, ...toPayload(values, "edit") });
+    updateMutation.mutate({ ...userQuery.data, ...toPayload(values) });
   };
 
   const pathName = { users: "Người dùng", edit: "Chỉnh sửa" };

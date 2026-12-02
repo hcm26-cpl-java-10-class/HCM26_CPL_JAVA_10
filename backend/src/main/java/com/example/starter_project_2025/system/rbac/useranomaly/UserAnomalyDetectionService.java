@@ -7,6 +7,7 @@ import com.example.starter_project_2025.system.auth.loginactivity.LoginLockoutEv
 import com.example.starter_project_2025.system.auth.loginactivity.LoginLockoutEventRepository;
 import com.example.starter_project_2025.system.demo.aicourse.AiTextClient;
 import com.example.starter_project_2025.system.rbac.user.User;
+import com.example.starter_project_2025.system.rbac.user.UserLockReason;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -121,10 +122,15 @@ public class UserAnomalyDetectionService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public LockoutResult lockAfterRepeatedFailures(Long userId) {
-        detectAt(Instant.now());
+        Instant now = Instant.now();
+        detectAt(now);
 
         User user = userRepository.findByIdForLoginLockout(userId).orElse(null);
-        if (user == null || Boolean.TRUE.equals(user.getLocked())) {
+        boolean expiredTemporaryLock = user != null
+                && Boolean.TRUE.equals(user.getLocked())
+                && user.getLockedUntil() != null
+                && !user.getLockedUntil().isAfter(now);
+        if (user == null || (Boolean.TRUE.equals(user.getLocked()) && !expiredTemporaryLock)) {
             return new LockoutResult(false, 0, null, null);
         }
         if (userRepository.findAdminUserIds(List.of(userId)).contains(userId)) {
@@ -143,6 +149,8 @@ public class UserAnomalyDetectionService {
         user.setLockedUntil(lockedUntil);
         user.setLocked(true);
         user.setLockSource(User.LockSource.LOGIN_PROTECTION);
+        user.setLockReason(UserLockReason.LOGIN_PROTECTION);
+        user.setLoginFailureResetAt(lockedAt);
         userRepository.save(user);
         lockoutEventRepository.save(new LoginLockoutEvent(userId, lockedAt));
         return new LockoutResult(true, escalationLevel, lockedAt, lockedUntil);
@@ -174,6 +182,7 @@ public class UserAnomalyDetectionService {
 
         String normalizedSearch = search == null || search.isBlank() ? null : search.strip();
         Page<User> lockedUsers = userRepository.searchLockedAccounts(
+                Instant.now(),
                 requiresAdminUnlock,
                 loginProtectionRequiresAdminUnlock,
                 User.LockSource.LOGIN_PROTECTION,

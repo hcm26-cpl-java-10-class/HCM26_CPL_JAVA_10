@@ -93,7 +93,7 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
   );
 
   const generalHasError = (
-    ["firstName", "lastName", "username", "email", "employeeCode", "phone", "password", "confirmPassword", "departmentIds", "status", "description"] as const
+    ["firstName", "lastName", "dateOfBirth", "username", "email", "employeeCode", "phone", "password", "confirmPassword", "departmentIds", "status", "description"] as const
   ).some((k) => errors[k]?.length);
   const authHasError = !!errors.roleIds?.length;
 
@@ -117,6 +117,9 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
             <Field id="user-firstName" label="Tên" required errors={errors.firstName}>
               {text("firstName", "user-firstName", "An")}
             </Field>
+            <Field id="user-dateOfBirth" label="Ngày sinh" required={mode === "create"} errors={errors.dateOfBirth}>
+              {text("dateOfBirth", "user-dateOfBirth", undefined, "date")}
+            </Field>
             <Field id="user-username" label="Username" required errors={errors.username}>
               {text("username", "user-username", "an.nv")}
             </Field>
@@ -129,22 +132,20 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
             <Field id="user-phone" label="Số điện thoại" errors={errors.phone}>
               {text("phone", "user-phone", "0901234567", "tel")}
             </Field>
-            <Field
-              id="user-password"
-              label={mode === "create" ? "Mật khẩu" : "Mật khẩu mới"}
-              required={mode === "create"}
-              errors={errors.password}
-            >
-              {text(
-                "password",
-                "user-password",
-                mode === "create" ? "Tối thiểu 8 ký tự" : "Để trống nếu không đổi",
-                "password",
-              )}
-            </Field>
-            <Field id="user-confirmPassword" label="Xác nhận mật khẩu" errors={errors.confirmPassword}>
-              {text("confirmPassword", "user-confirmPassword", "Nhập lại mật khẩu", "password")}
-            </Field>
+            {mode === "create" ? (
+              <div className="self-center text-sm text-muted-foreground">
+                Mật khẩu ban đầu được tạo từ phần email trước @ và ngày sinh (ddMMyyyy). Người dùng sẽ cần đổi mật khẩu sau lần đăng nhập đầu tiên.
+              </div>
+            ) : (
+              <>
+                <Field id="user-password" label="Mật khẩu mới" errors={errors.password}>
+                  {text("password", "user-password", "Để trống nếu không đổi", "password")}
+                </Field>
+                <Field id="user-confirmPassword" label="Xác nhận mật khẩu" errors={errors.confirmPassword}>
+                  {text("confirmPassword", "user-confirmPassword", "Nhập lại mật khẩu", "password")}
+                </Field>
+              </>
+            )}
             <Field id="user-status" label="Trạng thái" errors={errors.status}>
               <Select value={values.status} onValueChange={(v) => onChange("status", v as UserFormValues["status"])}>
                 <SelectTrigger id="user-status" className="w-full">

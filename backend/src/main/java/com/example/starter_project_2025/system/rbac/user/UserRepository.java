@@ -97,6 +97,7 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
     @Query("""
             select u from User u
             where u.locked = true
+              and (u.lockedUntil is null or u.lockedUntil > :now)
               and (:requiresAdminUnlock = false or u.lockedUntil is null)
               and (:loginProtectionRequiresAdminUnlock = false
                    or (u.lockSource = :loginProtectionLockSource and u.lockedUntil is null))
@@ -106,6 +107,7 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
                    or lower(coalesce(u.lastName, '')) like lower(concat('%', :search, '%')))
             """)
     Page<User> searchLockedAccounts(
+            @Param("now") Instant now,
             @Param("requiresAdminUnlock") boolean requiresAdminUnlock,
             @Param("loginProtectionRequiresAdminUnlock") boolean loginProtectionRequiresAdminUnlock,
             @Param("loginProtectionLockSource") User.LockSource loginProtectionLockSource,
@@ -114,7 +116,8 @@ public interface UserRepository extends BaseCrudRepository<User, Long> {
     );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update User u set u.locked = false, u.lockedUntil = null "
+    @Query("update User u set u.locked = false, u.lockedUntil = null, u.lockSource = null, "
+            + "u.lockReason = null, u.loginFailureResetAt = :now "
             + "where u.locked = true and u.lockedUntil is not null and u.lockedUntil <= :now")
     int unlockExpiredLoginLocks(@Param("now") Instant now);
 

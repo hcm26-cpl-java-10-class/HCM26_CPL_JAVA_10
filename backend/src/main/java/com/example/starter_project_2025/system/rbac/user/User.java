@@ -167,6 +167,9 @@ public class User extends BaseEntity {
     @Column(name = "temporary_locked_until")
     Instant temporaryLockedUntil;
 
+    @Column(name = "login_failure_reset_at")
+    Instant loginFailureResetAt;
+
     @Builder.Default
     @Column(name = "must_change_password", nullable = false)
     @ColumnDefault("false")

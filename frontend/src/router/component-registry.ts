@@ -34,6 +34,7 @@ import SessionManagementPage from "@/pages/management/demo/session/SessionManage
 import { Logout } from "@/components/auth/Logout";
 import { OAuth2RedirectHandler } from "@/components/auth/OAuth2RedirectHandler";
 import AccountSecurityPage from "@/pages/auth/AccountSecurityPage";
+import ChangePasswordPage from "@/pages/auth/ChangePasswordPage";
 import ForgotPasswordPage from "@/pages/auth/ForgotPasswordPage";
 import { Login } from "@/pages/auth/Login";
 import RegisterPage from "@/pages/auth/RegisterPage";
@@ -732,6 +733,11 @@ export const routes: RouteConfig[] = [
   {
     path: "/account/security",
     component: AccountSecurityPage,
+  },
+  {
+    path: "/change-password",
+    component: ChangePasswordPage,
+    isPublic: true,
   },
   {
     path: "/not-found-page",

@@ -15,11 +15,14 @@ export interface UserDTO extends BaseDTO {
   password?: string;
   firstName?: string;
   lastName?: string;
+  dateOfBirth?: string | null;
   employeeCode?: string;
   phone?: string;
   gender?: string;
   description?: string;
   status?: UserStatus;
+  lockedUntil?: string | null;
+  lockSource?: "ADMIN" | "LOGIN_PROTECTION" | null;
 
   roleIds?: Array<string | number>;
 

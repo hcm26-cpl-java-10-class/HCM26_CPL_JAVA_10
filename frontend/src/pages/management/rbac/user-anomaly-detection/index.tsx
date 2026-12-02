@@ -1420,6 +1420,7 @@ export default function UserAnomalyDetectionPage() {
                     <TableRow>
                       <TableHead>Account</TableHead>
                       <TableHead>Lock status and unlock</TableHead>
+                      <TableHead className="w-[96px] text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1438,6 +1439,19 @@ export default function UserAnomalyDetectionPage() {
                                 ? `Automatically unlocks ${formatDateTime(account.lockedUntil)}`
                                 : "Unlocks automatically"}
                           </div>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            aria-label={`Unlock account ${account.email}`}
+                            disabled={unlockMutation.isPending}
+                            onClick={() => setConfirmation({ type: "unlock", userId: account.userId, email: account.email })}
+                          >
+                            <UnlockKeyhole className="mr-1.5 size-3.5" />
+                            Unlock
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

@@ -37,7 +37,11 @@ const getLoginErrorMessage = (message: string | undefined, status: number | unde
         return "Cannot reach the backend. Check that it is running and that VITE_API_URL points to it.";
     }
 
-    if (status === 401 || message === "Email hoặc mật khẩu không chính xác") {
+    if (
+        message === "Email hoặc mật khẩu không chính xác" ||
+        message === "Invalid email or password" ||
+        (status === 401 && !message)
+    ) {
         return "Email or password is incorrect.";
     }
 
@@ -52,7 +56,7 @@ const getLoginErrorMessage = (message: string | undefined, status: number | unde
         return "Your account has been locked after repeated failed sign-in attempts. Contact an administrator to unlock it.";
     }
 
-    if (message === "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.") {
+    if (message === "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên." || message === "Account is locked") {
         return "Your account is locked. Please contact an administrator.";
     }
 

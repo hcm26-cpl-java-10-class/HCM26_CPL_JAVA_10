@@ -1,4 +1,4 @@
-import { formatDateTimeNow } from "@/i18n/format";
+import { formatDateNow, formatDateTimeNow } from "@/i18n/format";
 import { departmentApi, roleApi, userApi } from "@/api";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PermissionGate } from "@/components/PermissionGate";
@@ -7,16 +7,27 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { USER_STATUS_OPTIONS, type UserStatus } from "@/types";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, PenSquare } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, KeyRound, PenSquare, UnlockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { usePermissions } from "@/hooks/usePermissions";
+import { normalizeRole } from "@/utils/rbac.utils";
 import { extractServerErrors } from "../user-form.utils";
 
 function formatDate(value?: string): string {
   if (!value) return "-";
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? value : formatDateTimeNow(d);
+}
+
+function formatDateOfBirth(value?: string | null): string {
+  if (!value) return "Chưa cập nhật";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const [, year, month, day] = match;
+  return formatDateNow(new Date(Number(year), Number(month) - 1, Number(day), 12));
 }
 
 const STATUS_VARIANT: Record<UserStatus, "default" | "secondary" | "destructive"> = {
@@ -51,12 +62,34 @@ function BadgeGroup({ names }: { names: string[] }) {
 export function UserDetailPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const { activeRole, isPreviewMode } = usePermissions();
+  const isAdmin = normalizeRole(activeRole) === "ADMIN" && !isPreviewMode;
   const pathName = { users: "Người dùng", detail: "Chi tiết" };
 
   const userQuery = useQuery({
     queryKey: ["user", "detail", id],
     queryFn: () => userApi.getById(id as string),
     enabled: !!id,
+  });
+  const unlockMutation = useMutation({
+    mutationFn: (userId: string) => userApi.unlockUser(userId),
+    onSuccess: async () => {
+      toast.success("Đã mở khóa tài khoản.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["user", "detail", id] }),
+        queryClient.invalidateQueries({ queryKey: ["user"] }),
+      ]);
+    },
+    onError: (err) => toast.error(extractServerErrors(err).message || "Không thể mở khóa tài khoản."),
+  });
+  const resetPasswordMutation = useMutation({
+    mutationFn: (userId: string) => userApi.resetPassword(userId),
+    onSuccess: async () => {
+      toast.success("Đã đặt mật khẩu ban đầu theo email và ngày sinh. Người dùng cần đổi mật khẩu sau khi đăng nhập.");
+      await queryClient.invalidateQueries({ queryKey: ["user", "detail", id] });
+    },
+    onError: (err) => toast.error(extractServerErrors(err).message || "Không thể đặt lại mật khẩu."),
   });
   const roleQuery = useQuery({
     queryKey: ["role", "options"],
@@ -114,8 +147,18 @@ export function UserDetailPage() {
                 <Item label="Mã nhân viên">{user?.employeeCode}</Item>
                 <Item label="Mã sinh viên">{user?.userCode || "Chưa được gán"}</Item>
                 <Item label="Số điện thoại">{user?.phone}</Item>
+                <Item label="Ngày sinh">{formatDateOfBirth(user?.dateOfBirth)}</Item>
                 <Item label="Trạng thái">
-                  <Badge variant={STATUS_VARIANT[status]}>{statusLabel}</Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={STATUS_VARIANT[status]}>{statusLabel}</Badge>
+                    {status === "LOCKED" && (
+                      <span className="text-xs text-muted-foreground">
+                        {user?.lockedUntil
+                          ? `Tạm khóa đến ${formatDate(user.lockedUntil)}`
+                          : "Cần Admin mở khóa"}
+                      </span>
+                    )}
+                  </div>
                 </Item>
                 <Item label="Phòng ban">
                   <BadgeGroup names={deptNames} />
@@ -144,6 +187,33 @@ export function UserDetailPage() {
             <ArrowLeft className="h-4 w-4" />
             Quay lại
           </Button>
+          {id && isAdmin && status === "LOCKED" && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={unlockMutation.isPending}
+              onClick={() => unlockMutation.mutate(id)}
+            >
+              <UnlockKeyhole className="h-4 w-4" />
+              {unlockMutation.isPending ? "Đang mở khóa..." : "Mở khóa tài khoản"}
+            </Button>
+          )}
+          {id && isAdmin && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={resetPasswordMutation.isPending || !user?.dateOfBirth}
+              title={!user?.dateOfBirth ? "Tài khoản chưa có ngày sinh" : "Đặt lại về mật khẩu email + ngày sinh"}
+              onClick={() => {
+                if (window.confirm("Đặt lại mật khẩu ban đầu theo email và ngày sinh cho tài khoản này?")) {
+                  resetPasswordMutation.mutate(id);
+                }
+              }}
+            >
+              <KeyRound className="h-4 w-4" />
+              {resetPasswordMutation.isPending ? "Đang đặt lại..." : "Đặt lại mật khẩu ban đầu"}
+            </Button>
+          )}
           {id && (
             <PermissionGate permission="USER_UPDATE">
               <Button asChild>

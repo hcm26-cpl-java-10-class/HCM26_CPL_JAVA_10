@@ -41,17 +41,31 @@ public class LoginActivityRecorder {
         }
 
         Instant now = Instant.now();
+        Instant windowStart = now.minus(FAILURE_WINDOW);
+        Instant resetAt = user.getLoginFailureResetAt();
+        boolean useResetCutoff = resetAt != null && resetAt.isAfter(windowStart);
+        Instant eventTime = useResetCutoff && !now.isAfter(resetAt)
+                ? resetAt.plusMillis(1)
+                : now;
+
         eventRepository.save(new LoginActivityEvent(
                 user.getId(),
                 LoginActivityOutcome.FAILURE,
-                now
+                eventTime
         ));
-        long attempts = eventRepository.countByUserIdAndOutcomeAndOccurredAtGreaterThanEqual(
-                user.getId(),
-                LoginActivityOutcome.FAILURE,
-                now.minus(FAILURE_WINDOW)
-        );
-        boolean accountUnlocked = !Boolean.TRUE.equals(user.getLocked());
+        long attempts = useResetCutoff
+                ? eventRepository.countByUserIdAndOutcomeAndOccurredAtAfter(
+                        user.getId(),
+                        LoginActivityOutcome.FAILURE,
+                        resetAt
+                )
+                : eventRepository.countByUserIdAndOutcomeAndOccurredAtGreaterThanEqual(
+                        user.getId(),
+                        LoginActivityOutcome.FAILURE,
+                        windowStart
+                );
+        boolean accountUnlocked = !Boolean.TRUE.equals(user.getLocked())
+                || (user.getLockedUntil() != null && !user.getLockedUntil().isAfter(now));
         boolean thresholdReached = attempts >= failureThreshold15Minutes && accountUnlocked;
         boolean lockWarning = accountUnlocked
                 && attempts == failureThreshold15Minutes - 1
@@ -62,11 +76,16 @@ public class LoginActivityRecorder {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordSuccess(Long userId) {
+        Instant now = Instant.now();
         eventRepository.save(new LoginActivityEvent(
                 userId,
                 LoginActivityOutcome.SUCCESS,
-                Instant.now()
+                now
         ));
+        userRepository.findById(userId).ifPresent(user -> {
+            user.setLoginFailureResetAt(now);
+            userRepository.save(user);
+        });
     }
 
 }

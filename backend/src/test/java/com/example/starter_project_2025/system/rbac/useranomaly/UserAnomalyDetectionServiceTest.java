@@ -451,4 +451,44 @@ class UserAnomalyDetectionServiceTest {
                 turns.stream().noneMatch(turn -> turn.text().contains("private@example.com"))
         ), anyDouble());
     }
+
+    @Test
+    void escalatesLockoutDuration15MinutesThen1HourThen5DaysThenAdminUnlock() {
+        User user = new User();
+        user.setId(7L);
+        user.setEmail("user@example.com");
+        user.setLocked(false);
+        user.setFailedLoginLockoutLevel(0);
+        when(eventRepository.aggregateSince(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
+        when(alertRepository.findAll()).thenReturn(List.of());
+        when(userRepository.findByIdForLoginLockout(7L)).thenReturn(java.util.Optional.of(user));
+        when(userRepository.findAdminUserIds(List.of(7L))).thenReturn(List.of());
+
+        UserAnomalyDetectionService.LockoutResult first = service.lockAfterRepeatedFailures(7L);
+        assertTrue(first.locked());
+        assertEquals(1, first.escalationLevel());
+        assertEquals(15L, java.time.Duration.between(first.lockedAt(), first.lockedUntil()).toMinutes());
+
+        user.setLocked(false);
+        user.setLockedUntil(null);
+        UserAnomalyDetectionService.LockoutResult second = service.lockAfterRepeatedFailures(7L);
+        assertTrue(second.locked());
+        assertEquals(2, second.escalationLevel());
+        assertEquals(60L, java.time.Duration.between(second.lockedAt(), second.lockedUntil()).toMinutes());
+
+        user.setLocked(false);
+        user.setLockedUntil(null);
+        UserAnomalyDetectionService.LockoutResult third = service.lockAfterRepeatedFailures(7L);
+        assertTrue(third.locked());
+        assertEquals(3, third.escalationLevel());
+        assertEquals(5L, java.time.Duration.between(third.lockedAt(), third.lockedUntil()).toDays());
+
+        user.setLocked(false);
+        user.setLockedUntil(null);
+        UserAnomalyDetectionService.LockoutResult fourth = service.lockAfterRepeatedFailures(7L);
+        assertTrue(fourth.locked());
+        assertEquals(4, fourth.escalationLevel());
+        assertNull(fourth.lockedUntil());
+        assertNotNull(user.getLoginFailureResetAt());
+    }
 }

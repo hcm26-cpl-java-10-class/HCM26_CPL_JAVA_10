@@ -3,6 +3,7 @@ import type { UserDTO } from "@/types";
 export type UserFormValues = {
   firstName: string;
   lastName: string;
+  dateOfBirth: string;
   username: string;
   email: string;
   employeeCode: string;
@@ -20,6 +21,7 @@ export type FieldErrors = Partial<Record<keyof UserFormValues, string[]>>;
 export const emptyUserForm: UserFormValues = {
   firstName: "",
   lastName: "",
+  dateOfBirth: "",
   username: "",
   email: "",
   employeeCode: "",
@@ -37,6 +39,7 @@ export function toFormValues(dto?: UserDTO): UserFormValues {
   return {
     firstName: dto.firstName ?? "",
     lastName: dto.lastName ?? "",
+    dateOfBirth: dto.dateOfBirth ?? "",
     username: dto.username ?? "",
     email: dto.email ?? "",
     employeeCode: dto.employeeCode ?? "",
@@ -59,6 +62,13 @@ export function validateUserForm(v: UserFormValues, mode: "create" | "edit"): Fi
   const add = (k: keyof UserFormValues, msg: string) => (e[k] = [...(e[k] ?? []), msg]);
 
   if (!v.firstName.trim()) add("firstName", "Họ tên là bắt buộc");
+  if (mode === "create" && !v.dateOfBirth) add("dateOfBirth", "Ngày sinh là bắt buộc");
+  const today = new Date();
+  today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+  const todayIso = today.toISOString().slice(0, 10);
+  if (v.dateOfBirth && (v.dateOfBirth < "1900-01-01" || v.dateOfBirth > todayIso)) {
+    add("dateOfBirth", "Ngày sinh phải từ 01/01/1900 đến hôm nay");
+  }
   if (!v.username.trim()) add("username", "Username là bắt buộc");
   else if (!USERNAME_RE.test(v.username.trim()))
     add("username", "Username 3-50 ký tự, chỉ gồm chữ, số, . _ -");
@@ -68,7 +78,6 @@ export function validateUserForm(v: UserFormValues, mode: "create" | "edit"): Fi
   if (v.phone.trim() && !PHONE_RE.test(v.phone.replace(/[\s.-]/g, "")))
     add("phone", "Số điện thoại không hợp lệ");
 
-  if (mode === "create" && !v.password) add("password", "Mật khẩu là bắt buộc");
   if (v.password && v.password.length < 8) add("password", "Mật khẩu tối thiểu 8 ký tự");
   if (v.password && v.password !== v.confirmPassword)
     add("confirmPassword", "Mật khẩu xác nhận không khớp");
@@ -77,7 +86,7 @@ export function validateUserForm(v: UserFormValues, mode: "create" | "edit"): Fi
   return e;
 }
 
-export function toPayload(v: UserFormValues, mode: "create" | "edit"): UserDTO {
+export function toPayload(v: UserFormValues): UserDTO {
   const payload: UserDTO = {
     firstName: v.firstName.trim(),
     lastName: v.lastName.trim(),
@@ -91,7 +100,8 @@ export function toPayload(v: UserFormValues, mode: "create" | "edit"): UserDTO {
     roleIds: v.roleIds,
     departmentIds: v.departmentIds,
   };
-  if (v.password || mode === "create") payload.password = v.password;
+  if (v.dateOfBirth) payload.dateOfBirth = v.dateOfBirth;
+  if (v.password) payload.password = v.password;
   return payload;
 }
 

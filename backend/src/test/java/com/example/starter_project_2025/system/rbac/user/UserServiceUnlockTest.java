@@ -27,6 +27,7 @@ class UserServiceUnlockTest {
         user.setLocked(true);
         user.setFailedLoginAttempts(5);
         user.setFailedLoginLockoutCount(3);
+        user.setFailedLoginLockoutLevel(4);
         user.setFailedLoginLockoutTotal(8);
         user.setFailedLoginWindowStartedAt(Instant.now().minusSeconds(10));
         user.setTemporaryLockedUntil(Instant.now().plusSeconds(600));
@@ -45,8 +46,10 @@ class UserServiceUnlockTest {
         assertNull(user.getFailedLoginAttempts());
         assertNull(user.getFailedLoginLockoutCount());
         assertEquals(8, user.getFailedLoginLockoutTotal());
+        assertEquals(4, user.getFailedLoginLockoutLevel());
         assertNull(user.getFailedLoginWindowStartedAt());
         assertNull(user.getTemporaryLockedUntil());
+        assertNotNull(user.getLoginFailureResetAt());
         verify(userRepository).save(user);
     }
 
@@ -85,6 +88,7 @@ class UserServiceUnlockTest {
         assertEquals(3, user.getFailedLoginLockoutCount());
         assertNull(user.getFailedLoginWindowStartedAt());
         assertNull(user.getTemporaryLockedUntil());
+        assertNotNull(user.getLoginFailureResetAt());
         verify(userRepository).save(user);
         verify(refreshTokenService).revokeAllRefreshTokens(42L);
     }

@@ -83,14 +83,37 @@ public class UserServiceImpl
         validateRoles(request.getRoleIds(), ctx);
         validateTenant(request.getTenantId(), ctx);
         UserAccountRules.validateBirthDate(request.getDateOfBirth(), ctx);
-        UserAccountRules.validatePassword(request.getPassword(), ctx);
+
+        boolean generatedInitialPassword = request.getPassword() == null
+                || request.getPassword().isBlank();
+        if (generatedInitialPassword
+                && ((request.getEmail() == null || request.getEmail().isBlank())
+                || request.getDateOfBirth() == null)) {
+            if (request.getEmail() == null || request.getEmail().isBlank()) {
+                ctx.add("email", "Email is required to generate the initial password");
+            }
+            if (request.getDateOfBirth() == null) {
+                ctx.add("dateOfBirth", "Date of Birth is required to generate the initial password");
+            }
+            return;
+        }
+
+        String initialOrProvidedPassword = generatedInitialPassword
+                ? InitialPassword.from(request.getEmail(), request.getDateOfBirth())
+                : request.getPassword();
+        if (!generatedInitialPassword) {
+            UserAccountRules.validatePassword(initialOrProvidedPassword, ctx);
+        }
 
         user.setUsername(request.getUsername());
         user.setEmployeeCode(request.getEmployeeCode());
         user.setPhone(request.getPhone());
         user.setDescription(request.getDescription());
 
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setPasswordHash(passwordEncoder.encode(initialOrProvidedPassword));
+        if (generatedInitialPassword) {
+            user.setMustChangePassword(true);
+        }
         user.setTenantId(request.getTenantId());
 
         Set<Role> roles = getRoles(request.getRoleIds());
@@ -328,11 +351,11 @@ public class UserServiceImpl
         user.setLockReason(null);
         user.setLockSource(null);
         user.setLockedUntil(null);
-        user.setFailedLoginLockoutLevel(0);
         user.setFailedLoginAttempts(null);
         user.setFailedLoginLockoutCount(null);
         user.setFailedLoginWindowStartedAt(null);
         user.setTemporaryLockedUntil(null);
+        user.setLoginFailureResetAt(Instant.now());
         userRepository.save(user);
     }
 

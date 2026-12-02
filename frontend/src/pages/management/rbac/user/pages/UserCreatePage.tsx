@@ -48,7 +48,7 @@ export function UserCreatePage() {
       toast.error("Vui lòng kiểm tra lại các trường bị lỗi.");
       return;
     }
-    createMutation.mutate(toPayload(values, "create"));
+    createMutation.mutate(toPayload(values));
   };
 
   return (

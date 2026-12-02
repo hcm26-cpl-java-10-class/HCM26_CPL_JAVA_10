@@ -44,7 +44,6 @@ public class UserDTO extends BaseDTO {
     @Size(max = 500, groups = {OnCreate.class, OnUpdate.class}, message = "Description must not exceed 500 characters")
     String description;
 
-    @NotBlank(groups = OnCreate.class, message = "Password is required")
     @JsonProperty(access = WRITE_ONLY)
     @Size(min = 8, groups = {OnCreate.class, OnUpdate.class}, message = "Password must be at least 8 characters long")
     String password;
@@ -82,6 +81,20 @@ public class UserDTO extends BaseDTO {
 
     @JsonProperty(access = READ_ONLY)
     Instant temporaryLockedUntil;
+
+    @JsonProperty(access = READ_ONLY)
+    Instant lockedUntil;
+
+    @JsonProperty(access = READ_ONLY)
+    User.LockSource lockSource;
+
+    public Instant getLockedUntil() {
+        return "LOCKED".equals(status)
+                && lockedUntil != null
+                && lockedUntil.isAfter(Instant.now())
+                ? lockedUntil
+                : null;
+    }
 
     public Instant getTemporaryLockedUntil() {
         return !"LOCKED".equals(status)

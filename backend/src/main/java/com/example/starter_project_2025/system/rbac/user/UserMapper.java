@@ -18,6 +18,9 @@ public interface UserMapper extends BaseCrudMapper<User, UserDTO> {
     @IgnoreAuditFields
     @Mapping(target = "passwordHash", ignore = true)
     @Mapping(target = "userCode", ignore = true)
+    @Mapping(target = "lockedUntil", ignore = true)
+    @Mapping(target = "lockSource", ignore = true)
+    @Mapping(target = "loginFailureResetAt", ignore = true)
     User toEntity(UserDTO request);
 
     @Override
@@ -36,6 +39,9 @@ public interface UserMapper extends BaseCrudMapper<User, UserDTO> {
     @Mapping(target = "passwordHash", ignore = true)
     @Mapping(target = "userCode", ignore = true)
     @Mapping(target = "departments", ignore = true)
+    @Mapping(target = "lockedUntil", ignore = true)
+    @Mapping(target = "lockSource", ignore = true)
+    @Mapping(target = "loginFailureResetAt", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void update(@MappingTarget User user, UserDTO dto);
 

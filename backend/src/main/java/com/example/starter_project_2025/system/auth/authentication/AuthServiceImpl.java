@@ -23,6 +23,7 @@
     import com.example.starter_project_2025.system.rbac.role.Role;
     import com.example.starter_project_2025.system.rbac.role.RoleRepository;
     import com.example.starter_project_2025.system.rbac.user.User;
+    import com.example.starter_project_2025.system.rbac.user.UserLockReason;
     import com.example.starter_project_2025.system.rbac.user.UserRepository;
     import com.example.starter_project_2025.system.rbac.useranomaly.UserAnomalyDetectionService;
     import com.example.starter_project_2025.system.rbac.useranomaly.SessionAnomalyService;
@@ -43,6 +44,8 @@
     import org.springframework.stereotype.Service;
     import org.springframework.util.StringUtils;
 
+    import java.time.Duration;
+    import java.time.Instant;
     import java.util.LinkedHashMap;
     import java.util.LinkedHashSet;
     import java.util.Map;
@@ -83,6 +86,11 @@
                 String userAgent,
                 String deviceId
         ) {
+            if (userRepository != null && StringUtils.hasText(request.email())) {
+                userRepository.findByEmailIgnoreCase(request.email().trim())
+                        .ifPresent(user -> ensureAccountNotLocked(user, Instant.now()));
+            }
+
             Authentication authentication;
             try {
                 authentication = authenticationManager.authenticate(
@@ -153,6 +161,51 @@
                     : "for " + duration + ".";
         }
 
+        private void ensureAccountNotLocked(User user, Instant now) {
+            if (!Boolean.TRUE.equals(user.getLocked())) {
+                return;
+            }
+            Instant lockedUntil = user.getLockedUntil();
+            if (lockedUntil != null && !lockedUntil.isAfter(now)) {
+                user.setLocked(false);
+                user.setLockedUntil(null);
+                user.setLockSource(null);
+                user.setLockReason(null);
+                user.setLoginFailureResetAt(now);
+                if (userRepository != null) {
+                    userRepository.save(user);
+                }
+                return;
+            }
+            if (lockedUntil != null) {
+                String remaining = formatRemainingDuration(Duration.between(now, lockedUntil));
+                throw new LockedException(
+                        "Account is temporarily locked due to repeated failed login attempts. "
+                                + "Please try again in " + remaining + ", or contact an administrator to unlock it."
+                );
+            }
+            if (user.getLockSource() == User.LockSource.LOGIN_PROTECTION
+                    || user.getLockReason() == UserLockReason.LOGIN_PROTECTION) {
+                throw new LockedException(
+                        "Account locked after repeated failed login attempts until an administrator unlocks it."
+                );
+            }
+            throw new LockedException("Account is locked. Please contact an administrator to unlock it.");
+        }
+
+        private String formatRemainingDuration(Duration remaining) {
+            long totalMinutes = Math.max(1L, (remaining.getSeconds() + 59L) / 60L);
+            if (totalMinutes < 60L) {
+                return totalMinutes == 1L ? "1 minute" : totalMinutes + " minutes";
+            }
+            long totalHours = (totalMinutes + 59L) / 60L;
+            if (totalHours < 24L) {
+                return totalHours == 1L ? "1 hour" : totalHours + " hours";
+            }
+            long totalDays = (totalHours + 23L) / 24L;
+            return totalDays == 1L ? "1 day" : totalDays + " days";
+        }
+
         private void recordSuccessfulLogin(Long userId, String deviceId, String userAgent) {
             try {
                 sessionAnomalyService.recordSuccessfulLogin(userId, deviceId, userAgent);
@@ -184,11 +237,7 @@
             User user = userRepository.findByEmail(email)
                     .orElseGet(() -> createGoogleUser(email, firstName, lastName));
 
-            if (Boolean.TRUE.equals(user.getLocked())) {
-                throw new org.springframework.security.authentication.LockedException(
-                        "Account is locked"
-                );
-            }
+            ensureAccountNotLocked(user, Instant.now());
 
             user = updateUserFromGoogleProfile(user, firstName, lastName);
 
@@ -223,9 +272,7 @@
             TwoFactorService.PendingLogin pendingLogin =
                     twoFactorService.verifyLogin(preAuthToken, code, ipAddress);
             User user = pendingLogin.user();
-            if (Boolean.TRUE.equals(user.getLocked())) {
-                throw new LockedException("Account is locked");
-            }
+            ensureAccountNotLocked(user, Instant.now());
 
             UserPrincipal principal = UserPrincipal.fromUser(user);
             Authentication authentication = new UsernamePasswordAuthenticationToken(
@@ -278,12 +325,11 @@
 
             User user = refreshToken.getUser();
 
-            if (Boolean.TRUE.equals(user.getLocked())) {
+            try {
+                ensureAccountNotLocked(user, Instant.now());
+            } catch (LockedException ex) {
                 refreshTokenService.revokeAllRefreshTokens(user.getId());
-
-                throw new org.springframework.security.authentication.LockedException(
-                        "Account is locked"
-                );
+                throw ex;
             }
 
             UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
