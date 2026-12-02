@@ -9,7 +9,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LearningInsightsPanel } from "./components/LearningInsightsPanel";
 import { LearningRecordsPanel } from "./components/LearningRecordsPanel";
 import { LearningRoadmapPanel, LearningRoadmapSummary } from "./components/LearningRoadmapPanel";
-import { LearningActivityCalendar } from "./components/LearningActivityCalendar";
 
 
 
@@ -73,7 +72,6 @@ export function MyLearningPage() {
         <TabsList variant="line" aria-label="My Learning" className="h-auto w-full flex-wrap justify-start gap-x-2 gap-y-2 border-b pb-2">
           <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
           {canUseRoadmap && <TabsTrigger value="roadmap" className="flex-none">My Roadmap</TabsTrigger>}
-          {canLearn && <TabsTrigger value="history" className="flex-none">Learning History</TabsTrigger>}
         </TabsList>
         <TabsContent value="overview" className="space-y-5">
           {canUseRoadmap && <LearningRoadmapSummary roadmap={roadmap.data} account={user.email}
@@ -90,9 +88,6 @@ export function MyLearningPage() {
         {canUseRoadmap && <TabsContent value="roadmap">
           <LearningRoadmapPanel key={user.email} account={user.email} roadmap={roadmap.data}
             loading={roadmap.isPending} error={roadmap.isError} reload={() => void roadmap.refetch()} />
-        </TabsContent>}
-        {canLearn && <TabsContent value="history">
-          <LearningActivityCalendar key={user.email} account={user.email} />
         </TabsContent>}
       </Tabs>
     </div>
