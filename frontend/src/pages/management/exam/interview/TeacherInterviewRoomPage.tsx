@@ -467,7 +467,7 @@ export default function TeacherInterviewRoomPage() {
                             <p className="text-sm text-muted-foreground">
                                 You are currently previewing as Student or lack management permission.
                             </p>
-                            <Button type="button" variant="outline" onClick={() => navigate("/interviews")}>
+                            <Button type="button" variant="outline" onClick={() => navigate("/live-interviews")}>
                                 Back to Live Interviews
                             </Button>
                         </CardContent>
@@ -484,7 +484,7 @@ export default function TeacherInterviewRoomPage() {
                     <Card>
                         <CardContent className="space-y-4 p-6 text-center">
                             <p className="text-sm font-medium">Invalid interview session ID.</p>
-                            <Button type="button" variant="outline" onClick={() => navigate("/interviews")}>
+                            <Button type="button" variant="outline" onClick={() => navigate("/live-interviews")}>
                                 Back to Live Interviews
                             </Button>
                         </CardContent>
@@ -516,7 +516,7 @@ export default function TeacherInterviewRoomPage() {
                                 {getErrorMessage(roomQuery.error, "Unable to load live interview room.")}
                             </p>
                             <div className="flex justify-center gap-2">
-                                <Button type="button" variant="outline" onClick={() => navigate("/interviews")}>
+                                <Button type="button" variant="outline" onClick={() => navigate("/live-interviews")}>
                                     Back
                                 </Button>
                                 <Button type="button" onClick={() => void roomQuery.refetch()}>
@@ -541,8 +541,8 @@ export default function TeacherInterviewRoomPage() {
         room.pushedQuestionIds && room.pushedQuestionIds.length > 0
             ? room.pushedQuestionIds
             : room.activeQuestionId != null
-              ? [room.activeQuestionId]
-              : [];
+                ? [room.activeQuestionId]
+                : [];
     const pushedQuestionSet = new Set(pushedQuestionIds);
     const allQuestionsPushed =
         questionsList.length > 0 && questionsList.every((q) => pushedQuestionSet.has(q.id));
@@ -688,7 +688,7 @@ export default function TeacherInterviewRoomPage() {
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => navigate("/interviews")}
+                            onClick={() => navigate("/live-interviews")}
                         >
                             <ArrowLeft className="mr-1.5 size-3.5" />
                             Back
@@ -808,15 +808,15 @@ export default function TeacherInterviewRoomPage() {
                                             isSessionEnded
                                                 ? `Session ${room.sessionStatus.toLowerCase()}`
                                                 : activeParticipants.length > 0
-                                                  ? "Connecting to admitted participant..."
-                                                  : "No active call yet"
+                                                    ? "Connecting to admitted participant..."
+                                                    : "No active call yet"
                                         }
                                         waitingSubtitle={
                                             isSessionEnded
                                                 ? "This interview session is closed."
                                                 : activeParticipants.length > 0
-                                                  ? "Waiting for participant video/audio stream over WebRTC."
-                                                  : "Accept a waiting participant from the right sidebar to start the call."
+                                                    ? "Waiting for participant video/audio stream over WebRTC."
+                                                    : "Accept a waiting participant from the right sidebar to start the call."
                                         }
                                     />
                                 </div>
@@ -836,13 +836,12 @@ export default function TeacherInterviewRoomPage() {
                                                 {isSessionEnded
                                                     ? `Session ${room.sessionStatus.toLowerCase()}`
                                                     : activeParticipant
-                                                        ? `${activeParticipant.studentName} — ${
-                                                              rtcOneToOne.status === "live"
-                                                                  ? "Candidate Camera Off"
-                                                                  : activeParticipant.status === "CALLED"
-                                                                    ? "Ringing candidate..."
-                                                                    : RTC_STATUS_LABEL[rtcOneToOne.status]
-                                                          }`
+                                                        ? `${activeParticipant.studentName} — ${rtcOneToOne.status === "live"
+                                                            ? "Candidate Camera Off"
+                                                            : activeParticipant.status === "CALLED"
+                                                                ? "Ringing candidate..."
+                                                                : RTC_STATUS_LABEL[rtcOneToOne.status]
+                                                        }`
                                                         : "No active 1-1 call"}
                                             </p>
                                             <p className="max-w-md text-xs text-slate-400">
@@ -1072,9 +1071,8 @@ export default function TeacherInterviewRoomPage() {
                                             return (
                                                 <div
                                                     key={q.id}
-                                                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs ${
-                                                        isActive ? "border-primary bg-primary/5" : ""
-                                                    }`}
+                                                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs ${isActive ? "border-primary bg-primary/5" : ""
+                                                        }`}
                                                 >
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1312,11 +1310,10 @@ export default function TeacherInterviewRoomPage() {
                                             <div
                                                 key={p.id}
                                                 onClick={() => setSelectedParticipantId(p.id)}
-                                                className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border p-3 transition ${
-                                                    isSelected
-                                                        ? "border-primary bg-primary/5"
-                                                        : "hover:bg-muted/30"
-                                                }`}
+                                                className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border p-3 transition ${isSelected
+                                                    ? "border-primary bg-primary/5"
+                                                    : "hover:bg-muted/30"
+                                                    }`}
                                             >
                                                 <div className="min-w-0">
                                                     <div className="flex flex-wrap items-center gap-1.5">

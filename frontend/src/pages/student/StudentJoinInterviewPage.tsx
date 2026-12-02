@@ -49,9 +49,9 @@ export const StudentJoinInterviewPage: React.FC = () => {
         }) =>
             Boolean(
                 state.auth?.isAuthenticated ||
-                    state.auth?.token ||
-                    state.auth?.accessToken ||
-                    localStorage.getItem("accessToken"),
+                state.auth?.token ||
+                state.auth?.accessToken ||
+                localStorage.getItem("accessToken"),
             ),
     );
 
@@ -172,7 +172,7 @@ export const StudentJoinInterviewPage: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
                 <button
                     type="button"
-                    onClick={() => navigate(resolved?.isOwner ? "/interviews" : "/student/interviews")}
+                    onClick={() => navigate(resolved?.isOwner ? "/live-interviews" : "/student/interviews")}
                     className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                 >
                     <ArrowLeft className="w-4 h-4" />
@@ -323,15 +323,15 @@ export const StudentJoinInterviewPage: React.FC = () => {
 
                                     {(resolved.denyReason === "INVITATION_NOT_ACCEPTED" ||
                                         resolved.denyReason === "INVITATION_REQUIRED") && (
-                                        <button
-                                            type="button"
-                                            onClick={() => navigate("/invitations")}
-                                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                        >
-                                            <Mail className="w-4 h-4" />
-                                            Go to My Invitations
-                                        </button>
-                                    )}
+                                            <button
+                                                type="button"
+                                                onClick={() => navigate("/invitations")}
+                                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                            >
+                                                <Mail className="w-4 h-4" />
+                                                Go to My Invitations
+                                            </button>
+                                        )}
                                 </div>
                             </div>
                         )}

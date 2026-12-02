@@ -322,7 +322,7 @@ export const routes: RouteConfig[] = [
     requiredPermission: "EXAM_UPDATE",
   },
   {
-    path: "/interviews",
+    path: "/live-interviews",
     component: LiveInterviewLandingPage,
     requiredPermission: "EXAM_UPDATE",
     isModuleDriven: true,
@@ -485,8 +485,10 @@ export const routes: RouteConfig[] = [
   { path: "/management/workspaces", component: WorkspaceCandidatePage, requiredPermission: "WORKSPACE_READ" },
   { path: "/management/workspaces/candidates", component: WorkspaceCandidatePage, requiredPermission: "WORKSPACE_READ" },
   { path: "/management/workspaces/:id", component: WorkspaceDetailPage, requiredPermission: "WORKSPACE_READ" },
-  { path: "/management/workspaces/:workspaceId/tasks/:taskId/git-activities", component: TaskGitActivityPage,
-    requiredPermissions: ["WORKSPACE_READ", "VIEW_PROJECT_WORKSPACE"] },
+  {
+    path: "/management/workspaces/:workspaceId/tasks/:taskId/git-activities", component: TaskGitActivityPage,
+    requiredPermissions: ["WORKSPACE_READ", "VIEW_PROJECT_WORKSPACE"]
+  },
   { path: "/management/project-teams", component: () => createElement(Navigate, { to: "/management/workspaces/candidates", replace: true }), requiredPermission: "WORKSPACE_READ" },
   { path: "/milestones", component: MilestoneListPage, requiredPermission: "MILESTONE_READ" },
   { path: "/milestones/teams", component: MilestoneEntryPage, requiredPermission: "MILESTONE_READ" },
