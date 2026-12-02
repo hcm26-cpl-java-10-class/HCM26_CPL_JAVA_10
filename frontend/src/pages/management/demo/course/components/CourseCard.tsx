@@ -154,11 +154,12 @@ export function CourseCard({
               {titleContent}
             </Link>
           )}
-          <CourseRating
-            averageRating={course.averageRating}
-            totalReviews={course.totalReviews}
-            className="mt-0.5"
-          />
+          <div className="mt-0.5 flex min-h-6 items-center">
+            <CourseRating
+              averageRating={course.averageRating}
+              totalReviews={course.totalReviews}
+            />
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">{course.instructor || "Course instructor"}</p>
         </div>
 
@@ -182,23 +183,23 @@ export function CourseCard({
 
         <div className="mt-auto flex flex-col gap-2 pt-2">
           {showDetailAction && (disableNavigation ? (
-            <Button type="button" variant="outline" className="w-full" onClick={handleSelect}>
+            <Button type="button" variant="outline" className="h-10 w-full shrink-0" onClick={handleSelect}>
               <Eye className="size-4" /> View detail
             </Button>
           ) : (
-            <Button asChild variant="outline" className="w-full"><Link to={detailPath}>
+            <Button asChild variant="outline" className="h-10 w-full shrink-0"><Link to={detailPath}>
               <Eye className="size-4" /> View detail
             </Link></Button>
           ))}
           {showEnrollmentAction && (course.enrolled && enrollmentId !== undefined ? (
             certificateToken ? (
-              <Button asChild className="flex-1 bg-green-600 text-white hover:bg-green-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-700">
+              <Button asChild className="h-10 w-full shrink-0 bg-green-600 text-white hover:bg-green-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-700">
                 <Link to={`/my-certificates/${encodeURIComponent(certificateToken)}`}>
                   <Award className="size-4" /> View certificate
                 </Link>
               </Button>
             ) : (
-              <Button asChild className="flex-1 bg-green-600 text-white hover:bg-green-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-700">
+              <Button asChild className="h-10 w-full shrink-0 bg-green-600 text-white hover:bg-green-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-700">
                 <Link to={`/enrollments/${enrollmentId}/learn`}>
                   <PlayCircle className="size-4" /> Continue learning
                 </Link>
@@ -207,7 +208,7 @@ export function CourseCard({
           ) : (
             <>
               {!course.enrolled && canEnroll && (
-                <Button className="flex-1" disabled={isEnrolling} onClick={() => onEnroll(course.id)}>
+                <Button className="h-10 w-full shrink-0" disabled={isEnrolling} onClick={() => onEnroll(course.id)}>
                   {isEnrolling ? "Enrolling..." : "Enroll"}
                 </Button>
               )}
