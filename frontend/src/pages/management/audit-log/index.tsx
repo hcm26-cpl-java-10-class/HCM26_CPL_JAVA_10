@@ -5,7 +5,7 @@ import ExcelJS from "exceljs";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { AnimatePresence, motion } from "framer-motion";
 import { SearchInput } from "@/components/datatable/toolbar/SearchInput";
-import { FilterPopover } from "@/components/datatable/toolbar/filter/FilterPopover";
+import { AuditFilterPopover } from "@/components/audit/AuditFilterPopover";
 import { Pagination } from "@/components/datatable/table/Pagination";
 import {
     AuditHistoryExplorer,
@@ -20,7 +20,6 @@ import {
 import { AuditStatsDashboard } from "./AuditStatsDashboard";
 import { useNavigate } from "react-router-dom";
 import { securityAlertApi } from "@/api/features/audit/security-alert.api";
-import type { FieldSchema } from "@/types";
 import {
     auditLogApi,
     type AuditLogDTO,
@@ -368,7 +367,9 @@ function AuditLogInspector({
                     ) : (
                         <span>Unknown object</span>
                     )}
-                    {log.entityId && <span>#{log.entityId}</span>}
+                    {log.entityId && log.entityType !== "AUTH" && (
+                        <span>#{log.entityId}</span>
+                    )}
                 </div>
 
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -382,7 +383,7 @@ function AuditLogInspector({
                         </button>
                     )}
 
-                    {log.entityId && (
+                    {log.entityId && log.entityType !== "AUTH" && (
                         <button
                             type="button"
                             onClick={onViewHistory}
@@ -888,68 +889,6 @@ export default function AuditLogPage() {
         [metaQuery.data],
     );
 
-    const auditSchema = useMemo(
-        () => ({
-            fields: [
-                {
-                    name: "action",
-                    label: "Action",
-                    type: "select",
-                    filterable: true,
-                    filterOptions: actionOptions,
-                },
-                {
-                    name: "actorName",
-                    label: "Actor Name",
-                    type: "text",
-                    filterable: true,
-                },
-                {
-                    name: "entityType",
-                    label: "Entity Type",
-                    type: "select",
-                    filterable: true,
-                    filterOptions: entityTypeOptions,
-                },
-                {
-                    name: "result",
-                    label: "Result",
-                    type: "select",
-                    filterable: true,
-                    filterOptions: [
-                        { label: "Success", value: "SUCCESS" },
-                        { label: "Failure", value: "FAILURE" },
-                    ],
-                },
-            ] as FieldSchema[],
-        }),
-        [actionOptions, entityTypeOptions],
-    );
-
-
-    const auditTableAdapter = {
-        schema: auditSchema,
-        filters,
-
-        setFilters: (
-            updater:
-                | Record<string, unknown>
-                | ((
-                previous: Record<string, unknown>,
-            ) => Record<string, unknown>),
-        ) => {
-            setFilters((previous) =>
-                typeof updater === "function" ? updater(previous) : updater,
-            );
-        },
-
-        clearFilters: () => {
-            setFilters({});
-            setPage(0);
-        },
-    };
-
-
     const [appliedFilters, setAppliedFilters] = useState<AuditLogFilter>(() => ({
         ...getDateRange("30days"),
     }));
@@ -1250,21 +1189,38 @@ export default function AuditLogPage() {
                     {/* Date range shared by Logs and Statistics */}
                     {view && (
                         <div className="flex flex-wrap items-center gap-3">
-                            <select
-                                value={period}
-                                onChange={(event) => {
-                                    setPeriod(event.target.value as Period);
-                                    setPage(0);
-                                }}
-                                className="h-9 min-w-[150px] rounded-lg border border-border bg-card px-3 text-sm text-foreground/80 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20"
+                            <div
+                                role="group"
                                 aria-label="Filter by period"
+                                className="inline-flex flex-wrap rounded-lg border border-border bg-card p-0.5 shadow-sm"
                             >
-                                <option value="7days">Last 7 days</option>
-                                <option value="30days">Last 30 days</option>
-                                <option value="thisMonth">This month</option>
-                                <option value="all">All time</option>
-                                <option value="custom">Custom range</option>
-                            </select>
+                                {(
+                                    [
+                                        ["7days", "7 days"],
+                                        ["30days", "30 days"],
+                                        ["thisMonth", "This month"],
+                                        ["all", "All time"],
+                                        ["custom", "Custom"],
+                                    ] as [Period, string][]
+                                ).map(([value, label]) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        aria-pressed={period === value}
+                                        onClick={() => {
+                                            setPeriod(value);
+                                            setPage(0);
+                                        }}
+                                        className={`h-8 rounded-md px-3 text-sm font-medium transition ${
+                                            period === value
+                                                ? "bg-indigo-600 text-white shadow-sm"
+                                                : "text-foreground/70 hover:bg-muted"
+                                        }`}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
 
                             {period === "custom" && (
                                 <div className="flex items-center gap-2">
@@ -1364,16 +1320,11 @@ export default function AuditLogPage() {
                                     </div>
 
                                     {/* 2. Filters */}
-                                    <FilterPopover
-                                        table={auditTableAdapter}
-                                        hasFilters={auditSchema.fields.some(
-                                            (field) => field.filterable,
-                                        )}
-                                        activeFilterCount={
-                                            Object.values(filters).filter(
-                                                (value) => value !== undefined && value !== "",
-                                            ).length
-                                        }
+                                    <AuditFilterPopover
+                                        filters={filters}
+                                        onChange={setFilters}
+                                        actionOptions={actionOptions}
+                                        entityTypeOptions={entityTypeOptions}
                                     />
 
                                     {/* 3. Export (same row, pushed to the right) */}
@@ -1907,8 +1858,10 @@ function AuditLogRow({
     onViewHistory: () => void;
     onViewType: () => void;
 }) {
-    const objectName = log.entityType || "Unknown object";
-    const objectId = log.entityId ? `#${log.entityId}` : "";
+    // Login / logout events point at a user session, not a record: "AUTH #1" only confused readers.
+    const isAuth = log.entityType === "AUTH";
+    const objectName = isAuth ? "Authentication" : log.entityType || "Unknown object";
+    const objectId = !isAuth && log.entityId ? `#${log.entityId}` : "";
 
     return (
         <tr
@@ -1959,7 +1912,7 @@ function AuditLogRow({
                     )}
                 </div>
 
-                {(objectId || log.entityId) && (
+                {!isAuth && (objectId || log.entityId) && (
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                         {objectId && <span>{objectId}</span>}
 
