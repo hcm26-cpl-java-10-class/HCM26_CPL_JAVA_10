@@ -21,7 +21,7 @@ export function toTeamConstraintsValues(constraints: TemplateTeamConstraints | n
     minMembers: constraints?.minMembers.toString() ?? "",
     maxMembers: constraints?.maxMembers.toString() ?? "",
     roleQuotas: {
-      pm: constraints?.roleQuotas.pm.toString() ?? "0",
+      pm: constraints?.roleQuotas.pm.toString() ?? "1",
       ba: constraints?.roleQuotas.ba.toString() ?? "0",
       dev: constraints?.roleQuotas.dev.toString() ?? "0",
       qa: constraints?.roleQuotas.qa.toString() ?? "0",
@@ -56,9 +56,18 @@ export function validateTeamConstraints(values: TeamConstraintsValues): TeamCons
       errors[`roleQuotas.${key}`] = [`${label} minimum must be a whole number of 0 or greater`];
     }
   }
+  if (values.roleQuotas.pm.trim() !== "1") errors["roleQuotas.pm"] = ["PM quota is fixed at 1"];
   const total = teamRoleTotal(values);
-  if (validMaximum && total !== null && total > Number(values.maxMembers)) {
-    errors.roleQuotas = ["Total minimum role quotas must not exceed maximum members"];
+  if (validMaximum && total !== null) {
+    if (values.allowMultiRole) {
+      for (const { key, label } of templateTeamRoles) {
+        if (Number(values.roleQuotas[key]) > Number(values.maxMembers)) {
+          errors[`roleQuotas.${key}`] = [`${label} minimum must not exceed maximum members`];
+        }
+      }
+    } else if (total > Number(values.maxMembers)) {
+      errors.roleQuotas = ["Total minimum role quotas must not exceed maximum members"];
+    }
   }
   return errors;
 }

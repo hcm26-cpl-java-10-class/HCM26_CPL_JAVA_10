@@ -1,6 +1,7 @@
 import type { BaseDTO, BaseFilter } from "@/types/common/base";
 
 export type SessionStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED";
+export type SessionContextSource = "INTERNAL" | "EXTERNAL";
 
 export interface SessionCancelDTO {
     cancelReason: string;
@@ -22,6 +23,7 @@ export interface SessionDuplicateDTO {
 
 export interface SessionDTO extends BaseDTO {
     classId?: number;
+    contextSource?: SessionContextSource | null;
     topicId?: number;
     trainerId?: number;
     teachingAssignmentId?: number;
@@ -39,6 +41,7 @@ export interface SessionDTO extends BaseDTO {
 /** Mirrors the backend SessionFilter: every field is an exact/like/range filter on the server. */
 export interface SessionFilter extends BaseFilter {
     classId?: number;
+    contextSource?: SessionContextSource;
     topicId?: number;
     trainerId?: number;
     teachingAssignmentId?: number;

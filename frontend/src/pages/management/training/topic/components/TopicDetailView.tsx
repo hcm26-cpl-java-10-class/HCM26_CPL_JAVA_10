@@ -16,9 +16,12 @@ interface TopicDetailViewProps {
   topic: TopicItem;
   onBack: () => void;
   onEdit?: (topic: TopicItem) => void;
+  onTopicUpdated?: (updated: TopicItem) => void;
+  /** Pin the top bar (back + actions) while scrolling. Default false. */
+  stickyHeader?: boolean;
 }
 
-export function TopicDetailView({ topic, onBack, onEdit }: TopicDetailViewProps) {
+export function TopicDetailView({ topic, onBack, onEdit, onTopicUpdated, stickyHeader = false }: TopicDetailViewProps) {
   const { canAccessResource } = usePermissions();
   const canUpdate = canAccessResource("SUBJECT", "UPDATE");
   const canExport = canAccessResource("SUBJECT", "READ");
@@ -51,7 +54,13 @@ export function TopicDetailView({ topic, onBack, onEdit }: TopicDetailViewProps)
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div
+        className={
+          stickyHeader
+            ? "sticky top-0 z-20 -mx-6 flex flex-wrap items-center justify-between gap-3 bg-white px-6 py-2 border-b border-gray-200"
+            : "flex flex-wrap items-center justify-between gap-3"
+        }
+      >
         <Button
           type="button"
           variant="ghost"
@@ -136,6 +145,7 @@ export function TopicDetailView({ topic, onBack, onEdit }: TopicDetailViewProps)
           onOutlineEditorOpenChange={setIsOutlineEditorOpen}
           syllabusImportOpen={isSyllabusImportOpen}
           onSyllabusImportOpenChange={setIsSyllabusImportOpen}
+          onTopicUpdated={onTopicUpdated}
         />
       </div>
     </div>

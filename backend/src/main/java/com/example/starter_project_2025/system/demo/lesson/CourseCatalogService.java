@@ -9,8 +9,8 @@ import com.example.starter_project_2025.system.demo.course.CourseRepository;
 import com.example.starter_project_2025.system.demo.course.CourseStatus;
 import com.example.starter_project_2025.system.demo.course_review.CourseReviewRepository;
 import com.example.starter_project_2025.system.demo.course_review.dto.response.CourseReviewStats;
-import com.example.starter_project_2025.system.demo.syllabus.entity.Syllabus;
-import com.example.starter_project_2025.system.demo.syllabus.entity.SyllabusStatus;
+import com.example.starter_project_2025.system.syllabus.entity.Syllabus;
+import com.example.starter_project_2025.system.syllabus.enums.SyllabusStatus;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.demo.section.Section;
@@ -42,6 +42,33 @@ public class CourseCatalogService {
     private final com.example.starter_project_2025.system.exam.core.domain.ExamRepository examRepository;
 
     public Page<CatalogCourseDTO> search(String keyword, Long categoryId, CourseLevel level, Pageable pageable, Long userId) {
+        return searchWithSpec(null, keyword, categoryId, level, pageable, userId);
+    }
+
+    /** Filters published catalog courses restricted to the given course IDs (e.g. saved bookmarks). */
+    public Page<CatalogCourseDTO> searchByIds(
+            Collection<Long> courseIds,
+            String keyword,
+            Long categoryId,
+            CourseLevel level,
+            Pageable pageable,
+            Long userId
+    ) {
+        if (courseIds == null || courseIds.isEmpty()) {
+            return Page.empty(sanitize(pageable));
+        }
+        Specification<Course> idFilter = (root, query, cb) -> root.get("id").in(courseIds);
+        return searchWithSpec(idFilter, keyword, categoryId, level, pageable, userId);
+    }
+
+    private Page<CatalogCourseDTO> searchWithSpec(
+            Specification<Course> extraSpec,
+            String keyword,
+            Long categoryId,
+            CourseLevel level,
+            Pageable pageable,
+            Long userId
+    ) {
         Pageable safePageable = sanitize(pageable);
 
         Set<Long> categoryIds = null;
@@ -53,6 +80,9 @@ public class CourseCatalogService {
         }
 
         Specification<Course> spec = buildSpec(keyword, categoryIds, level);
+        if (extraSpec != null) {
+            spec = spec.and(extraSpec);
+        }
         Page<Course> page = courseRepository.findAll(spec, safePageable);
         if (page.isEmpty()) {
             return new PageImpl<>(List.of(), safePageable, page.getTotalElements());
@@ -269,7 +299,9 @@ public class CourseCatalogService {
                 sectionItems,
                 syllabusInfo(course),
                 course.getCourseType(),
-                assessments
+                assessments,
+                course.getStatus(),
+                linkedSyllabusInfos(course)
         );
     }
 
@@ -280,6 +312,17 @@ public class CourseCatalogService {
             return null;
         }
         return new CourseDetailDTO.SyllabusInfo(s.getId(), s.getCode(), s.getName());
+    }
+
+    private static List<CourseDetailDTO.SyllabusInfo> linkedSyllabusInfos(Course course) {
+        var result = new java.util.LinkedHashMap<Long, CourseDetailDTO.SyllabusInfo>();
+        var primary = syllabusInfo(course);
+        if (primary != null) result.put(primary.id(), primary);
+        course.getAdditionalSyllabuses().stream()
+            .filter(s -> s.getStatus() == SyllabusStatus.PUBLISHED && Boolean.TRUE.equals(s.getIsActive()))
+            .sorted(java.util.Comparator.comparing(Syllabus::getId))
+            .forEach(s -> result.putIfAbsent(s.getId(), new CourseDetailDTO.SyllabusInfo(s.getId(), s.getCode(), s.getName())));
+        return List.copyOf(result.values());
     }
 
     private static List<Category> sortedCategories(Course course) {
@@ -301,7 +344,8 @@ public class CourseCatalogService {
                 lesson.getOrderIndex(),
                 !unlocked,
                 unlocked ? lesson.getContentUrl() : null,
-                unlocked ? lesson.getTextContent() : null
+                unlocked ? lesson.getTextContent() : null,
+                lesson.getSourceSyllabusTopicId()
         );
     }
 }

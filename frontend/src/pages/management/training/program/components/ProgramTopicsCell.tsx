@@ -95,6 +95,7 @@ export function ProgramTopicsCell({
               {s.durationHours ? (
                 <p className="text-purple-300 text-[10px]">
                   Duration: {s.durationHours} hours
+                  {typeof s.totalSessions === "number" ? ` · ${s.totalSessions} sessions` : ""}
                 </p>
               ) : null}
             </TooltipContent>
@@ -224,7 +225,7 @@ export function ProgramTopicsCell({
                   {s.durationHours !== undefined && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400 font-medium shrink-0 mt-0.5 bg-gray-50 dark:bg-gray-800/80 px-2 py-0.5 rounded-full border border-gray-200/60 dark:border-gray-700">
                       <Clock className="size-3 text-gray-400" />
-                      {s.durationHours}h
+                      {s.durationHours}h{typeof s.totalSessions === "number" ? ` · ${s.totalSessions}s` : ""}
                     </span>
                   )}
                 </div>

@@ -74,6 +74,7 @@ export const sessionApi = Object.assign({}, base, {
         for (let page = 0; ; page += 1) {
             const params = new URLSearchParams({
                 classId: String(classId),
+                contextSource: "INTERNAL",
                 page: String(page),
                 size: String(CLASS_SESSIONS_PAGE_SIZE),
             });

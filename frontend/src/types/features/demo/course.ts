@@ -102,6 +102,8 @@ export interface CourseDetailLesson {
   locked: boolean;
   contentUrl?: string | null;
   textContent?: string | null;
+  /** Stable source Topic ID for Lessons created from Syllabus. */
+  sourceTopicId?: number | null;
 }
 
 export interface CourseDetailSection {
@@ -119,7 +121,9 @@ export interface CourseDetailAssessment {
 export interface CourseDetail {
   assessments?: CourseDetailAssessment[];
   courseType?: CourseType;
+  status?: CourseStatus;
   syllabus?: { id: number; code: string; name: string } | null;
+  linkedSyllabuses?: { id: number; code: string; name: string }[];
   id: number;
   name: string;
   description?: string | null;

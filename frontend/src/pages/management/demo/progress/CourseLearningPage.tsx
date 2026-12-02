@@ -24,11 +24,14 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { LessonPreview } from "../lesson/components/LessonPreview";
+import { LessonPreview, requiresMediaCompletion } from "../lesson/components/LessonPreview";
 import { LessonQnA } from "../lesson/components/LessonQnA";
+import { AiTutorPanel } from "../lesson/components/AiTutorPanel";
 import { LessonReportDialog } from "../lesson/components/LessonReportDialog";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useStudyTimeTracker } from "@/hooks/useStudyTimeTracker";
+import { useLessonCompletionGate } from "@/hooks/useLessonCompletionGate";
+import { ADMIN_ROLE, normalizeRole } from "@/utils/rbac.utils";
 import { AssessmentIndicator, lessonOutcome, LessonProgressSidebar } from "./LessonProgressSidebar";
 import { useAdminStudentPreview } from "@/pages/student/useAdminStudentPreview";
 import { CourseReviewPrompt } from "../course_review/components/CourseReviewPrompt";
@@ -54,7 +57,9 @@ export function CourseLearningPage() {
   const [answerDraft, setAnswerDraft] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
 
-  const { hasPermission } = usePermissions();
+  const { hasPermission, activeRole } = usePermissions();
+  // ADMIN dùng nút hoàn thành bình thường; teacher/student (kể cả admin đang xem thử như student) phải đạt điều kiện.
+  const isAdmin = normalizeRole(activeRole) === ADMIN_ROLE;
   const canReport = hasPermission("LESSON_REPORT_CREATE");
 
   const progressQuery = useQuery({
@@ -154,6 +159,12 @@ export function CourseLearningPage() {
   const currentLesson = progressQuery.data?.lessons.find(
       (lesson) => lesson.lessonId === activeLessonId
   );
+
+  const completionGate = useLessonCompletionGate({
+    lessonId: activeLessonId,
+    requiresMedia: currentLesson ? requiresMediaCompletion(currentLesson) : false,
+    bypass: isAdmin,
+  });
 
   const currentLessonExams = (examsQuery.data ?? []).filter(
       (exam) => exam.lessonId === activeLessonId
@@ -335,7 +346,12 @@ export function CourseLearningPage() {
                       <div className="mt-3">
                         {["QUIZ", "EXAM", "ASSIGNMENT"].includes(currentLesson.contentType)
                           ? <div role="status" className="rounded-xl border p-5"><h1 className="text-xl font-semibold">{currentLesson.title}</h1><p>No linked assessment is currently available.</p></div>
-                          : <LessonPreview lesson={currentLesson} restrictSeeking />}
+                          : <LessonPreview
+                              key={`preview-${currentLesson.lessonId}`}
+                              lesson={currentLesson}
+                              restrictSeeking
+                              onMediaEnded={isAdmin ? undefined : completionGate.markMediaEnded}
+                            />}
 
                         {canReport && (
                             <div className="mt-3 flex justify-end">
@@ -422,6 +438,7 @@ export function CourseLearningPage() {
                                 disabled={
                                     currentLesson.completed ||
                                     ["QUIZ", "EXAM", "ASSIGNMENT"].includes(currentLesson.contentType) ||
+                                    !completionGate.canComplete ||
                                     updateMutation.isPending
                                 }
                                 onClick={() =>
@@ -437,7 +454,12 @@ export function CourseLearningPage() {
                                   ? "Lesson completed"
                                   : updateMutation.isPending
                                       ? "Saving..."
-                                      : ["QUIZ", "EXAM", "ASSIGNMENT"].includes(currentLesson.contentType) ? "Completes after graded results are published" : "Mark lesson complete"}
+                                      : ["QUIZ", "EXAM", "ASSIGNMENT"].includes(currentLesson.contentType) ? "Completes after graded results are published"
+                                      : completionGate.waitingForMedia
+                                          ? `Finish the ${currentLesson.contentType === "AUDIO" ? "audio" : "video"} to complete`
+                                          : !completionGate.canComplete
+                                              ? <>Available in <span className="no-translate tabular-nums">{completionGate.secondsLeft}s</span></>
+                                              : "Mark lesson complete"}
                             </Button></>}
 
                             <Button
@@ -486,6 +508,17 @@ export function CourseLearningPage() {
                               </Button>
                             </section>
                         ))}
+
+                        {/* AI Tutor: not offered on graded lessons, nor in the admin student preview (no enrollment) */}
+                        {!isAdminStudentPreview &&
+                            !["QUIZ", "EXAM", "ASSIGNMENT"].includes(currentLesson.contentType) && (
+                            <AiTutorPanel
+                                key={`tutor-${currentLesson.lessonId}`}
+                                enrollmentId={enrollmentId}
+                                lessonId={currentLesson.lessonId}
+                                className="mt-4"
+                            />
+                        )}
 
                         {/* Questions & Answers */}
                         <LessonQnA

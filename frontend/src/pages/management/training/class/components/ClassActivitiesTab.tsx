@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { ClassHistory } from "./ClassHistory";
 
 export function ClassActivitiesTab({ classItem }: { classItem: ExternalClass }) {
     const classId = String(classItem.id);
@@ -31,6 +32,7 @@ export function ClassActivitiesTab({ classItem }: { classItem: ExternalClass }) 
         const baseList: ClassActivity[] = Array.isArray(serverActivities) ? serverActivities : [];
 
         return baseList.filter((item) => {
+            if (item.systemAudit) return false;
             if (item.type === "comment" && !showComments) return false;
             if (item.type === "history" && !showHistory) return false;
             return true;
@@ -48,11 +50,11 @@ export function ClassActivitiesTab({ classItem }: { classItem: ExternalClass }) 
             {
                 onSuccess: () => {
                     setNewComment("");
-                    toast.success("Đã gửi bình luận vào H2 thành công!");
+                    toast.success("Đã gửi bình luận.");
                     refetch();
                 },
                 onError: () => {
-                    toast.error("Không thể lưu bình luận vào H2!");
+                    toast.error("Không thể lưu bình luận. Vui lòng thử lại.");
                 },
             }
         );
@@ -60,23 +62,24 @@ export function ClassActivitiesTab({ classItem }: { classItem: ExternalClass }) 
 
     return (
         <div className="space-y-6">
+            {showHistory && <ClassHistory classId={classItem.id} />}
             {/* Top filter: 3.2 Lọc nhật ký theo Comments và History */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
                 <div className="flex items-center gap-6 text-sm">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">Show:</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">Hiển thị:</span>
                     <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 select-none">
                         <Checkbox
                             checked={showComments}
                             onCheckedChange={(checked) => setShowComments(Boolean(checked))}
                         />
-                        <span>Comments</span>
+                        <span>Bình luận</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 select-none">
                         <Checkbox
                             checked={showHistory}
                             onCheckedChange={(checked) => setShowHistory(Boolean(checked))}
                         />
-                        <span>History</span>
+                        <span>Lịch sử</span>
                     </label>
                 </div>
             </div>
@@ -169,7 +172,7 @@ export function ClassActivitiesTab({ classItem }: { classItem: ExternalClass }) 
                     asChild
                     className="text-xs"
                 >
-                    <Link to="/classes">Back to Class List</Link>
+                    <Link to="/classes">Về danh sách lớp</Link>
                 </Button>
 
                 <Button
@@ -178,7 +181,7 @@ export function ClassActivitiesTab({ classItem }: { classItem: ExternalClass }) 
                     onClick={() => toast.success("Đã đồng bộ nhật ký hoạt động mới nhất.")}
                     className="bg-[#5944d3] hover:bg-[#4b39b5] text-white text-xs px-5 shadow-sm"
                 >
-                    Save changes
+                    Lưu thay đổi
                 </Button>
             </div>
         </div>

@@ -161,6 +161,7 @@ export function ProgramDetailModal({
                       <th className="text-left px-3 py-2.5 text-xs font-semibold text-gray-500 w-10">No.</th>
                       <th className="text-left px-3 py-2.5 text-xs font-semibold text-gray-500 w-32">Topic Code - Version</th>
                       <th className="text-left px-3 py-2.5 text-xs font-semibold text-gray-500">Topic Name</th>
+                      <th className="text-center px-3 py-2.5 text-xs font-semibold text-gray-500 w-24">Total Sessions</th>
                       <th className="text-right px-3 py-2.5 text-xs font-semibold text-gray-500 w-20">Training Time</th>
                       <th className="w-10"></th>
                     </tr>
@@ -168,7 +169,7 @@ export function ProgramDetailModal({
                   <tbody className="divide-y divide-gray-50">
                     {subjects.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="text-center py-8 text-gray-400 text-xs">
+                        <td colSpan={6} className="text-center py-8 text-gray-400 text-xs">
                           No topics assigned
                         </td>
                       </tr>
@@ -182,6 +183,12 @@ export function ProgramDetailModal({
                             </span>
                           </td>
                           <td className="px-3 py-2 text-gray-700 text-xs">{s.name}</td>
+                          <td
+                            className="px-3 py-2 text-center text-gray-700 text-xs font-mono"
+                            title={(s.totalSessions ?? 0) > 0 ? `${s.totalSessions} sessions` : "No schedule matrix configured"}
+                          >
+                            {s.totalSessions ?? 0}
+                          </td>
                           <td className="px-3 py-2 text-right text-gray-700 text-xs font-medium">
                             {s.durationHours ? `${s.durationHours}h` : "—"}
                           </td>

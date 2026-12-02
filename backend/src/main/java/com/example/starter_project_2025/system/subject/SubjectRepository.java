@@ -52,4 +52,16 @@ public interface SubjectRepository extends BaseCrudRepository<Subject, Long> {
     boolean existsByIdAndIsActiveTrue(Long id);
 
     List<Subject> findByIdInAndIsActiveTrue(java.util.Collection<Long> ids);
+
+    boolean existsByTechnicalGroupIgnoreCase(String technicalGroup);
+
+    List<Subject> findByTechnicalGroupIgnoreCase(String technicalGroup);
+
+    @Query("""
+            select lower(trim(s.technicalGroup)), count(s)
+            from Subject s
+            where s.technicalGroup is not null and trim(s.technicalGroup) <> ''
+            group by lower(trim(s.technicalGroup))
+            """)
+    List<Object[]> countGroupedByTechnicalGroup();
 }

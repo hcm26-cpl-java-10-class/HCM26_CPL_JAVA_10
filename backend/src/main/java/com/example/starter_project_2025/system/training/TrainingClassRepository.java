@@ -13,11 +13,17 @@ public interface TrainingClassRepository extends JpaRepository<TrainingClass, Lo
     Optional<TrainingClass> findByIdAndIsActiveTrue(Long id);
     boolean existsByIdAndIsActiveTrue(Long id);
     boolean existsByCodeIgnoreCaseAndIdNot(String code, Long id);
-    @Query("select distinct c.program from TrainingOperationClass c where c.isActive = true and c.program is not null order by c.program")
-    List<String> findPrograms();
+    @Query("select c.code from TrainingOperationClass c where upper(c.code) like :pattern escape '!'")
+    List<String> findCodeCandidates(@Param("pattern") String pattern);
+    @Query("select distinct c.program from TrainingOperationClass c where c.isActive = :active and c.program is not null order by c.program")
+    List<String> findPrograms(@Param("active") boolean active);
+    default List<String> findPrograms() { return findPrograms(true); }
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from TrainingOperationClass c where c.id = :id and c.isActive = true")
     Optional<TrainingClass> findForUpdate(@Param("id") Long id);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from TrainingOperationClass c where c.id = :id")
+    Optional<TrainingClass> findAnyForUpdate(@Param("id") Long id);
 
     interface Statistics {
         long getTotalClasses();

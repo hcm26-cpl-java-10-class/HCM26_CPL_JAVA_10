@@ -102,6 +102,10 @@ public class SecurityConfig {
                     auth.requestMatchers(EndpointRequest.toAnyEndpoint()).hasRole("ADMIN");
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-audio/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-documents/**").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/certificates/verify/**").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/certificates/qr/**").permitAll();
+                    // SY-03: GitHub calls this without a JWT; every request is authenticated by its HMAC signature.
+                    auth.requestMatchers(HttpMethod.POST, "/api/webhooks/github").permitAll();
                     auth.anyRequest().authenticated();
                 })
                 .exceptionHandling(ex -> ex

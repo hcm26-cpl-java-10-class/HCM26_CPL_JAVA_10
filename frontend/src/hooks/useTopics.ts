@@ -85,14 +85,22 @@ export function useTopicMutations() {
   const saveTopicSyllabus = useMutation({
     mutationFn: ({ id, payload }: { id: number | string; payload: TopicSyllabusDto }) =>
       topicApi.saveSyllabus(id, payload),
-    onSuccess: (_, variables) =>
-      queryClient.invalidateQueries({ queryKey: topicKeys.syllabus(variables.id) }),
+    onSuccess: async (_, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: topicKeys.syllabus(variables.id) }),
+        queryClient.invalidateQueries({ queryKey: topicKeys.all }),
+      ]);
+    },
   });
 
   const resetTopicSyllabus = useMutation({
     mutationFn: (id: number | string) => topicApi.resetSyllabus(id),
-    onSuccess: (_, id) =>
-      queryClient.invalidateQueries({ queryKey: topicKeys.syllabus(id) }),
+    onSuccess: async (_, id) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: topicKeys.syllabus(id) }),
+        queryClient.invalidateQueries({ queryKey: topicKeys.all }),
+      ]);
+    },
   });
 
   return {

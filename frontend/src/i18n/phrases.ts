@@ -66,6 +66,7 @@ Topic Mark Gradebook | Sổ điểm theo chủ đề
 Topics & Syllabus | Chủ đề & Giáo trình
 Topics | Chủ đề
 Training Calendar | Lịch đào tạo
+Calendar | Lịch đào tạo
 Training Programs | Chương trình đào tạo
 Trainers | Giảng viên
 Trainer | Giảng viên
@@ -436,6 +437,9 @@ Use template | Dùng mẫu
 Link Existing Course | Liên kết khóa học có sẵn
 Manage rubrics | Quản lý rubric
 Mark as completed | Đánh dấu hoàn thành
+Finish the video to complete | Xem hết video để hoàn thành
+Available in | Có thể bấm sau
+Finish the audio to complete | Nghe hết audio để hoàn thành
 Reschedule | Lên lịch lại
 Cancel session | Hủy buổi học
 Submit artifact | Nộp sản phẩm

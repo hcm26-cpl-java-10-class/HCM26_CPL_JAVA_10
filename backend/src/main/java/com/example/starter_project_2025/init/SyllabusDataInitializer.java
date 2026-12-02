@@ -1,14 +1,17 @@
 
 package com.example.starter_project_2025.init;
 
+import com.example.starter_project_2025.system.syllabus.dto.request.SyllabusCloRequests;
+import com.example.starter_project_2025.system.syllabus.dto.request.SyllabusMaterialRequests;
+import com.example.starter_project_2025.system.syllabus.dto.request.SyllabusRequests;
+
 import com.example.starter_project_2025.config.startup.StartupMutation;
 
-import com.example.starter_project_2025.system.demo.syllabus.dto.SyllabusModels;
-import com.example.starter_project_2025.system.demo.syllabus.repository.SyllabusRepository;
-import com.example.starter_project_2025.system.demo.syllabus.service.SyllabusCloService;
-import com.example.starter_project_2025.system.demo.syllabus.service.SyllabusMaterialService;
-import com.example.starter_project_2025.system.demo.syllabus.service.SyllabusService;
-import com.example.starter_project_2025.system.demo.syllabus.service.SyllabusWorkflowService;
+import com.example.starter_project_2025.system.syllabus.repository.SyllabusRepository;
+import com.example.starter_project_2025.system.syllabus.service.SyllabusCloService;
+import com.example.starter_project_2025.system.syllabus.service.SyllabusMaterialService;
+import com.example.starter_project_2025.system.syllabus.service.SyllabusService;
+import com.example.starter_project_2025.system.syllabus.service.SyllabusWorkflowService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -251,7 +254,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
         }
 
         long id = syllabusService.create(
-                new SyllabusModels.SyllabusInput(
+                new SyllabusRequests.SyllabusInput(
                         code,
                         name,
                         description
@@ -261,7 +264,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
         // Complete General Information
         syllabusService.updateInformation(
                 id,
-                new SyllabusModels.InformationInput(
+                new SyllabusRequests.InformationInput(
                         code,
                         name,
                         description,
@@ -278,7 +281,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
         for (String outcome : outcomes) {
             cloService.create(
                     id,
-                    new SyllabusCloService.CloInput(outcome)
+                    new SyllabusCloRequests.CloInput(outcome)
             );
         }
 
@@ -290,7 +293,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
 
             var detail = syllabusService.createSection(
                     id,
-                    new SyllabusModels.SectionInput(
+                    new SyllabusRequests.SectionInput(
                             chapter.title(),
                             i + 1,
                             chapter.mission()
@@ -308,7 +311,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
             var afterFirstTopic = syllabusService.createTopic(
                     id,
                     sectionId,
-                    new SyllabusModels.TopicInput(
+                    new SyllabusRequests.TopicInput(
                             chapter.topicA(),
                             1
                     )
@@ -335,7 +338,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
             syllabusService.createTopic(
                     id,
                     sectionId,
-                    new SyllabusModels.TopicInput(
+                    new SyllabusRequests.TopicInput(
                             chapter.topicB(),
                             2
                     )
@@ -345,7 +348,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
         // General Learning Material
         materialService.create(
                 id,
-                new SyllabusMaterialService.MaterialInput(
+                new SyllabusMaterialRequests.MaterialInput(
                         "Official reference for " + name,
                         "LINK",
                         referenceUrl,
@@ -360,7 +363,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
         // Topic-specific Learning Material
         materialService.create(
                 id,
-                new SyllabusMaterialService.MaterialInput(
+                new SyllabusMaterialRequests.MaterialInput(
                         "Learning resource for the first topic",
                         topicResourceType,
                         topicResourceUrl,
@@ -405,7 +408,7 @@ public class SyllabusDataInitializer implements CommandLineRunner {
         }
 
         long id = syllabusService.create(
-                new SyllabusModels.SyllabusInput(
+                new SyllabusRequests.SyllabusInput(
                         code,
                         "Software Testing Principles",
                         "Draft syllabus for experimenting with missing requirements and editing."
@@ -414,14 +417,14 @@ public class SyllabusDataInitializer implements CommandLineRunner {
 
         cloService.create(
                 id,
-                new SyllabusCloService.CloInput(
+                new SyllabusCloRequests.CloInput(
                         "Identify common software testing levels, techniques, and objectives."
                 )
         );
 
         syllabusService.createSection(
                 id,
-                new SyllabusModels.SectionInput(
+                new SyllabusRequests.SectionInput(
                         "Testing Fundamentals",
                         1,
                         ""

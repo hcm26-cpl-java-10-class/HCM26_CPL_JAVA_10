@@ -86,6 +86,7 @@ function AppRoutes() {
                             <ProtectedRoute
                                 requiredPermission={route.requiredPermission}
                                 requiredPermissions={route.requiredPermissions}
+                                requireAll={route.requireAll}
                             >
                                 <Component />
                             </ProtectedRoute>

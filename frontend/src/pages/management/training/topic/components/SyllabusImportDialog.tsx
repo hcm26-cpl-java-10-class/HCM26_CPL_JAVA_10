@@ -31,8 +31,8 @@ import {
   type ParsedSyllabus,
 } from "./syllabusParser";
 import {
-  saveTopicSyllabusPackage,
-  saveCustomAssessmentScheme,
+  resetCustomAssessmentScheme,
+  resetTopicSyllabusPackage,
   type TopicSyllabusPackage,
 } from "./topicSyllabusData";
 
@@ -218,21 +218,13 @@ export function SyllabusImportDialog({
             ? parsed.assessmentScheme
             : null,
       });
-      await queryClient.invalidateQueries({ queryKey: topicKeys.syllabus(resolvedTopic.id) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: topicKeys.syllabus(resolvedTopic.id) }),
+        queryClient.invalidateQueries({ queryKey: topicKeys.all }),
+      ]);
 
-      saveTopicSyllabusPackage(resolvedTopic.id, pkg.chapters, resolvedTopic);
-      if (resolvedTopic.code) {
-        saveTopicSyllabusPackage(resolvedTopic.code, pkg.chapters, resolvedTopic);
-      }
-
-      if (parsed.assessmentScheme && parsed.assessmentScheme.length > 0) {
-        saveCustomAssessmentScheme(
-          resolvedTopic.id,
-          parsed.assessmentScheme,
-          passScore,
-          resolvedTopic.code
-        );
-      }
+      resetTopicSyllabusPackage(resolvedTopic.id, resolvedTopic.code);
+      resetCustomAssessmentScheme(resolvedTopic.id, resolvedTopic.code);
 
       toast.success(
         `Successfully imported syllabus & schedule detail for "${resolvedTopic.name}"!`

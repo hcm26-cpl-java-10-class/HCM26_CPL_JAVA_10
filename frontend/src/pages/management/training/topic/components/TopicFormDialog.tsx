@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -23,11 +23,11 @@ import {
 } from "@/components/ui/select";
 import {
   TECHNICAL_GROUP_OPTIONS,
-  TECHNICAL_GROUP_VALUES,
   topicFormSchema,
   type TopicFormInput,
   type TopicFormValues,
 } from "@/schemas/topic.schema";
+import { useActiveTechnicalGroups } from "@/hooks/useTechnicalGroups";
 import { useTopicMutations } from "@/hooks/useTopics";
 import { describeApiError } from "@/utils/api-error.utils";
 
@@ -92,6 +92,24 @@ export function TopicFormDialog({
     }
   }, [open, editingTopic, reset]);
 
+  const { data: activeGroups = [] } = useActiveTechnicalGroups(open);
+
+  const groupOptions = useMemo(() => {
+    if (activeGroups.length > 0) {
+      const seen = new Set<string>();
+      const opts: Array<{ value: string; label: string }> = [];
+      for (const g of activeGroups) {
+        const name = (g.name || "").trim();
+        if (name && !seen.has(name.toLowerCase())) {
+          seen.add(name.toLowerCase());
+          opts.push({ value: name, label: name });
+        }
+      }
+      if (opts.length > 0) return opts;
+    }
+    return TECHNICAL_GROUP_OPTIONS;
+  }, [activeGroups]);
+
   const [watchedCode, watchedVersion, watchedName, watchedDescription, watchedGroup] = useWatch({
     control,
     name: ["code", "version", "name", "description", "technicalGroup"],
@@ -104,7 +122,7 @@ export function TopicFormDialog({
   const currentGroup = watchedGroup || "";
   const isCustomGroup =
     currentGroup !== "" &&
-    !(TECHNICAL_GROUP_VALUES as readonly string[]).includes(currentGroup);
+    !groupOptions.some((opt) => opt.value === currentGroup);
 
   const onSubmit = async (values: TopicFormValues) => {
     try {
@@ -246,7 +264,7 @@ export function TopicFormDialog({
                         <SelectValue placeholder="Select group..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {TECHNICAL_GROUP_OPTIONS.map((opt) => (
+                        {groupOptions.map((opt) => (
                           <SelectItem key={opt.value} value={opt.value}>
                             {opt.label}
                           </SelectItem>
