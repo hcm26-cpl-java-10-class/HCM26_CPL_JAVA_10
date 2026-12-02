@@ -43,12 +43,14 @@ function Field({
   label,
   required,
   errors,
+  hint,
   children,
 }: {
   id: string;
   label: string;
   required?: boolean;
   errors?: string[];
+  hint?: string;
   children: ReactNode;
 }) {
   return (
@@ -58,6 +60,7 @@ function Field({
         {required && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
       {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       <FieldError errors={errors} />
     </div>
   );
@@ -81,19 +84,20 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
     onSubmit();
   };
 
-  const text = (key: keyof UserFormValues, id: string, placeholder?: string, type = "text") => (
+  const text = (key: keyof UserFormValues, id: string, placeholder?: string, type = "text", maxLength?: number) => (
     <Input
       id={id}
       type={type}
       value={values[key] as string}
       placeholder={placeholder}
+      maxLength={maxLength}
       className={errCls(errors[key])}
       onChange={(e) => onChange(key, e.target.value as never)}
     />
   );
 
   const generalHasError = (
-    ["firstName", "lastName", "dateOfBirth", "username", "email", "employeeCode", "phone", "password", "confirmPassword", "departmentIds", "status", "description"] as const
+    ["firstName", "lastName", "dateOfBirth", "gender", "username", "email", "employeeCode", "phone", "password", "confirmPassword", "departmentIds", "status", "description"] as const
   ).some((k) => errors[k]?.length);
   const authHasError = !!errors.roleIds?.length;
 
@@ -120,17 +124,29 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
             <Field id="user-dateOfBirth" label="Ngày sinh" required={mode === "create"} errors={errors.dateOfBirth}>
               {text("dateOfBirth", "user-dateOfBirth", undefined, "date")}
             </Field>
-            <Field id="user-username" label="Username" required errors={errors.username}>
-              {text("username", "user-username", "an.nv")}
+            <Field id="user-gender" label="Giới tính" required={mode === "create"} errors={errors.gender}>
+              <Select value={values.gender} onValueChange={(v) => onChange("gender", v)}>
+                <SelectTrigger id="user-gender" className={`w-full ${errCls(errors.gender)}`}>
+                  <SelectValue placeholder="Chọn giới tính..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="MALE">Nam</SelectItem>
+                  <SelectItem value="FEMALE">Nữ</SelectItem>
+                  <SelectItem value="OTHER">Khác</SelectItem>
+                </SelectContent>
+              </Select>
             </Field>
-            <Field id="user-employeeCode" label="Mã nhân viên" required errors={errors.employeeCode}>
-              {text("employeeCode", "user-employeeCode", "NV0001")}
+            <Field id="user-username" label="Username" required errors={errors.username} hint="3–50 ký tự; chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.">
+              {text("username", "user-username", "an.nv", "text", 50)}
+            </Field>
+            <Field id="user-employeeCode" label="Mã nhân viên" required errors={errors.employeeCode} hint="Tối đa 50 ký tự.">
+              {text("employeeCode", "user-employeeCode", "NV0001", "text", 50)}
             </Field>
             <Field id="user-email" label="Email" required errors={errors.email}>
               {text("email", "user-email", "an.nv@company.com", "email")}
             </Field>
-            <Field id="user-phone" label="Số điện thoại" errors={errors.phone}>
-              {text("phone", "user-phone", "0901234567", "tel")}
+            <Field id="user-phone" label="Số điện thoại" errors={errors.phone} hint="Tối đa 30 ký tự.">
+              {text("phone", "user-phone", "0901234567", "tel", 30)}
             </Field>
             {mode === "create" ? (
               <div className="self-center text-sm text-muted-foreground">
@@ -170,10 +186,11 @@ export function UserForm({ mode, values, errors, submitting, onChange, onSubmit,
               onChange={(v) => onChange("departmentIds", v)}
             />
           </div>
-          <Field id="user-description" label="Mô tả" errors={errors.description}>
+          <Field id="user-description" label="Mô tả" errors={errors.description} hint="Tối đa 500 ký tự.">
             <Textarea
               id="user-description"
               rows={4}
+              maxLength={500}
               value={values.description}
               placeholder="Ghi chú về người dùng"
               onChange={(e) => onChange("description", e.target.value)}
