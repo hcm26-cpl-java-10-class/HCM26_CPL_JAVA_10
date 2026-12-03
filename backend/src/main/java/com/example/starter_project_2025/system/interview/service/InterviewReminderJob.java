@@ -76,7 +76,7 @@ public class InterviewReminderJob {
                             "Mock interview reminder",
                             "Your mock interview is scheduled for " + localStart
                                     + " (" + interview.getTimeZone() + ").",
-                            "/interviews");
+                            "/mock-interviews");
                     continue;
                 }
 
@@ -98,7 +98,7 @@ public class InterviewReminderJob {
                             "Mock interview reminder",
                             "Your mock interview is scheduled for " + localStart
                                     + " (" + interview.getTimeZone() + ").",
-                            "/interviews");
+                            "/mock-interviews");
                 }
             } catch (RuntimeException failure) {
                 log.warn("Unable to enqueue reminder for mock interview {}", interview.getId(), failure);

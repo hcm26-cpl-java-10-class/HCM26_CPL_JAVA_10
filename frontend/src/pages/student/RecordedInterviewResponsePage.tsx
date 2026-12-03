@@ -59,7 +59,7 @@ export default function RecordedInterviewResponsePage() {
   const focusPauseRef = useRef(false);
   const transcriptRequestIdRef = useRef(0);
   const data = query.data as RecordedInterviewPublic | undefined;
-  const backPath = internalId != null ? "/interviews" : "/";
+  const backPath = internalId != null ? "/mock-interviews" : "/";
   const backLabel = internalId != null ? "Back to my interviews" : "Back to home";
 
   async function generateTranscriptPreview() {

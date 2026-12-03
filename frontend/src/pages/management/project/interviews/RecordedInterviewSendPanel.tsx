@@ -223,10 +223,10 @@ export function RecordedInterviewSendPanel() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button size="sm" variant="ghost" className="-ml-2 transition-transform duration-200 hover:-translate-x-0.5 motion-reduce:transition-none" asChild>
-            <Link to="/interviews"><ArrowLeft className="mr-2 size-4" />Back to interviews</Link>
+            <Link to="/mock-interviews"><ArrowLeft className="mr-2 size-4" />Back to interviews</Link>
           </Button>
           <Button size="sm" variant="outline" className="transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm motion-reduce:transition-none" asChild>
-            <Link to="/interviews/recordings"><Users className="mr-2 size-4" />View invitations</Link>
+            <Link to="/mock-interviews/recordings"><Users className="mr-2 size-4" />View invitations</Link>
           </Button>
         </div>
         <div className="flex items-start gap-3">

@@ -121,7 +121,7 @@ export default function RecordedInterviewManagementPage() {
       setCancelTarget(null);
       if (selectedId === id) {
         setVideo(null);
-        navigate("/interviews/recordings");
+        navigate("/mock-interviews/recordings");
       }
       toast.success("Invitation cancelled", {
         description: "The student can no longer open this invitation. You can archive it from the list.",
@@ -141,7 +141,7 @@ export default function RecordedInterviewManagementPage() {
       setArchiveTarget(null);
       if (selectedId === id) {
         setVideo(null);
-        navigate("/interviews/recordings");
+        navigate("/mock-interviews/recordings");
       }
       toast.success("Invitation archived", {
         description: "It is hidden from the active list. You can find it in Archived invitations.",
@@ -215,7 +215,7 @@ export default function RecordedInterviewManagementPage() {
 
   function openReview(id: number) {
     setVideo(null);
-    navigate(`/interviews/recordings/${id}`);
+    navigate(`/mock-interviews/recordings/${id}`);
   }
 
   function invitationActions(row: RecordedInterviewInvitation) {
@@ -259,7 +259,7 @@ export default function RecordedInterviewManagementPage() {
     <MainLayout pathName={{ interviews: "Mock Interviews", recordings: "Recorded interviews" }}>
       <main className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6">
         {invitationIdParam == null && <>
-        <Button variant="ghost" className="-ml-3 transition-transform duration-200 hover:-translate-x-0.5 motion-reduce:transition-none" asChild><Link to="/interviews"><ArrowLeft className="mr-2 size-4" />Back to Mock Interviews</Link></Button>
+        <Button variant="ghost" className="-ml-3 transition-transform duration-200 hover:-translate-x-0.5 motion-reduce:transition-none" asChild><Link to="/mock-interviews"><ArrowLeft className="mr-2 size-4" />Back to Mock Interviews</Link></Button>
         <header className="relative isolate overflow-hidden rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-800 via-slate-950 to-black px-5 py-6 text-white shadow-sm animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none sm:px-8 sm:py-8">
           <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-20 size-64 rounded-full border border-white/10" />
           <div className="relative flex flex-col justify-between gap-5 md:flex-row md:items-end">
@@ -273,7 +273,7 @@ export default function RecordedInterviewManagementPage() {
               </div>
             </div>
             <Button asChild variant="secondary" className="relative w-full rounded-xl font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none md:w-auto">
-              <Link to="/interviews"><Plus className="mr-2 size-4" />Create invitation</Link>
+              <Link to="/mock-interviews"><Plus className="mr-2 size-4" />Create invitation</Link>
             </Button>
           </div>
         </header>
@@ -332,7 +332,7 @@ export default function RecordedInterviewManagementPage() {
             {invitationsQuery.isPending ? <div role="status" className="flex items-center justify-center gap-3 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-5 animate-spin" /><span>Loading invitations…</span></div> : invitationsQuery.isError ? <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-8 text-center"><p className="font-medium">Could not load recorded interviews.</p><p className="text-sm text-muted-foreground">Check your connection and try again.</p><Button variant="outline" onClick={() => void invitationsQuery.refetch()}>Retry</Button></div> : rows.length === 0 ? <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed px-5 py-12 text-center animate-in fade-in zoom-in-95 duration-200 motion-reduce:animate-none">
               <span className="grid size-12 place-items-center rounded-2xl border bg-slate-100 dark:border-slate-700 dark:bg-slate-900"><CalendarClock className="size-5" /></span>
               <div><p className="font-semibold">{archivedView ? "No archived invitations" : "No recorded invitations yet"}</p><p className="mt-1 max-w-md text-sm text-muted-foreground">{archivedView ? "Cancelled or expired invitations you archive will appear here." : "Create an invitation to select questions, choose students, and start collecting video answers."}</p></div>
-              {!archivedView && <Button asChild className="mt-1 rounded-xl transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm motion-reduce:transition-none"><Link to="/interviews"><Plus className="mr-2 size-4" />Create first invitation</Link></Button>}
+              {!archivedView && <Button asChild className="mt-1 rounded-xl transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm motion-reduce:transition-none"><Link to="/mock-interviews"><Plus className="mr-2 size-4" />Create first invitation</Link></Button>}
             </div> : (
               <>
                 <div className="grid gap-3 rounded-xl border bg-slate-50/60 p-3 dark:bg-slate-900/30 sm:grid-cols-[minmax(0,1fr)_220px] sm:p-4">
@@ -435,7 +435,7 @@ export default function RecordedInterviewManagementPage() {
 
         {invitationIdParam != null && (
           <>
-            <Button variant="ghost" className="-ml-3" asChild><Link to="/interviews/recordings"><ArrowLeft className="mr-2 size-4" />Back to recorded interviews</Link></Button>
+            <Button variant="ghost" className="-ml-3" asChild><Link to="/mock-interviews/recordings"><ArrowLeft className="mr-2 size-4" />Back to recorded interviews</Link></Button>
             {selectedId == null ? (
               <Card><CardContent className="p-6" role="alert">Invalid recorded interview ID.</CardContent></Card>
             ) : invitationsQuery.isPending ? (

@@ -141,7 +141,7 @@ function MockInterviewsContent() {
               <MockInterviewLanguageSwitcher />
               {!studentView && (canManage || canScore) && (
                 <Button asChild variant="outline" className="rounded-xl border-slate-600 bg-slate-900/60 text-slate-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-800 hover:text-white hover:shadow-md motion-reduce:transition-none">
-                  <Link to="/interviews/recordings">Manage recorded invitations</Link>
+                  <Link to="/mock-interviews/recordings">Manage recorded invitations</Link>
                 </Button>
               )}
               {!studentView && (canManage || canScore) && (
@@ -198,7 +198,7 @@ function MockInterviewsContent() {
                         </Badge>
                       )}
                       <Button asChild size="sm" variant="outline" className="rounded-lg transition-all duration-150 hover:-translate-y-0.5 motion-reduce:transition-none">
-                        <Link to="/interviews/recordings">{t("Manage invitations")}</Link>
+                        <Link to="/mock-interviews/recordings">{t("Manage invitations")}</Link>
                       </Button>
                     </div>
                   </div>
@@ -295,7 +295,7 @@ function MockInterviewsContent() {
                               </div>
                             </div>
                             {canOpen && <Button size="sm" variant="outline" asChild>
-                              <Link to={`/student/interviews/recorded/${item.id}`}>
+                              <Link to={`/student/mock-interviews/recorded/${item.id}`}>
                                 {item.feedbackPublished ? "View feedback" : item.status === "SUBMITTED" ? "View submission" : "Open interview"}
                               </Link>
                             </Button>}

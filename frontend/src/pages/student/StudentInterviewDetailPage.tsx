@@ -28,7 +28,7 @@ export default function StudentInterviewDetailPage() {
     <MockInterviewLanguageProvider>
       <MainLayout pathName={{ interviews: "Mock Interviews", [interviewId ?? "detail"]: "Interview details" }}>
         <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
-        <Button variant="ghost" className="-ml-3 rounded-lg" asChild><Link to="/interviews"><ArrowLeft className="mr-2 size-4" />My interviews</Link></Button>
+        <Button variant="ghost" className="-ml-3 rounded-lg" asChild><Link to="/mock-interviews"><ArrowLeft className="mr-2 size-4" />My interviews</Link></Button>
         {query.isPending ? (
           <Card className="rounded-2xl"><CardContent className="py-16 text-center text-sm text-muted-foreground" role="status">Loading interview details…</CardContent></Card>
         ) : query.isError || !query.data ? (

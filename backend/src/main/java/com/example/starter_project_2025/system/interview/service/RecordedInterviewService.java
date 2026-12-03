@@ -236,11 +236,11 @@ public class RecordedInterviewService {
                 if (notificationService != null) {
                     notificationService.createOnce(target.getId(), "recorded.interview.invitation." + invitation.getId(),
                             "New recorded mock interview", "You have a recorded interview to complete: " + displayName,
-                            "/student/interviews/recorded/" + invitation.getId());
+                            "/student/mock-interviews/recorded/" + invitation.getId());
                 }
                 emailStatus = "IN_APP";
             } else {
-                String link = frontendUrl.replaceAll("/+$", "") + "/interviews/record/" + token;
+                String link = frontendUrl.replaceAll("/+$", "") + "/mock-interviews/record/" + token;
                 String safeTypeName = displayName.replaceAll("[\\r\\n]+", " ").trim();
                 String subject = "Invitation: " + safeTypeName + " interview practice";
                 String body = "<p>Hello " + escapeHtml(name) + ",</p>"
@@ -681,12 +681,12 @@ public class RecordedInterviewService {
                         "recorded.interview.feedback." + invitation.getId(),
                         "Your recorded interview feedback is ready",
                         "Your reviewer has published feedback for " + typeName(invitation) + ".",
-                        "/student/interviews/recorded/" + invitation.getId());
+                        "/student/mock-interviews/recorded/" + invitation.getId());
             } else if (invitation.getRecipientUser() == null) {
                 String feedbackToken = newToken();
                 invitation.setFeedbackTokenHash(hash(feedbackToken));
                 invitationRepository.saveAndFlush(invitation);
-                String feedbackUrl = frontendUrl.replaceAll("/+$", "") + "/interviews/record/" + feedbackToken;
+                String feedbackUrl = frontendUrl.replaceAll("/+$", "") + "/mock-interviews/record/" + feedbackToken;
                 String body = "<p>Hello " + escapeHtml(invitation.getRecipientName()) + ",</p>"
                         + "<p>Your reviewer has published feedback for <strong>" + escapeHtml(typeName(invitation))
                         + "</strong>.</p><p><a href=\"" + escapeHtml(feedbackUrl)

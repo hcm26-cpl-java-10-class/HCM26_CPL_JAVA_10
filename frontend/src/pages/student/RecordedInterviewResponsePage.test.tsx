@@ -29,8 +29,8 @@ beforeEach(() => {
 it("keeps required recording consent separate from optional AI consent", async () => {
   const user = userEvent.setup();
   renderAt(<RecordedInterviewResponsePage />, {
-    route: "/interviews/record/test-token",
-    path: "/interviews/record/:token",
+    route: "/mock-interviews/record/test-token",
+    path: "/mock-interviews/record/:token",
   });
 
   const recordingConsent = await screen.findByRole("checkbox", { name: /Required: recording consent/ });
