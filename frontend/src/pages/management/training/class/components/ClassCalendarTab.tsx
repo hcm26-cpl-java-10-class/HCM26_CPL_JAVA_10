@@ -48,6 +48,7 @@ export function ClassCalendarTab({ classItem }: { classItem: ExternalClass }) {
                 durationHours: c.durationHours ?? 0,
                 orderIndex: c.orderIndex,
                 slotsNeeded: c.slotsNeeded,
+                syllabusSessions: c.syllabusSessions,
             })),
         [data?.program?.courses],
     );

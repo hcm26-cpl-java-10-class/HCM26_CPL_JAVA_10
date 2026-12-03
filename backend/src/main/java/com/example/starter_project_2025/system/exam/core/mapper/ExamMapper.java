@@ -105,6 +105,8 @@ public class ExamMapper implements BaseCrudMapper<Exam, ExamDTO> {
         d.setHeadTurnAngleDeg(e.headTurnAngleOrDefault());
         d.setHeadTurnSeconds(e.headTurnSecondsOrDefault());
         d.setFastSubmitPercent(e.fastSubmitPercentOrDefault());
+        d.setAiMediumThreshold(e.aiMediumOrDefault());
+        d.setAiHighThreshold(e.aiHighOrDefault());
         d.setHasPassword(e.getAccessCode() != null && !e.getAccessCode().trim().isEmpty());
         // Tu danh gia / danh gia cheo
         d.setSelfReviewEnabled(Boolean.TRUE.equals(e.getSelfReviewEnabled()));
@@ -215,6 +217,9 @@ public class ExamMapper implements BaseCrudMapper<Exam, ExamDTO> {
             if (d.getPeerReviewAnonymous() != null) e.setPeerReviewAnonymous(d.getPeerReviewAnonymous());
             if (d.getPeerReviewShowReference() != null) e.setPeerReviewShowReference(d.getPeerReviewShowReference());
         }
+        // nguong canh bao AI chi doi cach hien thi (level tinh luc doc), nen sua duoc bat cu luc nao
+        if (d.getAiMediumThreshold() != null) e.setAiMediumThreshold(d.getAiMediumThreshold());
+        if (d.getAiHighThreshold() != null) e.setAiHighThreshold(d.getAiHighThreshold());
         if (d.getAccessCode() != null) {
             String trimmed = d.getAccessCode().trim();
             e.setAccessCode(trimmed.isEmpty() ? null : trimmed);

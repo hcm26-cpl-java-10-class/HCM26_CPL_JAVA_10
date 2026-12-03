@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHttp, httpError, pageOf } from "@/test/fake-http";
 import { renderAt } from "@/test/render";
 import { ClassModal } from "./ClassModal";
+import { chooseMasterTrainer } from "./classModalTestUtils";
 
 vi.mock("@/api/axios", () => import("@/test/mocks").then(m => m.axiosModule()));
 const programs = [
@@ -16,7 +17,7 @@ beforeEach(() => {
     fakeHttp.reset();
     fakeHttp.on("get", "/programs", pageOf(programs));
     fakeHttp.on("get", "/users", { content: [{ id: 1, name: "Admin", email: "admin@test.com" }] });
-    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
+    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
     fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
 });
 
@@ -40,7 +41,7 @@ const item = {
 describe("ClassModal", () => {
     it("saves user-entered delivery, blended format and exact room name to the internal class endpoint", async () => {
         fakeHttp.on("get", "/users", { content: [{ id: 1, name: "Admin", email: "admin@test.com" }] });
-        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
+        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Trainer", status: "ACTIVE", source: "INTERNAL" }]));
         fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
         fakeHttp.on("put", "/classes/42", item);
         const done = vi.fn();
@@ -68,29 +69,29 @@ describe("ClassModal", () => {
         expect(screen.queryByText(/Enter the exact|Create Class|Delivery Type|Master Trainer|Class Code|Class Name/)).not.toBeInTheDocument();
     });
 
-    it("renders Class Admin and Master Trainer as select dropdowns, not free text inputs (Yêu cầu 3)", async () => {
+    it("renders Class Admin as a select and Master Trainer as a combobox", async () => {
         renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={item} />, { route: "/classes/42" });
         const adminElement = document.querySelector("#class-admin");
         const trainerElement = document.querySelector("#class-trainer");
         expect(adminElement?.tagName.toLowerCase()).toBe("select");
-        expect(trainerElement?.tagName.toLowerCase()).toBe("select");
+        expect(trainerElement).toHaveAttribute("role", "combobox");
     });
 
     it("preserves saved Class Admin and Master Trainer in edit mode (Yêu cầu 3)", async () => {
         renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={item} />, { route: "/classes/42" });
         const adminSelect = document.querySelector<HTMLSelectElement>("#class-admin");
-        const trainerSelect = document.querySelector<HTMLSelectElement>("#class-trainer");
+        const trainerSelect = document.querySelector<HTMLInputElement>("#class-trainer");
         expect(adminSelect?.selectedOptions[0]?.textContent).toBe("Admin (Đã lưu)");
-        expect(trainerSelect?.value).toBe("legacy");
+        expect(trainerSelect?.value).toBe("Trainer (Đã lưu; chưa có mã nội bộ)");
     });
 
     it("displays a Vietnamese alert when the trainer directory is unverified", async () => {
         fakeHttp.on("get", "/users", { content: [{ id: 1, name: "Admin", email: "admin@test.com" }] });
-        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Sample Trainer", status: "ACTIVE", source: "INTERNAL" }]));
+        fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Sample Trainer", status: "ACTIVE", source: "INTERNAL" }]));
         fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: true });
         renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
         expect(await screen.findByText("Danh sách giảng viên nội bộ chưa được xác minh. Không thể chọn giảng viên.")).toBeInTheDocument();
-        const trainerSelect = document.querySelector<HTMLSelectElement>("#class-trainer");
+        const trainerSelect = document.querySelector<HTMLInputElement>("#class-trainer");
         expect(trainerSelect).toBeDisabled();
     });
 
@@ -101,34 +102,74 @@ describe("ClassModal", () => {
             ],
         });
         fakeHttp.on("get", "/trainers/options", pageOf([
-            { id: 201, fullName: "Tran Van Trainer", status: "ACTIVE", email: "trainer@corp.com", source: "INTERNAL" },
+            { id: 201, trainerCode: "TR_201", fullName: "Tran Van Trainer", status: "ACTIVE", email: "trainer@corp.com", source: "INTERNAL" },
         ]));
         fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
 
-        renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
+        const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
 
         await waitFor(() => {
             const adminOption = screen.queryByRole("option", { name: /Nguyen Van Admin/i });
             expect(adminOption).toBeInTheDocument();
         });
 
-        await waitFor(() => {
-            const trainerOption = screen.queryByRole("option", { name: /Tran Van Trainer/i });
-            expect(trainerOption).toBeInTheDocument();
-        });
+        await chooseMasterTrainer(user, "TR_201 — Tran Van Trainer");
+        expect(screen.getByLabelText(/^Giảng viên chính/)).toHaveValue("TR_201 — Tran Van Trainer");
     });
 
-    it("offers a single native program select with only active catalog entries and the same style as other selects", async () => {
-        renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
-        const program = screen.getByLabelText(/^Chương trình đào tạo/) as HTMLSelectElement;
-        await screen.findByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" });
-        expect(program.tagName).toBe("SELECT");
-        expect(program.multiple).toBe(false);
+    it("searches only the active catalog by code and name while keeping the select style", async () => {
+        const close = vi.fn();
+        const { user } = renderAt(<ClassModal open onOpenChange={close} />, { route: "/classes" });
+        const program = screen.getByRole("combobox", { name: /^Chương trình đào tạo/ });
+        const arrow = screen.getByRole("button", { name: "Hiển thị danh sách chương trình đào tạo" });
+        await waitFor(() => expect(program).toBeEnabled());
         expect(program).toHaveValue("");
+        expect(program).toHaveAttribute("placeholder", "-- Chọn Chương trình đào tạo --");
         expect(program).toHaveClass(...screen.getByLabelText("Đối tượng").className.split(" "));
-        expect(program.parentElement?.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument();
+        expect(arrow.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument();
+        await user.click(arrow);
+        expect(screen.getAllByRole("option", { name: /^(ACTIVE|OTHER)_PROGRAM/ })).toHaveLength(2);
         expect(screen.queryByRole("option", { name: /INACTIVE_PROGRAM|DELETED_PROGRAM/ })).not.toBeInTheDocument();
+
+        await user.type(program, "acTIVe_", { skipClick: true });
+        expect(screen.getByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" })).toBeInTheDocument();
+        expect(screen.queryByRole("option", { name: /OTHER_PROGRAM/ })).not.toBeInTheDocument();
+        await user.keyboard("{ArrowDown}{Enter}");
+        expect(program).toHaveValue("ACTIVE_PROGRAM — Đào tạo Java");
+        expect(program).toHaveAttribute("aria-expanded", "false");
+
+        await user.clear(program);
+        await user.type(program, "KIỂM THỬ", { skipClick: true });
+        expect(screen.getByRole("option", { name: "OTHER_PROGRAM — Đào tạo kiểm thử" })).toBeInTheDocument();
+        expect(screen.queryByRole("option", { name: /ACTIVE_PROGRAM/ })).not.toBeInTheDocument();
+        await user.keyboard("{Escape}");
+        expect(program).toHaveValue("ACTIVE_PROGRAM — Đào tạo Java");
+        expect(program).toHaveAttribute("aria-expanded", "false");
+        expect(close).not.toHaveBeenCalled();
+
+        await user.click(arrow);
+        expect(screen.getAllByRole("option", { name: /^(ACTIVE|OTHER)_PROGRAM/ })).toHaveLength(2);
+        await user.keyboard("{ArrowUp}{Enter}");
+        expect(program).toHaveValue("OTHER_PROGRAM — Đào tạo kiểm thử");
+        expect(fakeHttp.callsTo("get", "/programs")).toHaveLength(1);
         expect(fakeHttp.callsTo("get", "/programs")[0].params).toEqual({ status: "ACTIVE", size: 1000, page: 0 });
+    });
+
+    it("restores the full list on arrow click and never submits unmatched text", async () => {
+        const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
+        const program = screen.getByLabelText(/^Chương trình đào tạo/);
+        await waitFor(() => expect(program).toBeEnabled());
+        await user.type(program, "Chương trình không tồn tại");
+        expect(screen.getByText("Không tìm thấy chương trình đào tạo.")).toBeInTheDocument();
+        await user.keyboard("{Enter}");
+        expect(fakeHttp.callsTo("post", "/classes")).toHaveLength(0);
+        expect(fakeHttp.callsTo("get", "/classes/code-suggestion")).toHaveLength(0);
+        await user.click(screen.getByRole("button", { name: "Hiển thị danh sách chương trình đào tạo" }));
+        expect(screen.getAllByRole("option", { name: /^(ACTIVE|OTHER)_PROGRAM/ })).toHaveLength(2);
+        await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));
+        expect(await screen.findByText("Vui lòng chọn chương trình đào tạo.")).toBeInTheDocument();
+        expect(program).toHaveValue("");
+        expect(fakeHttp.callsTo("post", "/classes")).toHaveLength(0);
     });
 
     it.each([
@@ -138,7 +179,7 @@ describe("ClassModal", () => {
         { program: "", programId: 100 },
     ])("restores an existing program saved as %j", async saved => {
         renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={{ ...item, ...saved }} />, { route: "/classes" });
-        await waitFor(() => expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("100"));
+        await waitFor(() => expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("ACTIVE_PROGRAM — Đào tạo Java"));
     });
 
     it("requires a program in Vietnamese without submitting the form", async () => {
@@ -152,12 +193,14 @@ describe("ClassModal", () => {
     it("creates with the selected catalog code and preserves the existing API values", async () => {
         fakeHttp.on("post", "/classes", item);
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
-        await screen.findByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" });
+        const program = screen.getByLabelText(/^Chương trình đào tạo/);
+        await waitFor(() => expect(program).toBeEnabled());
         await user.click(screen.getByLabelText("Tự động sinh mã lớp"));
-        await user.selectOptions(screen.getByLabelText(/^Chương trình đào tạo/), "100");
+        await user.click(program);
+        await user.click(screen.getByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" }));
         fireEvent.change(screen.getByLabelText(/^Mã lớp học/), { target: { value: "NEW_CLASS" } });
         await user.selectOptions(screen.getByLabelText(/^Quản lý lớp/), "1");
-        await user.selectOptions(screen.getByLabelText(/^Giảng viên chính/), "10");
+        await chooseMasterTrainer(user, "TR_10 — Trainer");
         await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));
         await waitFor(() => expect(fakeHttp.callsTo("post", "/classes")).toHaveLength(1));
         expect(fakeHttp.callsTo("post", "/classes")[0].data).toMatchObject({
@@ -170,7 +213,7 @@ describe("ClassModal", () => {
     it("preserves a saved program name when editing other fields", async () => {
         fakeHttp.on("put", "/classes/42", item);
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={{ ...item, program: "Đào tạo Java" }} />, { route: "/classes" });
-        await screen.findByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" });
+        await waitFor(() => expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("ACTIVE_PROGRAM — Đào tạo Java"));
         await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
         await waitFor(() => expect(fakeHttp.callsTo("put", "/classes/42")).toHaveLength(1));
         expect(fakeHttp.callsTo("put", "/classes/42")[0].data).toMatchObject({ program: "Đào tạo Java" });
@@ -182,18 +225,27 @@ describe("ClassModal", () => {
             { ...programs[0], id: 104, version: "2.0" },
         ]));
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={{ ...item, programId: 104 }} />, { route: "/classes" });
-        const select = screen.getByLabelText(/^Chương trình đào tạo/);
-        await waitFor(() => expect(select).toHaveValue("104"));
-        await user.selectOptions(select, "100");
-        expect(select).toHaveValue("100");
-        await user.selectOptions(select, "104");
-        expect(select).toHaveValue("104");
+        const program = screen.getByLabelText(/^Chương trình đào tạo/);
+        const version1 = "ACTIVE_PROGRAM — Đào tạo Java · Phiên bản 1.0";
+        const version2 = "ACTIVE_PROGRAM — Đào tạo Java · Phiên bản 2.0";
+        await waitFor(() => expect(program).toHaveValue(version2));
+        await user.click(program);
+        expect(screen.getByRole("option", { name: version2 })).toHaveAttribute("aria-selected", "true");
+        await user.click(screen.getByRole("option", { name: version1 }));
+        expect(program).toHaveValue(version1);
+        await user.click(program);
+        expect(screen.getByRole("option", { name: version1 })).toHaveAttribute("aria-selected", "true");
+        await user.click(screen.getByRole("option", { name: version2 }));
+        expect(program).toHaveValue(version2);
     });
 
     it("displays an unavailable saved program without making it selectable or submitting it", async () => {
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={{ ...item, program: "INACTIVE_PROGRAM" }} />, { route: "/classes" });
         await screen.findByText("Chương trình đã lưu hiện không khả dụng. Vui lòng chọn chương trình đang hoạt động.");
-        expect(screen.getByRole("option", { name: /INACTIVE_PROGRAM/ })).toBeDisabled();
+        const program = screen.getByLabelText(/^Chương trình đào tạo/);
+        expect(program).toHaveValue("INACTIVE_PROGRAM (Đã lưu; hiện không khả dụng)");
+        await user.click(program);
+        expect(screen.queryByRole("option", { name: /INACTIVE_PROGRAM/ })).not.toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
         expect(await screen.findByText("Vui lòng chọn chương trình đào tạo đang hoạt động.")).toBeInTheDocument();
         expect(fakeHttp.callsTo("put", "/classes/42")).toHaveLength(0);
@@ -221,7 +273,7 @@ describe("ClassModal", () => {
     it("shows a Vietnamese save error instead of displaying an English server message", async () => {
         fakeHttp.on("put", "/classes/42", () => { throw httpError(400, { message: "Program must be active" }); });
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={item} />, { route: "/classes" });
-        await screen.findByRole("option", { name: "ACTIVE_PROGRAM — Đào tạo Java" });
+        await waitFor(() => expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("ACTIVE_PROGRAM — Đào tạo Java"));
         await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
         expect(await screen.findByText("Thông tin lớp học chưa hợp lệ. Vui lòng kiểm tra lại chương trình đào tạo, giảng viên, địa điểm và thời gian.")).toBeInTheDocument();
         expect(screen.queryByText("Program must be active")).not.toBeInTheDocument();

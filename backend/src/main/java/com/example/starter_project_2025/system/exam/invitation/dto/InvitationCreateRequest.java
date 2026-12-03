@@ -19,4 +19,6 @@ public class InvitationCreateRequest {
     private String availableFrom;
 
     private String expiresAt;
+
+    private String invitationType = "ASSESSMENT";
 }

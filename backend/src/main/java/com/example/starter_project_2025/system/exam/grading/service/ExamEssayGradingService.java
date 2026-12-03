@@ -947,7 +947,7 @@ public class ExamEssayGradingService {
         item.setCode(answerText(attempt, question));
         item.setSpec(CodeSpecSupport.forTeacher(question.getCodeSpec()));
         ExamAttemptAnswer answer = findAnswer(attempt, question);
-        applyAi(item::setAiPercent, item::setAiLevel, item::setAiSignals, answer, true);
+        applyAi(item::setAiPercent, item::setAiLevel, item::setAiSignals, answer, true, attempt.getExam());
         if (answer != null) {
             item.setScore(answer.getScore());
             item.setFeedback(answer.getFeedback());
@@ -1037,7 +1037,7 @@ public class ExamEssayGradingService {
         }
 
         ExamAttemptAnswer answer = findAnswer(attempt, question);
-        applyAi(item::setAiPercent, item::setAiLevel, item::setAiSignals, answer, false);
+        applyAi(item::setAiPercent, item::setAiLevel, item::setAiSignals, answer, false, attempt.getExam());
         if (answer != null) {
             item.setScore(answer.getScore());
             item.setFeedback(answer.getFeedback());
@@ -1074,7 +1074,8 @@ public class ExamEssayGradingService {
 
     /** Stored AI estimate; falls back to computing it for answers submitted before this feature existed. */
     private void applyAi(java.util.function.Consumer<Integer> pct, java.util.function.Consumer<String> level,
-                         java.util.function.Consumer<List<String>> signals, ExamAttemptAnswer answer, boolean code) {
+                         java.util.function.Consumer<List<String>> signals, ExamAttemptAnswer answer, boolean code,
+                         Exam exam) {
         if (answer == null) return;
         Integer p = answer.getAiPercent();
         List<String> sig = null;
@@ -1087,8 +1088,7 @@ public class ExamEssayGradingService {
         }
         if (p == null) return;
         pct.accept(p);
-        level.accept(p >= com.example.starter_project_2025.system.exam.integrity.ai.AiContentDetector.HIGH ? "HIGH"
-                : p >= com.example.starter_project_2025.system.exam.integrity.ai.AiContentDetector.MEDIUM ? "MEDIUM" : "LOW");
+        level.accept(exam.aiLevelOf(p));
         signals.accept(sig);
     }
 

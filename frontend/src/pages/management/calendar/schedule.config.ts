@@ -15,6 +15,12 @@ export interface ScheduleConfig {
     holidays: string[];
 }
 
+export interface SyllabusSessionItem {
+    sessionNumber: number;
+    title: string;
+    durationHours: number;
+}
+
 export interface ScheduleCourse {
     id: number;
     code: string;
@@ -23,6 +29,7 @@ export interface ScheduleCourse {
     durationHours: number;
     orderIndex: number;
     slotsNeeded?: number;
+    syllabusSessions?: SyllabusSessionItem[];
 }
 
 export interface ScheduleProgram {

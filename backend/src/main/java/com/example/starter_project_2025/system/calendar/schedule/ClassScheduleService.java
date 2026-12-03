@@ -8,6 +8,10 @@ import com.example.starter_project_2025.system.demo.session.Session;
 import com.example.starter_project_2025.system.demo.session.SessionRepository;
 import com.example.starter_project_2025.system.subject.Subject;
 import com.example.starter_project_2025.system.subject.SubjectRepository;
+import com.example.starter_project_2025.system.subject.SubjectSyllabus;
+import com.example.starter_project_2025.system.subject.SubjectSyllabusRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.starter_project_2025.system.training.ClassOperationRepository;
 import com.example.starter_project_2025.system.training.TrainingClassRepository;
 import com.example.starter_project_2025.system.training.entity.ClassOperationEntity;
@@ -44,8 +48,10 @@ public class ClassScheduleService {
     private final TrainingProgramRepository programRepository;
     private final ProgramSubjectRepository programSubjectRepository;
     private final SubjectRepository subjectRepository;
+    private final SubjectSyllabusRepository subjectSyllabusRepository;
     private final SessionRepository sessionRepository;
     private final ScheduleConfigProvider configProvider;
+    private final ObjectMapper objectMapper;
 
     public ClassScheduleResponse getClassSchedule(Long classId) {
         TrainingClass cls = requireClass(classId, false);
@@ -245,6 +251,15 @@ public class ClassScheduleService {
         List<ProgramSubject> programSubjects = programSubjectRepository
                 .findByProgram_IdOrderByOrderIndexAsc(matchedProgram.getId());
 
+        List<Long> subjectIds = programSubjects.stream()
+                .map(ProgramSubject::getSubject)
+                .filter(Objects::nonNull)
+                .map(Subject::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, List<SyllabusSessionDTO>> syllabusSessionsBySubject = loadSyllabusSessionsBySubject(subjectIds);
+
         List<CourseScheduleDTO> courses = new ArrayList<>();
         int totalHours = 0;
         int fallbackIdx = 1;
@@ -255,13 +270,18 @@ public class ClassScheduleService {
             String code = ps.resolveCode() != null ? ps.resolveCode() : subj.getCode();
             String name = ps.resolveName() != null ? ps.resolveName() : subj.getName();
             String ver = ps.resolveVersion() != null ? ps.resolveVersion() : subj.getVersion();
+            List<SyllabusSessionDTO> syllabusSessions = syllabusSessionsBySubject.getOrDefault(subjectId, List.of());
             Integer hours = ps.resolveDurationHours();
+            if ((hours == null || hours <= 0) && !syllabusSessions.isEmpty()) {
+                hours = (int) Math.ceil(syllabusSessions.stream().mapToDouble(SyllabusSessionDTO::durationHours).sum());
+            }
             int orderIdx = ps.getOrderIndex() != null ? ps.getOrderIndex() : fallbackIdx;
-            int slotsNeeded = hours != null && hours > 0 ? (int) Math.ceil((double) hours / Math.max(1, slotHours)) : 0;
+            CourseScheduleDTO draftCourse = new CourseScheduleDTO(subjectId, code, name, ver, hours, orderIdx, 0, syllabusSessions);
+            int slotsNeeded = ClassScheduleGenerator.calculateSlotsNeeded(draftCourse, slotHours);
             if (hours != null && hours > 0) {
                 totalHours += hours;
             }
-            courses.add(new CourseScheduleDTO(subjectId, code, name, ver, hours, orderIdx, slotsNeeded));
+            courses.add(new CourseScheduleDTO(subjectId, code, name, ver, hours, orderIdx, slotsNeeded, syllabusSessions));
             fallbackIdx++;
         }
 
@@ -273,6 +293,74 @@ public class ClassScheduleService {
                 totalHours,
                 courses
         );
+    }
+
+    private Map<Long, List<SyllabusSessionDTO>> loadSyllabusSessionsBySubject(List<Long> subjectIds) {
+        if (subjectIds == null || subjectIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<SyllabusSessionDTO>> map = new HashMap<>();
+        List<SubjectSyllabus> syllabuses = subjectSyllabusRepository.findBySubject_IdIn(subjectIds);
+        for (SubjectSyllabus syl : syllabuses) {
+            if (syl == null || syl.getSubject() == null || syl.getSubject().getId() == null) continue;
+            if (Boolean.FALSE.equals(syl.getIsActive())) continue;
+            List<SyllabusSessionDTO> parsed = parseSyllabusSessions(syl.getChaptersJson());
+            if (!parsed.isEmpty()) {
+                map.put(syl.getSubject().getId(), parsed);
+            }
+        }
+        return map;
+    }
+
+    private List<SyllabusSessionDTO> parseSyllabusSessions(String chaptersJson) {
+        if (chaptersJson == null || chaptersJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            JsonNode root = objectMapper.readTree(chaptersJson);
+            if (root == null || !root.isArray()) {
+                return List.of();
+            }
+            List<SyllabusSessionDTO> sessions = new ArrayList<>();
+            int fallbackNo = 1;
+            for (JsonNode chapter : root) {
+                JsonNode sessArr = chapter.path("sessions");
+                if (!sessArr.isArray()) continue;
+                for (JsonNode s : sessArr) {
+                    int num = s.path("session").asInt(fallbackNo);
+                    String title = s.path("content").asText(s.path("title").asText(""));
+                    double hours = extractSessionDurationHours(s);
+                    if (hours > 0) {
+                        sessions.add(new SyllabusSessionDTO(num, title, hours));
+                        fallbackNo++;
+                    }
+                }
+            }
+            return sessions;
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private static double extractSessionDurationHours(JsonNode node) {
+        if (node.hasNonNull("durationHours") && node.get("durationHours").isNumber()) {
+            return node.get("durationHours").asDouble();
+        }
+        if (node.hasNonNull("durationMins") && node.get("durationMins").isNumber()) {
+            return node.get("durationMins").asDouble() / 60.0;
+        }
+        String raw = node.path("duration").asText("").trim().toLowerCase(Locale.ROOT);
+        if (!raw.isEmpty()) {
+            java.util.regex.Matcher hm = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*h").matcher(raw);
+            if (hm.find()) {
+                return Double.parseDouble(hm.group(1));
+            }
+            java.util.regex.Matcher mm = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*m").matcher(raw);
+            if (mm.find()) {
+                return Double.parseDouble(mm.group(1)) / 60.0;
+            }
+        }
+        return 0.0;
     }
 
     private TrainingProgram matchProgramByText(String rawProgram) {

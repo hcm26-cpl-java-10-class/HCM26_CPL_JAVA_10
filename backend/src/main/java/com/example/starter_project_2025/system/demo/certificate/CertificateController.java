@@ -24,7 +24,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequiredArgsConstructor
@@ -46,14 +45,19 @@ public class CertificateController
 
     @GetMapping(value = "/qr/{verificationToken}", produces = MediaType.IMAGE_PNG_VALUE)
     @Operation(summary = "Generate scannable PNG QR code for a certificate's public verification URL")
-    public ResponseEntity<byte[]> qrCode(@PathVariable UUID verificationToken) {
+    public ResponseEntity<byte[]> qrCode(
+            @PathVariable UUID verificationToken,
+            @RequestParam(required = false) String origin,
+            @RequestHeader(value = "Origin", required = false) String originHeader
+    ) {
         certificateRepository.findByVerificationToken(verificationToken)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificate not found"));
 
-        byte[] png = certificateQrService.generateVerificationQrPng(verificationToken);
+        String effectiveOrigin = (origin != null && !origin.isBlank()) ? origin : originHeader;
+        byte[] png = certificateQrService.generateVerificationQrPng(verificationToken, effectiveOrigin);
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
-                .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
+                .cacheControl(CacheControl.noCache())
                 .body(png);
     }
 

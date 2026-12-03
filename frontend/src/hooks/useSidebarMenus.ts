@@ -270,6 +270,43 @@ export function useActiveModuleGroups(enabled = true) {
                         groupedModules[String(fallbackGroup.id)] = [draftTeamModule];
                     }
                 }
+
+                // Live Interview landing page for students (Join by Code/Link + invited sessions).
+                const studentInterviewUrl = "/student/interviews";
+                const studentInterviewRegistered = modules.some(
+                    (module) => module.url === studentInterviewUrl,
+                );
+                if (!studentInterviewRegistered && canAccessByPermission("EXAM_TAKE", hasPermission)) {
+                    let studentGroup = groups.find(
+                        (group) => (group.name ?? "").toLowerCase() === "student",
+                    );
+                    if (!studentGroup) {
+                        studentGroup = {
+                            id: 100008,
+                            name: "Student",
+                            description: "Student portal",
+                            displayOrder: 2,
+                            isActive: true,
+                        };
+                        groups.push(studentGroup);
+                    }
+                    const studentGroupId = String(studentGroup.id ?? 100008);
+                    if (!groupedModules[studentGroupId]) groupedModules[studentGroupId] = [];
+                    if (!groupedModules[studentGroupId].some((m) => m.url === studentInterviewUrl)) {
+                        groupedModules[studentGroupId].push({
+                            id: 100008,
+                            moduleGroupId: studentGroupId,
+                            title: "Live Interviews",
+                            name: "Live Interviews",
+                            url: studentInterviewUrl,
+                            icon: "video",
+                            description: "Join live interviews by code or view your scheduled interviews",
+                            displayOrder: 3,
+                            requiredPermission: "EXAM_TAKE",
+                            isActive: true,
+                        });
+                    }
+                }
             }
 
             let projectGroup = groups.find(

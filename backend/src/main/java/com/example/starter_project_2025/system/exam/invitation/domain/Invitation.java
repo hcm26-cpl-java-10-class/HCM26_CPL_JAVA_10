@@ -102,4 +102,9 @@ public class Invitation extends BaseEntity {
     /** Lớp (course) dùng làm nguồn khi tạo lời mời hàng loạt. */
     @Column(name = "source_course_id")
     private Long sourceCourseId;
+
+    /** Loại lời mời: ASSESSMENT (thi làm bài) hoặc INTERVIEW (phỏng vấn trực tiếp). */
+    @Builder.Default
+    @Column(name = "invitation_type", length = 20)
+    private String invitationType = "ASSESSMENT";
 }

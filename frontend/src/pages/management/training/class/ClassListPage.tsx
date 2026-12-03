@@ -552,7 +552,11 @@ export default function ClassListPage() {
                     <EmptyState filtered archived={state.archived} onClear={list.clearFilters} onCreate={handleOpenCreate} />
                 ) : (
                     <>
-                        <Table aria-label="Danh sách lớp học" className="min-w-[1100px] [&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
+                        <Table
+                            aria-label="Danh sách lớp học"
+                            className="min-w-[1100px] [&_td]:px-4 [&_td]:py-3 [&_th]:px-4"
+                            containerClassName="fams-scrollbar max-h-[min(55dvh,30rem)] overflow-y-auto"
+                        >
                             <TableHeader className="bg-muted/50">
                                 <TableRow>
                                     <TableHead className="w-10">

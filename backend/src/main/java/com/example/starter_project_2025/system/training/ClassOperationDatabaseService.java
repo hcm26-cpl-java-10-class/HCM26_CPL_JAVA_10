@@ -873,6 +873,20 @@ public class ClassOperationDatabaseService {
         if (!(rawRecordsMap instanceof Map<?, ?> recordsMap)) {
             throw new BadRequestException("recordsByTraineeId object is required.");
         }
+        if (recordsMap.isEmpty()) {
+            throw new BadRequestException("recordsByTraineeId cannot be empty.");
+        }
+
+        String sourceRaw = body.get("source") != null ? String.valueOf(body.get("source")) : "inline_edit";
+        Set<Long> enrolledTraineeIds = new HashSet<>();
+        if ("excel_import".equalsIgnoreCase(sourceRaw)) {
+            enrollmentRepository.findByTrainingClass_IdAndIsActiveTrueOrderByIdAsc(classId)
+                    .forEach(e -> {
+                        if (e.getTraineeId() != null) {
+                            enrolledTraineeIds.add(e.getTraineeId());
+                        }
+                    });
+        }
 
         Map<Long, Map<String, Object>> traineeMetaById = new HashMap<>();
         if (body.get("trainees") instanceof List<?> traineeList) {
@@ -892,34 +906,52 @@ public class ClassOperationDatabaseService {
         }
 
         String nowTs = LocalDateTime.now().format(ACTIVITY_TS_FMT);
+        List<String> validationErrors = new ArrayList<>();
         List<ClassTopicMarkEntity> toSave = new ArrayList<>();
 
         for (Map.Entry<?, ?> entry : recordsMap.entrySet()) {
             Long traineeId = parseLongOrNull(entry.getKey());
             if (traineeId == null || !(entry.getValue() instanceof Map<?, ?> recordMap)) {
+                validationErrors.add("Invalid record format for trainee key '" + entry.getKey() + "'.");
+                continue;
+            }
+            if (!enrolledTraineeIds.isEmpty() && !enrolledTraineeIds.contains(traineeId)) {
+                validationErrors.add("Trainee ID " + traineeId + " is not enrolled in class " + classId + ".");
                 continue;
             }
             Object rawScoresObj = recordMap.get("componentScores");
             if (!(rawScoresObj instanceof Map<?, ?> rawScoresMap)) {
-                throw new BadRequestException("componentScores map is required for trainee " + traineeId + ".");
+                validationErrors.add("componentScores map is required for trainee " + traineeId + ".");
+                continue;
             }
 
             Map<String, Double> cleanScores = new LinkedHashMap<>();
+            boolean traineeRowValid = true;
             for (DynamicColumnSpec col : targetSpec.columns()) {
                 Object rawVal = rawScoresMap.get(col.key());
                 if (rawVal == null || String.valueOf(rawVal).trim().isEmpty()) {
-                    throw new BadRequestException("Score for '" + col.name() + "' cannot be empty.");
+                    validationErrors.add("Trainee " + traineeId + " — '" + col.name() + "': Score cannot be empty.");
+                    traineeRowValid = false;
+                    continue;
                 }
                 double parsed;
                 try {
-                    parsed = Double.parseDouble(String.valueOf(rawVal).trim());
+                    parsed = Double.parseDouble(String.valueOf(rawVal).trim().replace(',', '.'));
                 } catch (NumberFormatException ex) {
-                    throw new BadRequestException("Score for '" + col.name() + "' must be a valid number.");
+                    validationErrors.add("Trainee " + traineeId + " — '" + col.name() + "': Score '" + rawVal + "' is not a valid number.");
+                    traineeRowValid = false;
+                    continue;
                 }
                 if (!Double.isFinite(parsed) || parsed < 0.0 || parsed > 10.0) {
-                    throw new BadRequestException("Score for '" + col.name() + "' must be between 0 and 10.");
+                    validationErrors.add("Trainee " + traineeId + " — '" + col.name() + "': Score " + parsed + " must be between 0 and 10.");
+                    traineeRowValid = false;
+                    continue;
                 }
                 cleanScores.put(col.key(), Math.round(parsed * 10.0) / 10.0);
+            }
+
+            if (!traineeRowValid) {
+                continue;
             }
 
             double gpa = calculateWeightedTopicGpa(cleanScores, targetSpec.columns());
@@ -946,10 +978,18 @@ public class ClassOperationDatabaseService {
             toSave.add(entity);
         }
 
+        if (!validationErrors.isEmpty()) {
+            int previewLimit = Math.min(validationErrors.size(), 15);
+            String summary = String.join("; ", validationErrors.subList(0, previewLimit));
+            if (validationErrors.size() > previewLimit) {
+                summary += "; ... (" + (validationErrors.size() - previewLimit) + " more)";
+            }
+            throw new BadRequestException("All-or-Nothing validation failed (" + validationErrors.size() + " error(s)): " + summary);
+        }
+
         if (!toSave.isEmpty()) {
             topicMarkRepository.saveAll(toSave);
             String actor = resolveDefaultActor(classId);
-            String sourceRaw = body.get("source") != null ? String.valueOf(body.get("source")) : "inline_edit";
             String sourceLabel = "excel_import".equalsIgnoreCase(sourceRaw) ? "Excel Import" : "Inline Edit";
             activityRepository.save(ClassActivityEntity.builder()
                     .trainingClass(getTrainingClassOrFallback(classId))

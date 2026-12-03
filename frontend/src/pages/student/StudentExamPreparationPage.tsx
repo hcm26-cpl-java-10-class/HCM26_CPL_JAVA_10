@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { assessmentPreparationPath, learnerAssessmentReturnPath } from "@/utils/assessment-navigation";
 import { formatScore } from "@/utils/examScore";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BookOpen, ClipboardCheck, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BookOpen, ClipboardCheck, ShieldCheck, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -73,7 +73,15 @@ export function AssessmentPreparationContent({ id, returnTo: returnPath, onNext,
             {data.unavailableReason && <p role="status" className="rounded-xl border bg-muted p-4">{data.unavailableReason}</p>}
             <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (!start.isPending && (data.canStart || data.canResume)) start.mutate(); }}>
               {exam.hasPassword && !data.canResume && data.canStart && <label className="block text-sm font-medium">Assessment password<Input className="mt-2 max-w-sm" type="password" autoComplete="off" required value={password} onChange={e => setPassword(e.target.value)} /></label>}
-              <Button size="lg" type="submit" disabled={start.isPending || (!data.canStart && !data.canResume) || (!!exam.hasPassword && !data.canResume && !password.trim())}>{start.isPending ? "Opening assessment…" : data.canResume ? "Resume assessment" : data.attemptsUsed > 0 ? "Try again" : "Start assessment"}</Button>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="lg" type="submit" disabled={start.isPending || (!data.canStart && !data.canResume) || (!!exam.hasPassword && !data.canResume && !password.trim())}>{start.isPending ? "Opening assessment…" : data.canResume ? "Resume assessment" : data.attemptsUsed > 0 ? "Try again" : "Start assessment"}</Button>
+                {data.attempts.length > 0 && (
+                  <Button size="lg" type="button" variant="outline" onClick={() => navigate(`/student/exams/${id}/interview`)}>
+                    <Video className="mr-2 size-4" />
+                    Join Live Interview
+                  </Button>
+                )}
+              </div>
               {start.isError && <p role="alert" className="text-sm text-destructive">{errorMessage || "Could not open the assessment. Please try again."}</p>}
             </form>
           </section>

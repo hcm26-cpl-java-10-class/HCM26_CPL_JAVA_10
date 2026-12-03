@@ -90,4 +90,7 @@ public class InvitationDTO extends BaseDTO {
     /** Lớp (course) dùng làm nguồn khi tạo lời mời hàng loạt. */
     @JsonProperty(access = READ_ONLY)
     private Long sourceCourseId;
+
+    /** Loại lời mời: ASSESSMENT hoặc INTERVIEW. */
+    private String invitationType;
 }

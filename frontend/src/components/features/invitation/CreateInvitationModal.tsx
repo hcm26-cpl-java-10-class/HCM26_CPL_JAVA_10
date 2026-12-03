@@ -26,7 +26,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, GraduationCap, Link2, Mail, QrCode, RefreshCw, Share2, Users, X } from "lucide-react";
+import { Copy, FileText, GraduationCap, Link2, Mail, QrCode, RefreshCw, Share2, Users, Video, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -43,6 +43,7 @@ interface AuthForm {
     note: string;
     availableFrom: string;
     expiresAt: string;
+    invitationType: "ASSESSMENT" | "INTERVIEW";
 }
 
 interface AnonForm {
@@ -51,7 +52,7 @@ interface AnonForm {
     maxAccessTime: string;
 }
 
-const DEFAULT_AUTH: AuthForm = { userId: "", note: "", availableFrom: "", expiresAt: "" };
+const DEFAULT_AUTH: AuthForm = { userId: "", note: "", availableFrom: "", expiresAt: "", invitationType: "ASSESSMENT" };
 const DEFAULT_ANON: AnonForm = { maxAccessAttempts: "1", availableFrom: "", maxAccessTime: "" };
 
 const REMINDER_OPTIONS: { value: ReminderType; label: string }[] = [
@@ -181,6 +182,7 @@ export function CreateInvitationModal({
                 note: auth.note || undefined,
                 availableFrom: toIso(auth.availableFrom) || undefined,
                 expiresAt: toIso(auth.expiresAt) || undefined,
+                invitationType: auth.invitationType,
             };
             return invitationApi.create(examId, request);
         },
@@ -296,6 +298,45 @@ export function CreateInvitationModal({
                             }}
                             className="space-y-4"
                         >
+                            <div className="space-y-2">
+                                <Label>Loại hình tổ chức (Format)</Label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <Label className={`flex items-center gap-2.5 rounded-lg border p-3 cursor-pointer transition-colors ${auth.invitationType === "ASSESSMENT" ? "border-primary bg-primary/5 font-medium" : "hover:bg-muted/50"}`}>
+                                        <input
+                                            type="radio"
+                                            name="invitationType"
+                                            checked={auth.invitationType === "ASSESSMENT"}
+                                            onChange={() => setAuth((f) => ({ ...f, invitationType: "ASSESSMENT" }))}
+                                            className="accent-primary"
+                                        />
+                                        <div className="flex flex-col">
+                                            <div className="flex items-center gap-1.5 text-sm font-semibold">
+                                                <FileText className="size-4 text-primary" />
+                                                Làm bài thi (Exam Assessment)
+                                            </div>
+                                            <span className="text-xs text-muted-foreground">Thí sinh làm trắc nghiệm / tự luận / coding trên hệ thống</span>
+                                        </div>
+                                    </Label>
+
+                                    <Label className={`flex items-center gap-2.5 rounded-lg border p-3 cursor-pointer transition-colors ${auth.invitationType === "INTERVIEW" ? "border-emerald-600 bg-emerald-500/5 font-medium" : "hover:bg-muted/50"}`}>
+                                        <input
+                                            type="radio"
+                                            name="invitationType"
+                                            checked={auth.invitationType === "INTERVIEW"}
+                                            onChange={() => setAuth((f) => ({ ...f, invitationType: "INTERVIEW" }))}
+                                            className="accent-emerald-600"
+                                        />
+                                        <div className="flex flex-col">
+                                            <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                                                <Video className="size-4" />
+                                                Phỏng vấn trực tiếp (Live Meet)
+                                            </div>
+                                            <span className="text-xs text-muted-foreground">Gặp mặt video 2 chiều, hỏi đáp & chấm điểm trực tiếp</span>
+                                        </div>
+                                    </Label>
+                                </div>
+                            </div>
+
                             <UserPicker
                                 value={auth.userId}
                                 onChange={(id) => setAuth((f) => ({ ...f, userId: id }))}

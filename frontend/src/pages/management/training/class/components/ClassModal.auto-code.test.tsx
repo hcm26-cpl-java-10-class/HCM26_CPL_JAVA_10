@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHttp, httpError, pageOf, type RecordedCall } from "@/test/fake-http";
 import { renderAt } from "@/test/render";
 import { ClassModal } from "./ClassModal";
+import { chooseMasterTrainer } from "./classModalTestUtils";
 
 vi.mock("@/api/axios", () => import("@/test/mocks").then(module => module.axiosModule()));
 
@@ -19,7 +20,7 @@ beforeEach(() => {
         { id: 101, code: "PYTHON", name: "Đào tạo Python", status: "ACTIVE", isActive: true },
     ]));
     fakeHttp.on("get", "/users", pageOf([{ id: 1, name: "Quản lý lớp" }]));
-    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, fullName: "Giảng viên", status: "ACTIVE", source: "INTERNAL" }]));
+    fakeHttp.on("get", "/trainers/options", pageOf([{ id: 10, trainerCode: "TR_10", fullName: "Giảng viên", status: "ACTIVE", source: "INTERNAL" }]));
     fakeHttp.on("get", "/trainers/data-source", { source: "INTERNAL", approved: true, sampleData: false });
     fakeHttp.on("get", "/classes/code-suggestion", { code: "HCM26_FR_JAVA_01" });
     fakeHttp.on("post", "/classes", { ...saved, code: "HCM26_FR_JAVA_02" });
@@ -29,16 +30,21 @@ const codeField = () => screen.getByLabelText(/^Mã lớp học/);
 const programField = () => screen.getByLabelText(/^Chương trình đào tạo/);
 const autoMode = () => screen.getByLabelText("Tự động sinh mã lớp");
 
+async function chooseProgram(user: ReturnType<typeof renderAt>["user"], code = "FULLSTACK_JAVA") {
+    await waitFor(() => expect(programField()).toBeEnabled());
+    await user.click(programField());
+    await user.click(screen.getByRole("option", { name: new RegExp(`^${code} —`) }));
+}
+
 async function selectProgram(user: ReturnType<typeof renderAt>["user"]) {
     fireEvent.change(screen.getByLabelText(/^Ngày bắt đầu/), { target: { value: "2026-06-01" } });
-    await screen.findByRole("option", { name: "FULLSTACK_JAVA — Đào tạo Java" });
-    await user.selectOptions(programField(), "100");
+    await chooseProgram(user);
     await waitFor(() => expect(codeField()).toHaveValue("HCM26_FR_JAVA_01"));
 }
 
 async function selectPeople(user: ReturnType<typeof renderAt>["user"]) {
     await user.selectOptions(screen.getByLabelText(/^Quản lý lớp/), "1");
-    await user.selectOptions(screen.getByLabelText(/^Giảng viên chính/), "10");
+    await chooseMasterTrainer(user, "TR_10 — Giảng viên");
 }
 
 describe("ClassModal automatic class codes", () => {
@@ -68,7 +74,7 @@ describe("ClassModal automatic class codes", () => {
         await waitFor(() => expect(codeField()).toHaveValue("HN27_FR_JAVA_01"));
         await user.selectOptions(screen.getByLabelText("Đối tượng"), "Intern");
         await waitFor(() => expect(codeField()).toHaveValue("HN27_IN_JAVA_01"));
-        await user.selectOptions(programField(), "101");
+        await chooseProgram(user, "PYTHON");
         await waitFor(() => expect(codeField()).toHaveValue("HN27_IN_PYTHON_01"));
         expect(fakeHttp.callsTo("get", "/classes/code-suggestion")).toHaveLength(5);
     });
@@ -119,8 +125,7 @@ describe("ClassModal automatic class codes", () => {
     it("shows Vietnamese suggestion errors and allows a manual fallback", async () => {
         fakeHttp.on("get", "/classes/code-suggestion", () => { throw httpError(500); });
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
-        await screen.findByRole("option", { name: "FULLSTACK_JAVA — Đào tạo Java" });
-        await user.selectOptions(programField(), "100");
+        await chooseProgram(user);
         expect(await screen.findByText("Không thể đề xuất mã lớp. Vui lòng thử lại hoặc chuyển sang nhập thủ công.")).toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "Tạo lớp học" }));
         expect(fakeHttp.callsTo("post", "/classes")).toHaveLength(0);
@@ -136,10 +141,9 @@ describe("ClassModal automatic class codes", () => {
             (call.params as { programId: number }).programId === 100
                 ? new Promise(resolve => { finish = resolve; }) : { code: "HCM26_FR_PYTHON_01" });
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} />, { route: "/classes" });
-        await screen.findByRole("option", { name: "FULLSTACK_JAVA — Đào tạo Java" });
-        await user.selectOptions(programField(), "100");
+        await chooseProgram(user);
         await waitFor(() => expect(finish).toBeDefined());
-        await user.selectOptions(programField(), "101");
+        await chooseProgram(user, "PYTHON");
         await waitFor(() => expect(codeField()).toHaveValue("HCM26_FR_PYTHON_01"));
         await act(async () => finish({ code: "HCM26_FR_JAVA_01" }));
         expect(codeField()).toHaveValue("HCM26_FR_PYTHON_01");
@@ -148,9 +152,8 @@ describe("ClassModal automatic class codes", () => {
     it("does not propose or replace codes when editing even when the context changes", async () => {
         fakeHttp.on("put", "/classes/42", saved);
         const { user } = renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={saved} />, { route: "/classes" });
-        await screen.findByRole("option", { name: "PYTHON — Đào tạo Python" });
         expect(screen.queryByLabelText("Tự động sinh mã lớp")).not.toBeInTheDocument();
-        await user.selectOptions(programField(), "101");
+        await chooseProgram(user, "PYTHON");
         await user.selectOptions(screen.getByLabelText(/^Khu vực/), "HN");
         fireEvent.change(screen.getByLabelText(/^Ngày bắt đầu/), { target: { value: "2026-07-01" } });
         expect(codeField()).toHaveValue(saved.code);

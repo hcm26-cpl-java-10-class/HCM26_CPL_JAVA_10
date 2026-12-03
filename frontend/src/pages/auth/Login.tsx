@@ -60,7 +60,16 @@ export const Login: React.FC = () => {
             const res = await authApi.login({ email: cleanEmail, password, isRememberedMe });
             setViewRole(null);
             dispatch(setLogin(res));
-            navigate(getHomePathByRole(res.role, resolveEffectivePermissions(res.role, res.rolePermissions, res.permissions)), { replace: true });
+            const pendingRedirect = sessionStorage.getItem("post_login_redirect");
+            sessionStorage.removeItem("post_login_redirect");
+            const isSafeInterviewJoinRedirect =
+                typeof pendingRedirect === "string" &&
+                /^\/interviews\/join\?code=[A-Za-z0-9_-]{1,32}$/.test(pendingRedirect);
+            if (isSafeInterviewJoinRedirect) {
+                navigate(pendingRedirect, { replace: true });
+            } else {
+                navigate(getHomePathByRole(res.role, resolveEffectivePermissions(res.role, res.rolePermissions, res.permissions)), { replace: true });
+            }
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const backendMsg = err.response?.data?.message;
