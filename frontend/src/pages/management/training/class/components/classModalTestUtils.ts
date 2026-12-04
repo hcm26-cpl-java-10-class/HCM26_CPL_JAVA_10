@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { expect } from "vitest";
 import type { renderAt } from "@/test/render";
 
-export const masterTrainerField = () => screen.getByRole("combobox", { name: /^Giảng viên chính/i });
+export const masterTrainerField = () => screen.getByRole("combobox", { name: /^Master Trainer/i });
 
 export async function chooseMasterTrainer(user: ReturnType<typeof renderAt>["user"], name: string) {
     const field = masterTrainerField();

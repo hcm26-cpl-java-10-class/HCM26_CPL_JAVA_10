@@ -21,7 +21,7 @@ import java.util.Map;
 @Service
 public class ClassCodeService {
     private static final Map<String, String> TRAINEE_CODES = Map.of(
-            "fresher", "FR", "intern", "IN", "campus", "CA");
+            "fresher", "FR", "intern", "IN", "junior", "JR", "senior", "SR", "campus", "CA");
     private static final int MAX_ATTEMPTS = 16;
     private static final int MAX_CODE_LENGTH = 30;
     private final TrainingClassRepository repository;

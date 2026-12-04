@@ -574,7 +574,7 @@ export default function ClassListPage() {
                                     <TableHead>Quản lý lớp</TableHead>
                                     <SortHead label="Sĩ số" sortKey="trainees" state={state} onSort={list.toggleSort} />
                                     <SortHead label="Ngày bắt đầu" sortKey="startDate" state={state} onSort={list.toggleSort} />
-                                    <TableHead>Giảng viên chính</TableHead>
+                                    <TableHead>Master Trainer</TableHead>
                                     <SortHead label="Trạng thái" sortKey="status" state={state} onSort={list.toggleSort} />
                                     <TableHead className="w-20 text-center">Thao tác</TableHead>
                                 </TableRow>

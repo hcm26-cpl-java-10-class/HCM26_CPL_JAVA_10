@@ -60,13 +60,13 @@ describe("ClassModal", () => {
 
     it("uses Vietnamese labels and placeholders throughout the class form", async () => {
         renderAt(<ClassModal open onOpenChange={vi.fn()} classItem={item} />, { route: "/classes/42" });
-        for (const label of ["Mã lớp học", "Tên hiển thị lớp học", "Chương trình đào tạo", "Khu vực", "Đối tượng", "Loại hình triển khai", "Hình thức đào tạo", "Trạng thái lớp học", "Ngày bắt đầu", "Ngày kết thúc", "Quản lý lớp", "Giảng viên chính"]) {
+        for (const label of ["Mã lớp học", "Tên hiển thị lớp học", "Chương trình đào tạo", "Khu vực", "Đối tượng", "Loại hình triển khai", "Hình thức đào tạo", "Trạng thái lớp học", "Ngày bắt đầu", "Ngày kết thúc", "Quản lý lớp", "Master Trainer"]) {
             expect(screen.getByLabelText(new RegExp(`^${label}`))).toBeInTheDocument();
         }
         expect(screen.getByPlaceholderText("Mặc định lấy theo mã lớp")).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Đóng" })).toBeInTheDocument();
         expect(screen.getByLabelText(/^Loại hình triển khai/)).toHaveValue("Lớp học");
-        expect(screen.queryByText(/Enter the exact|Create Class|Delivery Type|Master Trainer|Class Code|Class Name/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Enter the exact|Create Class|Delivery Type|Class Code|Class Name/)).not.toBeInTheDocument();
     });
 
     it("renders Class Admin as a select and Master Trainer as a combobox", async () => {
@@ -114,7 +114,7 @@ describe("ClassModal", () => {
         });
 
         await chooseMasterTrainer(user, "TR_201 — Tran Van Trainer");
-        expect(screen.getByLabelText(/^Giảng viên chính/)).toHaveValue("TR_201 — Tran Van Trainer");
+        expect(screen.getByLabelText(/^Master Trainer/)).toHaveValue("TR_201 — Tran Van Trainer");
     });
 
     it("searches only the active catalog by code and name while keeping the select style", async () => {

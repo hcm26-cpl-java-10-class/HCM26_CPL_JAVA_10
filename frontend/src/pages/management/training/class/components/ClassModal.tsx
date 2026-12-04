@@ -39,6 +39,12 @@ const STATUS_LABELS: Record<string, string> = {
     active: "Đang học", completed: "Hoàn thành",
     closed: "Đã đóng", cancelled: "Đã hủy",
 };
+const TRAINEE_TYPE_OPTIONS = [
+    { value: "Fresher", label: "Nhân viên mới" },
+    { value: "Intern", label: "Thực tập sinh" },
+    { value: "Junior", label: "Junior" },
+    { value: "Senior", label: "Senior" },
+];
 
 export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSuccess, existingClasses = [] }: ClassModalProps) {
     const queryClient = useQueryClient();
@@ -76,6 +82,9 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
     const [name, setName] = useState("");
     const [site, setSite] = useState("HCM");
     const [traineeType, setTraineeType] = useState("Fresher");
+    const savedTraineeType = classItem?.traineeType;
+    const legacyTraineeType = savedTraineeType && !TRAINEE_TYPE_OPTIONS.some(option => option.value === savedTraineeType)
+        ? savedTraineeType : null;
     const [program, setProgram] = useState("");
     const [programSelectionId, setProgramSelectionId] = useState<number | null>(null);
     const [deliveryType, setDeliveryType] = useState("Class");
@@ -185,7 +194,9 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
                 setCode(isEdit ? source.code || "" : "");
                 setName(source.name || "");
                 setSite(source.site || "HCM");
-                setTraineeType(source.traineeType || "Fresher");
+                const sourceTraineeType = source.traineeType || "Fresher";
+                setTraineeType(isEdit || TRAINEE_TYPE_OPTIONS.some(option => option.value === sourceTraineeType)
+                    ? sourceTraineeType : "Fresher");
                 setProgram(source.program || source.trainingProgram || String(source.programId ?? ""));
                 setProgramSelectionId(source.programId ?? null);
                 setDeliveryType(source.deliveryType || "Class");
@@ -297,7 +308,7 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
             return;
         }
         if (!masterTrainer.trim()) {
-            setErrorMsg("Vui lòng chọn giảng viên chính.");
+            setErrorMsg("Vui lòng chọn Master Trainer.");
             return;
         }
         if (!isEdit && isMasterTrainerBlocked) {
@@ -305,7 +316,7 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
             return;
         }
         if (isEdit && isMasterTrainerBlocked && masterTrainer !== classItem?.masterTrainer) {
-            setErrorMsg("Không thể đổi giảng viên chính sang người chưa được xác minh.");
+            setErrorMsg("Master Trainer mới phải là giảng viên đã được xác minh.");
             return;
         }
         const trainerChanged = !isEdit || masterTrainerId !== (classItem?.masterTrainerId ?? null) || masterTrainer !== classItem?.masterTrainer;
@@ -511,9 +522,8 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
                                 value={traineeType}
                                 onChange={(e) => setTraineeType(e.target.value)}
                             >
-                                <option value="Fresher">Nhân viên mới</option>
-                                <option value="Intern">Thực tập sinh</option>
-                                <option value="Campus">Sinh viên</option>
+                                {TRAINEE_TYPE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                                {legacyTraineeType && <option value={legacyTraineeType}>{legacyTraineeType} (Đã lưu)</option>}
                             </ClassSelect>
                         </div>
 
@@ -638,7 +648,7 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
                         {/* Master Trainer */}
                         <div className="space-y-1.5">
                             <Label id="class-trainer-label" htmlFor="class-trainer" className="font-semibold text-xs">
-                                Giảng viên chính <span className="text-red-500">*</span>
+                                Master Trainer <span className="text-red-500">*</span>
                             </Label>
                             <ClassCatalogCombobox
                                 id="class-trainer"
@@ -647,7 +657,7 @@ export function ClassModal({ open, onOpenChange, classItem, cloneSource, onSucce
                                 unavailableLabel={masterTrainer && !selectedTrainer
                                     ? `${masterTrainer} (Đã lưu${masterTrainerId == null ? "; chưa có mã nội bộ" : ""})`
                                     : undefined}
-                                placeholder={isMasterTrainerBlocked ? "Không có giảng viên khả dụng" : "-- Chọn Giảng viên chính --"}
+                                placeholder={isMasterTrainerBlocked ? "Không có giảng viên khả dụng" : "-- Chọn Master Trainer --"}
                                 toggleLabel="Hiển thị danh sách giảng viên"
                                 emptyMessage="Không tìm thấy giảng viên."
                                 onSelect={trainer => {

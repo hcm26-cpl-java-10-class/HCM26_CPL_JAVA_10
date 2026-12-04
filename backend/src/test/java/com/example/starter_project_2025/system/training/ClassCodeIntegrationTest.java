@@ -320,6 +320,8 @@ class ClassCodeIntegrationTest {
         assertThat(codes.suggest("HCM", START, "Fresher", program.getId()).code()).isEqualTo("HCM26_FR_JAVA_01");
         assertThat(codes.suggest("HN", START.plusYears(1), "Intern", program.getId()).code()).isEqualTo("HN27_IN_JAVA_01");
         assertThat(codes.suggest("DN", START, "Campus", program.getId()).code()).isEqualTo("DN26_CA_JAVA_01");
+        assertThat(codes.suggest("HCM", START, "Junior", program.getId()).code()).isEqualTo("HCM26_JR_JAVA_01");
+        assertThat(codes.suggest("HCM", START, "Senior", program.getId()).code()).isEqualTo("HCM26_SR_JAVA_01");
         assertThat(repository.count()).isZero();
     }
 

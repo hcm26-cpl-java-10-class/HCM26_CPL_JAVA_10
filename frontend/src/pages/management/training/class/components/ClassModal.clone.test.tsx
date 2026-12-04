@@ -40,7 +40,7 @@ describe("Class duplication", () => {
         expect(screen.getByLabelText(/^Chương trình đào tạo/)).toHaveValue("FULLSTACK_JAVA — Đào tạo Java");
         expect(screen.getByLabelText(/^Trạng thái lớp học/)).toHaveValue("planning");
         expect(screen.getByLabelText(/^Quản lý lớp/)).toHaveValue("");
-        expect(screen.getByLabelText(/^Giảng viên chính/)).toHaveValue("");
+        expect(screen.getByLabelText(/^Master Trainer/)).toHaveValue("");
         expect(screen.getByLabelText(/^Ngày bắt đầu/)).not.toHaveValue(source.startDate);
         expect(screen.getByLabelText("Tự động sinh mã lớp")).toBeChecked();
     });
