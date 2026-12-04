@@ -5,7 +5,7 @@ import com.example.starter_project_2025.base.crud.mapper.BaseCrudMapper;
 import com.example.starter_project_2025.base.crud.service.BaseCrudServiceImpl;
 import com.example.starter_project_2025.base.crud.validation.ValidationContext;
 import com.example.starter_project_2025.system.demo.department.Department;
-import com.example.starter_project_2025.system.demo.department.DepartmentRepository;
+import com.example.starter_project_2025.system.demo.department.DepartmentService;
 import com.example.starter_project_2025.system.rbac.role.Role;
 import com.example.starter_project_2025.system.rbac.role.RoleRepository;
 import com.example.starter_project_2025.system.project.tenant.TenantRepository;
@@ -40,7 +40,7 @@ public class UserServiceImpl
     UserRepository userRepository;
     RoleRepository roleRepository;
     TenantRepository tenantRepository;
-    DepartmentRepository departmentRepository;
+    DepartmentService departmentService;
     PasswordEncoder passwordEncoder;
 
     /** Field injection keeps the constructor of this service unchanged. */
@@ -234,13 +234,15 @@ public class UserServiceImpl
         }
 
         if (request.getDepartmentIds() != null) {
-            long found = departmentRepository.countByIdIn(request.getDepartmentIds());
-            if (found != request.getDepartmentIds().size()) {
-                ctx.add("departmentIds", "One or more departments are invalid");
+            Set<Department> departments = new HashSet<>(
+                    departmentService.findDepartmentsForTenant(
+                            request.getDepartmentIds(),
+                            user.getTenantId()
+                    ));
+            if (departments.size() != request.getDepartmentIds().size()) {
+                ctx.add("departmentIds", "One or more departments are outside the user's tenant");
                 return;
             }
-            Set<Department> departments = new HashSet<>(
-                    departmentRepository.findAllById(request.getDepartmentIds()));
             user.setDepartments(departments);
             return;
         }
@@ -249,14 +251,16 @@ public class UserServiceImpl
             return;
         }
 
-        Department department = departmentRepository.findById(request.getDepartmentId())
-                .orElse(null);
-        if (department == null) {
-            ctx.add("departmentId", "Department does not exist");
+        List<Department> departments = departmentService.findDepartmentsForTenant(
+                List.of(request.getDepartmentId()),
+                user.getTenantId()
+        );
+        if (departments.isEmpty()) {
+            ctx.add("departmentId", "Department does not exist in the user's tenant");
             return;
         }
 
-        user.setDepartments(new HashSet<>(Set.of(department)));
+        user.setDepartments(new HashSet<>(departments));
     }
 
     private void validateEmailUnique(String email, Long currentUserId, ValidationContext ctx) {

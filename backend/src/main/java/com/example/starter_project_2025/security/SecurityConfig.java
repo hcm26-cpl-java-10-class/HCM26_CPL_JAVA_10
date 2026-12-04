@@ -2,6 +2,7 @@ package com.example.starter_project_2025.security;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import lombok.AccessLevel;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.NonFinal;
@@ -51,6 +52,8 @@ public class SecurityConfig {
             "/",
             "/index.html",
             "/actuator/health",
+            "/actuator/health/**",
+            "/actuator/info",
             "/swagger-ui.html",
             "/swagger-ui/**",
             "/uploads/**",
@@ -90,6 +93,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
+                    auth.requestMatchers(EndpointRequest.toAnyEndpoint()).hasRole("ADMIN");
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-audio/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/lesson-documents/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/certificates/verify/**").permitAll();
@@ -112,6 +116,11 @@ public class SecurityConfig {
     }
 
     @Bean
+    public org.springframework.boot.actuate.web.exchanges.HttpExchangeRepository httpExchangeRepository() {
+        return new org.springframework.boot.actuate.web.exchanges.InMemoryHttpExchangeRepository();
+    }
+
+    @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         // Vite tự chọn port khi 5173 đã bận, nên pattern được dùng cho mọi port của localhost.
@@ -119,7 +128,10 @@ public class SecurityConfig {
                 frontendUrl,
                 backendUrl,
                 "http://localhost:[*]",
-                "http://127.0.0.1:[*]"
+                "http://127.0.0.1:[*]",
+                "http://192.168.*:[*]",
+                "http://10.*:[*]",
+                "http://172.*:[*]"
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("*"));

@@ -445,7 +445,7 @@ export function IntegrityReportSection({ examId }: { examId: number }) {
                                                             : "No score yet"}
                                                     </div>
                                                     <div className="text-xs text-muted-foreground">Took {fmtDuration(r.durationSeconds)}</div>
-                                                    <AiPercentTag percent={r.aiPercent} signals={r.aiSignals} className="mt-1" />
+                                                    <AiPercentTag percent={r.aiPercent} signals={r.aiSignals} level={r.aiLevel} className="mt-1" />
                                                     {r.extremeDuration && (
                                                         <span
                                                             className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300"

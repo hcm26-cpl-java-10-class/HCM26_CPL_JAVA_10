@@ -9,12 +9,16 @@ import com.example.starter_project_2025.base.crud.dto.OnUpdate;
 import com.example.starter_project_2025.base.dataio.common.FileFormat;
 import com.example.starter_project_2025.base.dataio.importer.result.ImportResult;
 import com.example.starter_project_2025.exception.BadRequestException;
+import com.example.starter_project_2025.exception.BusinessValidationException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
+import com.example.starter_project_2025.exception.error.ErrorResponse;
+import com.example.starter_project_2025.exception.error.ValidationErrorResponse;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollment;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentDTO;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentRepository;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
+import com.example.starter_project_2025.system.rbac.location.LocationTreeDTO;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AccessLevel;
@@ -26,12 +30,17 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -64,38 +73,69 @@ public class DepartmentController
     }
 
     @GetMapping("/{id}/stats")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
     public ResponseEntity<DepartmentStatsDTO> getStats(@PathVariable Long id) {
-        requireDepartment(id);
+        departmentService.requireAccessibleDepartment(id);
         return ResponseEntity.ok(new DepartmentStatsDTO(
-                userRepository.countActiveStudentsByDepartmentId(id),
-                enrollmentRepository.countDistinctCoursesByDepartmentId(id)
+                departmentRepository.countActiveStudentsByDepartmentId(id),
+                enrollmentRepository.countDistinctCoursesByDepartmentId(id),
+                departmentRepository.countUsersByDepartmentId(id)
         ));
     }
 
     @GetMapping("/{id}/members")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
     public ResponseEntity<Page<DepartmentMemberDTO>> getMembers(
             @PathVariable Long id,
             @PageableDefault(size = 20, sort = "firstName") Pageable pageable,
             @RequestParam(required = false) String search) {
-        requireDepartment(id);
-        return ResponseEntity.ok(userRepository.searchActiveStudentsByDepartmentId(
+        return ResponseEntity.ok(departmentService.getActiveStudentMembers(
                 id, normalizeSearch(search), pageable));
     }
 
+    @GetMapping("/{id}/users")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
+    public ResponseEntity<Page<DepartmentUserDTO>> getDepartmentUsers(
+            @PathVariable Long id,
+            @PageableDefault(size = 20, sort = "firstName") Pageable pageable,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String role) {
+        return ResponseEntity.ok(departmentService.getDepartmentUsers(
+                id, role, normalizeSearch(search), pageable));
+    }
+
+    @GetMapping("/{id}/users/roles")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
+    public ResponseEntity<List<String>> getDepartmentUserRoles(@PathVariable Long id) {
+        return ResponseEntity.ok(departmentService.getDepartmentUserRoles(id));
+    }
+
+    @GetMapping("/location-tree")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
+    public ResponseEntity<List<LocationTreeDTO>> getLocationTree() {
+        return ResponseEntity.ok(departmentService.getLocationTree());
+    }
+
+    @GetMapping("/tenant-options")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
+    public ResponseEntity<List<DepartmentTenantOption>> getTenantOptions() {
+        return ResponseEntity.ok(departmentService.getTenantOptions());
+    }
+
     @GetMapping("/{id}/members/{userId}/courses")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
     public ResponseEntity<List<CourseEnrollmentDTO>> getMemberCourses(
             @PathVariable Long id,
             @PathVariable Long userId) {
-        Department department = requireDepartment(id);
+        Department department = departmentService.requireAccessibleDepartment(id);
         User student = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
         if (!Boolean.TRUE.equals(student.getIsActive())
                 || student.getRoles().stream().noneMatch(role -> "STUDENT".equalsIgnoreCase(role.getName()))
                 || student.getDepartments().stream()
-                .noneMatch(memberDepartment -> department.getId().equals(memberDepartment.getId()))) {
+                .noneMatch(memberDepartment -> department.getId().equals(memberDepartment.getId()))
+                || department.getTenant() == null
+                || !department.getTenant().getId().equals(student.getTenantId())) {
             throw new BadRequestException("Student is not an active member of this department");
         }
 
@@ -108,60 +148,69 @@ public class DepartmentController
     }
 
     @GetMapping("/{id}/available-students")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
     public ResponseEntity<Page<DepartmentMemberDTO>> getAvailableStudents(
             @PathVariable Long id,
             @PageableDefault(size = 20, sort = "firstName") Pageable pageable,
             @RequestParam(required = false) String search) {
-        requireDepartment(id);
-        return ResponseEntity.ok(userRepository.searchActiveStudentsOutsideDepartment(
+        return ResponseEntity.ok(departmentService.getAssignableStudents(
+                id, normalizeSearch(search), pageable));
+    }
+
+    @GetMapping("/{id}/available-users")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
+    public ResponseEntity<Page<DepartmentUserDTO>> getAvailableUsers(
+            @PathVariable Long id,
+            @PageableDefault(size = 20, sort = "firstName") Pageable pageable,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(departmentService.getAssignableUsers(
                 id, normalizeSearch(search), pageable));
     }
 
     @PutMapping("/{id}/members/{userId}")
-    @PreAuthorize("hasAuthority('DEPARTMENT_UPDATE')")
-    @Transactional
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_UPDATE')")
     public ResponseEntity<Void> assignMember(
             @PathVariable Long id,
             @PathVariable Long userId) {
-        Department department = requireDepartment(id);
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
-        if (!Boolean.TRUE.equals(user.getIsActive())
-                || user.getRoles().stream().noneMatch(role -> "STUDENT".equalsIgnoreCase(role.getName()))) {
-            throw new BadRequestException("Only active students can be assigned to a department");
-        }
-
-        user.getDepartments().add(department);
-        userRepository.save(user);
+        departmentService.assignUser(id, userId);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}/members/{userId}")
-    @PreAuthorize("hasAuthority('DEPARTMENT_UPDATE')")
-    @Transactional
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_UPDATE')")
     public ResponseEntity<Void> removeMember(
             @PathVariable Long id,
             @PathVariable Long userId) {
-        requireDepartment(id);
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
-        Department department = requireDepartment(id);
-        if (!user.getDepartments().remove(department)) {
-            throw new BadRequestException("Student is not a member of this department");
-        }
-
-        userRepository.save(user);
+        departmentService.removeUser(id, userId);
         return ResponseEntity.noContent().build();
-    }
-
-    private Department requireDepartment(Long id) {
-        return departmentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Department not found"));
     }
 
     private String normalizeSearch(String search) {
         return search == null || search.isBlank() ? null : search.trim();
+    }
+
+    @ExceptionHandler({MethodArgumentNotValidException.class, BusinessValidationException.class})
+    public ResponseEntity<ValidationErrorResponse> handleDepartmentValidation(Exception exception) {
+        Map<String, List<String>> errors = new LinkedHashMap<>();
+        if (exception instanceof MethodArgumentNotValidException validationException) {
+            for (FieldError fieldError : validationException.getBindingResult().getFieldErrors()) {
+                errors.computeIfAbsent(fieldError.getField(), ignored -> new ArrayList<>())
+                        .add(fieldError.getDefaultMessage());
+            }
+        } else if (exception instanceof BusinessValidationException businessException) {
+            errors.putAll(businessException.getErrors());
+        }
+        return ResponseEntity.unprocessableEntity()
+                .body(new ValidationErrorResponse("Department validation failed", errors));
+    }
+
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ErrorResponse> handleDepartmentBusinessRule(BadRequestException exception) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorResponse(
+                422,
+                exception.getMessage(),
+                LocalDateTime.now()
+        ));
     }
 
     private CourseEnrollmentDTO toEnrollmentDTO(CourseEnrollment enrollment) {
@@ -177,7 +226,7 @@ public class DepartmentController
 
     @Override
     @GetMapping
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
     public ResponseEntity<Page<DepartmentDTO>> getAll(
             @PageableDefault Pageable pageable,
             @RequestParam(required = false) String search,
@@ -187,7 +236,7 @@ public class DepartmentController
 
     @Override
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
     public ResponseEntity<DepartmentDTO> getById(
             @PathVariable Long id) {
         return super.getById(id);
@@ -195,7 +244,7 @@ public class DepartmentController
 
     @Override
     @PostMapping
-    @PreAuthorize("hasAuthority('DEPARTMENT_CREATE')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_CREATE')")
     public ResponseEntity<DepartmentDTO> create(
             @Validated(OnCreate.class)
             @RequestBody DepartmentDTO request) {
@@ -204,7 +253,7 @@ public class DepartmentController
 
     @Override
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('DEPARTMENT_UPDATE')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_UPDATE')")
     public ResponseEntity<DepartmentDTO> update(
             @PathVariable Long id,
             @Validated(OnUpdate.class)
@@ -214,25 +263,30 @@ public class DepartmentController
 
     @Override
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('DEPARTMENT_DELETE')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_DELETE')")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         return super.delete(id);
     }
 
     @Override
     @GetMapping("/export")
-    @PreAuthorize("hasAuthority('DEPARTMENT_READ')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_READ')")
     public void exportFile(
             @RequestParam(defaultValue = "EXCEL") FileFormat format,
             HttpServletResponse response) throws IOException {
-        super.exportFile(format, response);
+        exportService.export(
+                format,
+                departmentService.findAllForCurrentScope(),
+                getEntityClass(),
+                response
+        );
     }
 
     @Override
     @PostMapping(value = "/import", consumes = "multipart/form-data")
-    @PreAuthorize("hasAuthority('DEPARTMENT_CREATE')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('DEPARTMENT_CREATE')")
     public ImportResult importFile(
             @RequestParam("file") MultipartFile file) {
-        return super.importFile(file);
+        return departmentService.importDepartments(file);
     }
 }

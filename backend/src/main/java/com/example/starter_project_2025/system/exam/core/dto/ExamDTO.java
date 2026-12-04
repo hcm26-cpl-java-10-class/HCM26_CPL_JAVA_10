@@ -144,6 +144,14 @@ public class ExamDTO extends BaseDTO {
     private Integer headTurnSeconds;
     private Integer fastSubmitPercent;
 
+    /** Nguong canh bao AI cua de thi (1-99, medium < high); null = mac dinh 30 / 70. Khi doc luon tra ve gia tri dang ap dung. */
+    @Min(value = 1, groups = {OnCreate.class, OnUpdate.class}, message = "aiMediumThreshold phải từ 1 đến 99")
+    @Max(value = 99, groups = {OnCreate.class, OnUpdate.class}, message = "aiMediumThreshold phải từ 1 đến 99")
+    private Integer aiMediumThreshold;
+    @Min(value = 1, groups = {OnCreate.class, OnUpdate.class}, message = "aiHighThreshold phải từ 1 đến 99")
+    @Max(value = 99, groups = {OnCreate.class, OnUpdate.class}, message = "aiHighThreshold phải từ 1 đến 99")
+    private Integer aiHighThreshold;
+
     // ---- Tu danh gia / danh gia cheo (UFR-EXM-012) ----
     private Boolean selfReviewEnabled;
     private Boolean peerReviewEnabled;

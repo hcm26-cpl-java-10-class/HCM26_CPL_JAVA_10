@@ -32,6 +32,9 @@ export interface ExamConfigForm {
   headTurnAngleDeg: string;
   headTurnSeconds: string;
   fastSubmitPercent: string;
+  /** AI-content warning thresholds (%): amber from, red from. "" = default (30 / 70). Editable any time. */
+  aiMediumThreshold: string;
+  aiHighThreshold: string;
   /** Optional link to a course / section / lesson ("" = not linked). */
   courseId: string;
   sectionId: string;
@@ -75,6 +78,8 @@ export const DEFAULT_CONFIG: ExamConfigForm = {
   headTurnAngleDeg: "",
   headTurnSeconds: "",
   fastSubmitPercent: "",
+  aiMediumThreshold: "",
+  aiHighThreshold: "",
   courseId: "",
   sectionId: "",
   lessonId: "",
@@ -116,13 +121,13 @@ export const getLocalDatetimeString = (date = new Date()) => {
 };
 
 export const getFutureDatetimeString = (minutesAhead: number) =>
-  getLocalDatetimeString(new Date(Date.now() + minutesAhead * 60 * 1000));
+    getLocalDatetimeString(new Date(Date.now() + minutesAhead * 60 * 1000));
 
 /** Keep an enum value only when it is one of the known options (unknown / empty -> fallback). */
 const pickEnum = <T extends string, F extends string = T>(
-  value: string | null | undefined,
-  allowed: Record<T, unknown>,
-  fallback: F,
+    value: string | null | undefined,
+    allowed: Record<T, unknown>,
+    fallback: F,
 ): T | F => (value && value in allowed ? (value as T) : fallback);
 
 export const configFromExam = (exam: ExamDTO): ExamConfigForm => ({
@@ -141,9 +146,9 @@ export const configFromExam = (exam: ExamDTO): ExamConfigForm => ({
   latePenaltyPercent: exam.latePenaltyPercent != null ? String(exam.latePenaltyPercent) : "",
   lateGraceMinutes: String(exam.lateGraceMinutes ?? 0),
   resultVisibility: pickEnum(
-    exam.resultVisibility,
-    RESULT_VISIBILITY_LABEL,
-    "IMMEDIATE",
+      exam.resultVisibility,
+      RESULT_VISIBILITY_LABEL,
+      "IMMEDIATE",
   ),
   examType: pickEnum(exam.examType, EXAM_TYPE_LABEL, ""),
   accessCode: exam.accessCode ?? "",
@@ -157,6 +162,8 @@ export const configFromExam = (exam: ExamDTO): ExamConfigForm => ({
   headTurnAngleDeg: exam.headTurnAngleDeg != null ? String(exam.headTurnAngleDeg) : "",
   headTurnSeconds: exam.headTurnSeconds != null ? String(exam.headTurnSeconds) : "",
   fastSubmitPercent: exam.fastSubmitPercent != null ? String(exam.fastSubmitPercent) : "",
+  aiMediumThreshold: exam.aiMediumThreshold != null ? String(exam.aiMediumThreshold) : "",
+  aiHighThreshold: exam.aiHighThreshold != null ? String(exam.aiHighThreshold) : "",
   courseId: exam.courseId != null ? String(exam.courseId) : "",
   sectionId: exam.sectionId != null ? String(exam.sectionId) : "",
   lessonId: exam.lessonId != null ? String(exam.lessonId) : "",
@@ -209,6 +216,11 @@ export function validateConfig(duration: number, cfg: ExamConfigForm): string | 
   }
   if (Number(cfg.lateGraceMinutes) < 0) return "Grace period minutes must be >= 0.";
   if (cfg.latePolicy === "NOT_ALLOWED" && Number(cfg.lateGraceMinutes) > 0) return "Grace period can only be set when late submissions are allowed.";
+  const aiMedium = cfg.aiMediumThreshold.trim() === "" ? 30 : Number(cfg.aiMediumThreshold);
+  const aiHigh = cfg.aiHighThreshold.trim() === "" ? 70 : Number(cfg.aiHighThreshold);
+  if (!Number.isInteger(aiMedium) || aiMedium < 1 || aiMedium > 99) return "AI amber threshold must be a whole number between 1 and 99.";
+  if (!Number.isInteger(aiHigh) || aiHigh < 1 || aiHigh > 99) return "AI red threshold must be a whole number between 1 and 99.";
+  if (aiMedium >= aiHigh) return "AI red threshold must be higher than the amber threshold.";
   if (cfg.peerReviewEnabled && cfg.peerReviewCount.trim() !== "") {
     const count = Number(cfg.peerReviewCount);
     if (!Number.isInteger(count) || count < 1 || count > 5) return "Number of peer reviewers must be between 1 and 5.";
@@ -243,9 +255,9 @@ export function buildExamRequest(title: string, duration: string, cfg: ExamConfi
     maxScore: cfg.maxScore !== "" ? Number(cfg.maxScore) : undefined,
     latePolicy: cfg.latePolicy || undefined,
     latePenaltyPercent:
-      cfg.latePolicy === "ALLOWED_WITH_PENALTY" && cfg.latePenaltyPercent !== ""
-        ? Number(cfg.latePenaltyPercent)
-        : undefined,
+        cfg.latePolicy === "ALLOWED_WITH_PENALTY" && cfg.latePenaltyPercent !== ""
+            ? Number(cfg.latePenaltyPercent)
+            : undefined,
     lateGraceMinutes: Number(cfg.lateGraceMinutes || 0),
     resultVisibility: cfg.resultVisibility || undefined,
     examType: cfg.examType || undefined,
@@ -261,6 +273,9 @@ export function buildExamRequest(title: string, duration: string, cfg: ExamConfi
     headTurnAngleDeg: cfg.headTurnAngleDeg ? Number(cfg.headTurnAngleDeg) : null,
     headTurnSeconds: cfg.headTurnSeconds ? Number(cfg.headTurnSeconds) : null,
     fastSubmitPercent: cfg.fastSubmitPercent ? Number(cfg.fastSubmitPercent) : null,
+    // blank = default 30 / 70 (editable at any time, even after students have attempted)
+    aiMediumThreshold: cfg.aiMediumThreshold.trim() !== "" ? Number(cfg.aiMediumThreshold) : null,
+    aiHighThreshold: cfg.aiHighThreshold.trim() !== "" ? Number(cfg.aiHighThreshold) : null,
     // null (not undefined) so that clearing the link on an existing exam is sent to the server
     courseId: cfg.courseId ? Number(cfg.courseId) : null,
     sectionId: cfg.sectionId ? Number(cfg.sectionId) : null,

@@ -6,7 +6,10 @@ import type {
     DepartmentMember,
     DepartmentMemberPage,
     DepartmentStats,
+    DepartmentTenantOption,
+    DepartmentUserPage,
 } from "@/types";
+import type { LocationNode } from "@/types/features/rbac/location";
 
 export interface BulkMembershipResult {
     succeeded: number[];
@@ -40,6 +43,72 @@ export const departmentApi = Object.assign({}, base, {
             `/departments/${departmentId}/stats`,
         );
         return response.data;
+    },
+    getLocationTree: async (): Promise<LocationNode[]> => {
+        const response = await axiosInstance.get<LocationNode[]>("/departments/location-tree");
+        return response.data;
+    },
+    getTenantOptions: async (): Promise<DepartmentTenantOption[]> => {
+        const response = await axiosInstance.get<DepartmentTenantOption[]>("/departments/tenant-options");
+        return response.data;
+    },
+    exportExcel: async (): Promise<Blob> => {
+        const response = await axiosInstance.get<Blob>("/departments/export", {
+            params: { format: "EXCEL" },
+            responseType: "blob",
+        });
+        return response.data;
+    },
+    getUsers: async (
+        departmentId: number,
+        page: number,
+        search: string,
+        role?: string,
+    ): Promise<DepartmentUserPage> => {
+        const response = await axiosInstance.get<DepartmentUserPage>(
+            `/departments/${departmentId}/users`,
+            {
+                params: {
+                    page,
+                    size: 10,
+                    sort: "firstName,asc",
+                    search: search || undefined,
+                    role: role || undefined,
+                },
+            },
+        );
+        return response.data;
+    },
+    getUserRoles: async (departmentId: number): Promise<string[]> => {
+        const response = await axiosInstance.get<string[]>(
+            `/departments/${departmentId}/users/roles`,
+        );
+        return response.data;
+    },
+    getAvailableUsers: async (
+        departmentId: number,
+        page: number,
+        search: string,
+    ): Promise<DepartmentUserPage> => {
+        const response = await axiosInstance.get<DepartmentUserPage>(
+            `/departments/${departmentId}/available-users`,
+            { params: { page, size: 10, sort: "firstName,asc", search: search || undefined } },
+        );
+        return response.data;
+    },
+    getAllUsers: async (
+        departmentId: number,
+        search: string,
+        role?: string,
+    ) => {
+        const firstPage = await departmentApi.getUsers(departmentId, 0, search, role);
+        const rest = await Promise.all(
+            Array.from(
+                { length: Math.max(0, firstPage.totalPages - 1) },
+                (_, index) => departmentApi.getUsers(departmentId, index + 1, search, role),
+            ),
+        );
+        return [firstPage, ...rest].flatMap((page) => page.content);
     },
     getMembers: async (
         departmentId: number,
@@ -85,6 +154,12 @@ export const departmentApi = Object.assign({}, base, {
     removeStudent: async (departmentId: number, userId: number): Promise<void> => {
         await axiosInstance.delete(`/departments/${departmentId}/members/${userId}`);
     },
+    assignUser: async (departmentId: number, userId: number): Promise<void> => {
+        await axiosInstance.put(`/departments/${departmentId}/members/${userId}`);
+    },
+    removeUser: async (departmentId: number, userId: number): Promise<void> => {
+        await axiosInstance.delete(`/departments/${departmentId}/members/${userId}`);
+    },
     /** Thêm nhiều sinh viên cùng lúc (gọi lần lượt từng lô nhỏ, không dừng khi có lỗi). */
     assignStudents: (departmentId: number, userIds: number[]): Promise<BulkMembershipResult> =>
         runBulk(userIds, (userId) =>
@@ -92,6 +167,14 @@ export const departmentApi = Object.assign({}, base, {
         ),
     /** Xóa nhiều sinh viên khỏi department cùng lúc. */
     removeStudents: (departmentId: number, userIds: number[]): Promise<BulkMembershipResult> =>
+        runBulk(userIds, (userId) =>
+            axiosInstance.delete(`/departments/${departmentId}/members/${userId}`),
+        ),
+    assignUsers: (departmentId: number, userIds: number[]): Promise<BulkMembershipResult> =>
+        runBulk(userIds, (userId) =>
+            axiosInstance.put(`/departments/${departmentId}/members/${userId}`),
+        ),
+    removeUsers: (departmentId: number, userIds: number[]): Promise<BulkMembershipResult> =>
         runBulk(userIds, (userId) =>
             axiosInstance.delete(`/departments/${departmentId}/members/${userId}`),
         ),

@@ -14,7 +14,7 @@ vi.mock("@/hooks/usePermissions",()=>({usePermissions:()=>({hasPermission:()=>fa
 vi.mock("@/hooks/useStudyTimeTracker",()=>({useStudyTimeTracker:()=>{}}));
 vi.mock("@/pages/student/useAdminStudentPreview",()=>({useAdminStudentPreview:()=>false}));
 vi.mock("@/components/layout/MainLayout",()=>({MainLayout:({children}:{children:ReactNode})=><div>{children}</div>}));
-vi.mock("../lesson/components/LessonPreview",()=>({LessonPreview:()=> <p>Ordinary lesson content</p>}));
+vi.mock("../lesson/components/LessonPreview",async importOriginal=>({...await importOriginal<typeof import("../lesson/components/LessonPreview")>(),LessonPreview:()=> <p>Ordinary lesson content</p>}));
 vi.mock("../lesson/components/LessonQnA",()=>({LessonQnA:()=>null}));
 vi.mock("../lesson/components/LessonReportDialog",()=>({LessonReportDialog:()=>null}));
 vi.mock("../course_review/components/CourseReviewPrompt",()=>({CourseReviewPrompt:()=>null}));

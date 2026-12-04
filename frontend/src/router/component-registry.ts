@@ -52,6 +52,9 @@ import RoleAccessRequestsPage from "@/pages/management/rbac/role-request";
 import RoleDelegationsPage from "@/pages/management/rbac/role-delegation";
 import ExamManagementPage from "@/pages/management/exam";
 import ExamDetailPage from "@/pages/management/exam/ExamDetailPage";
+import ExamInterviewStandalonePage from "@/pages/management/exam/interview/ExamInterviewStandalonePage";
+import LiveInterviewLandingPage from "@/pages/management/exam/interview/LiveInterviewLandingPage";
+import TeacherInterviewRoomPage from "@/pages/management/exam/interview/TeacherInterviewRoomPage";
 import ExamTemplatesPage from "@/pages/management/exam/templates";
 import EssayAttemptDetailPage from "@/pages/management/exam/grading/EssayAttemptDetailPage";
 import ExamSimilarityPage from "@/pages/management/exam/similarity/ExamSimilarityPage";
@@ -67,6 +70,10 @@ import ProjectAssignmentPage from "@/pages/management/team-allocation/ProjectAss
 import StudentExamList from "@/pages/student/StudentExamList";
 import StudentExamPreparationPage from "@/pages/student/StudentExamPreparationPage";
 import StudentExamTakingPage from "@/pages/student/StudentExamTakingPage";
+import StudentInterviewRoomPage from "@/pages/student/StudentInterviewRoomPage";
+import StudentInterviewWaitingPage from "@/pages/student/StudentInterviewWaitingPage";
+import StudentJoinInterviewPage from "@/pages/student/StudentJoinInterviewPage";
+import StudentLiveInterviewLandingPage from "@/pages/student/StudentLiveInterviewLandingPage";
 import StudentLandingPage from "@/pages/student/StudentLandingPage";
 import ExploreProjectsPage from "@/pages/student/projects/explore";
 import StudentProjectDetailPage from "@/pages/student/projects/detail";
@@ -398,6 +405,27 @@ export const routes: RouteConfig[] = [
     component: ExamDetailPage,
     requiredPermission: "EXAM_UPDATE",
   },
+  {
+    path: "/exams/:examId/interview",
+    component: ExamDetailPage,
+    requiredPermission: "EXAM_UPDATE",
+  },
+  {
+    path: "/interviews",
+    component: LiveInterviewLandingPage,
+    requiredPermission: "EXAM_UPDATE",
+    isModuleDriven: true,
+  },
+  {
+    path: "/interviews/:sessionId/room",
+    component: TeacherInterviewRoomPage,
+    requiredPermission: "EXAM_UPDATE",
+  },
+  {
+    path: "/exams/interview-legacy",
+    component: ExamInterviewStandalonePage,
+    requiredPermission: "EXAM_UPDATE",
+  },
 
   {
     path: "/exams/:examId/similarity",
@@ -686,6 +714,27 @@ export const routes: RouteConfig[] = [
   {
     path: "/student/exams/:examId/take",
     component: StudentExamTakingPage,
+    requiredPermission: "EXAM_TAKE",
+  },
+
+  {
+    path: "/student/exams/:examId/interview",
+    component: StudentInterviewRoomPage,
+    requiredPermission: "EXAM_TAKE",
+  },
+  {
+    path: "/interviews/join",
+    component: StudentJoinInterviewPage,
+    isPublic: true,
+  },
+  {
+    path: "/student/interviews/:sessionId",
+    component: StudentInterviewWaitingPage,
+    requiredPermission: "EXAM_TAKE",
+  },
+  {
+    path: "/student/interviews",
+    component: StudentLiveInterviewLandingPage,
     requiredPermission: "EXAM_TAKE",
   },
 

@@ -13,6 +13,7 @@ import axios from "axios";
 import { Eye, EyeOff } from "lucide-react";
 import { getHomePathByRole, resolveEffectivePermissions } from "@/utils/rbac.utils";
 import { useRoleSwitch } from "@/contexts/RoleSwitchContext";
+import type { LoginResponse } from "@/types/features/auth";
 
 const URL_LOGIN_WITH_GOOGLE =
     import.meta.env.VITE_API_URL_FOR_GOOGLE || "http://localhost:8080/oauth2/authorization/google";
@@ -82,6 +83,32 @@ export const Login: React.FC = () => {
     const dispatch = useDispatch();
     const { setViewRole } = useRoleSwitch();
 
+    const navigateAfterLogin = (res: LoginResponse) => {
+        if (res.mustChangePassword) {
+            navigate("/change-password", { replace: true });
+            return;
+        }
+
+        const pendingRedirect = sessionStorage.getItem("post_login_redirect");
+        sessionStorage.removeItem("post_login_redirect");
+        const isSafeInterviewJoinRedirect =
+            typeof pendingRedirect === "string" &&
+            /^\/interviews\/join\?code=[A-Za-z0-9_-]{1,32}$/.test(pendingRedirect);
+
+        if (isSafeInterviewJoinRedirect) {
+            navigate(pendingRedirect, { replace: true });
+            return;
+        }
+
+        navigate(
+            getHomePathByRole(
+                res.role,
+                resolveEffectivePermissions(res.role, res.rolePermissions, res.permissions),
+            ),
+            { replace: true },
+        );
+    };
+
     useEffect(() => {
         const oauthErrorMessage = getOAuthErrorMessage(searchParams.get("error"));
         if (oauthErrorMessage) {
@@ -98,17 +125,7 @@ export const Login: React.FC = () => {
                 const res = await authApi.verifyTwoFactorLogin(twoFactorCode.trim());
                 setViewRole(null);
                 dispatch(setLogin(res));
-                if (res.mustChangePassword) {
-                    navigate("/change-password", { replace: true });
-                    return;
-                }
-                navigate(
-                    getHomePathByRole(
-                        res.role,
-                        resolveEffectivePermissions(res.role, res.rolePermissions, res.permissions),
-                    ),
-                    { replace: true },
-                );
+                navigateAfterLogin(res);
                 return;
             }
 
@@ -128,11 +145,7 @@ export const Login: React.FC = () => {
             sessionStorage.removeItem("suspicious-login-reminder-shown");
             setViewRole(null);
             dispatch(setLogin(res));
-            if (res.mustChangePassword) {
-                navigate("/change-password", { replace: true });
-                return;
-            }
-            navigate(getHomePathByRole(res.role, resolveEffectivePermissions(res.role, res.rolePermissions, res.permissions)), { replace: true });
+            navigateAfterLogin(res);
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const backendMsg = err.response?.data?.message;

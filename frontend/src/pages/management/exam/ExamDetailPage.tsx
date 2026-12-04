@@ -9,17 +9,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import type { ExamDTO } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Archive, BookmarkPlus, BookOpen, CheckCircle2, ClipboardCheck, Copy, Lock, Mail, Pencil, BarChart3 } from "lucide-react";
+import { ArrowLeft, Archive, BookmarkPlus, BookOpen, CheckCircle2, ClipboardCheck, Copy, Lock, Mail, Pencil, BarChart3, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { getErrorMessage } from "./examConfig";
 import { ExamEditPanel } from "./ExamEditPanel";
 import { ExamQuestionsPanel, type ExamQuestionsPreview } from "./ExamQuestionsPanel";
+import { ExamInterviewPanel } from "./interview/ExamInterviewPanel";
 import ResultStatisticsPage from "./ResultStatisticsPage";
 import InvitationsPage from "./invitation";
 
-type TabKey = "questions" | "grading" | "invitations" | "statistics" | "edit";
+type TabKey = "questions" | "grading" | "invitations" | "statistics" | "interview" | "edit";
 
 /** Each tab has its own URL, so a tab can be bookmarked and the browser Back button works. */
 const TABS: { key: TabKey; label: string; segment: string; icon: typeof BookOpen }[] = [
@@ -27,6 +28,7 @@ const TABS: { key: TabKey; label: string; segment: string; icon: typeof BookOpen
   { key: "grading", label: "Grading", segment: "grading", icon: ClipboardCheck },
   { key: "invitations", label: "Invitations", segment: "invitations", icon: Mail },
   { key: "statistics", label: "Statistics", segment: "result-statistics", icon: BarChart3 },
+  { key: "interview", label: "Interview", segment: "interview", icon: Video },
   { key: "edit", label: "Edit", segment: "edit", icon: Pencil },
 ];
 
@@ -236,7 +238,7 @@ export default function ExamDetailPage({ preview }: { preview?: PreviewDetail } 
           {!preview && examQuery.isError ? (
               <ApiErrorState error={examQuery.error} onRetry={() => void examQuery.refetch()} onBack={() => navigate(returnTo)} />
           ) : (<>
-            <div className={`grid gap-1 rounded-lg border bg-muted/40 p-1 ${preview ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-5"}`} role="tablist" aria-label="Assessment sections">
+            <div className={`grid gap-1 rounded-lg border bg-muted/40 p-1 ${preview ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-6"}`} role="tablist" aria-label="Assessment sections">
               {TABS.filter(tab => !preview || tab.key === "questions").map(({ key, label, segment, icon: Icon }) => (
                   <button
                       key={key}
@@ -273,6 +275,7 @@ export default function ExamDetailPage({ preview }: { preview?: PreviewDetail } 
                 {active === "invitations" && <InvitationsPage />}
                 {active === "statistics" && <ResultStatisticsPage />}
               </EmbeddedLayoutContext.Provider>
+              {active === "interview" && <ExamInterviewPanel examId={id} />}
               {active === "edit" && <ExamEditPanel examId={id} onDirtyChange={setEditDirty} />}
             </div>
           </>)}

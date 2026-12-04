@@ -13,6 +13,12 @@ import com.example.starter_project_2025.system.demo.lesson.LessonRepository;
 import com.example.starter_project_2025.system.demo.progress.LessonProgress;
 import com.example.starter_project_2025.system.demo.progress.LessonProgressRepository;
 import com.example.starter_project_2025.system.demo.section.Section;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttempt;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptRepository;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptStatus;
+import com.example.starter_project_2025.system.exam.core.domain.Exam;
+import com.example.starter_project_2025.system.exam.core.domain.ExamRepository;
+import com.example.starter_project_2025.system.exam.gradebook.GradebookPublishedItemRepository;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -224,10 +230,24 @@ class CertificateLifecycleAndSecurityTest {
     }
 
     @Test
-    void qrServiceShouldGenerateValidPngBytes() {
-        CertificateQrService qrService = new CertificateQrService();
-        byte[] png = qrService.generateVerificationQrPng(UUID.randomUUID());
+    void qrServiceShouldGenerateValidPngBytesAndResolveLanUrlWhenLocalhost() {
+        CertificateQrService qrService = new CertificateQrService() {
+            @Override
+            protected String detectLanIpv4() {
+                return "10.88.54.212";
+            }
+        };
+        UUID token = UUID.randomUUID();
+        qrService.setFrontendDomainForTest("http://localhost:5173");
 
+        String localUrl = qrService.buildVerificationUrl(token, "http://localhost:5174");
+        assertEquals("http://10.88.54.212:5174/verify-certificate/" + token, localUrl);
+
+        qrService.setFrontendDomainForTest("https://lms.fams.edu.vn");
+        String prodUrl = qrService.buildVerificationUrl(token, "http://localhost:5173");
+        assertEquals("https://lms.fams.edu.vn/verify-certificate/" + token, prodUrl);
+
+        byte[] png = qrService.generateVerificationQrPng(token, "http://localhost:5173");
         assertNotNull(png);
         assertTrue(png.length > 100);
         // PNG magic signature: 89 50 4E 47
@@ -235,5 +255,112 @@ class CertificateLifecycleAndSecurityTest {
         assertEquals((byte) 'P', png[1]);
         assertEquals((byte) 'N', png[2]);
         assertEquals((byte) 'G', png[3]);
+    }
+
+    @Test
+    void failedAssessmentBlocksIssuanceAndInvalidatesExistingCertificate() {
+        ExamRepository examRepo = mock(ExamRepository.class);
+        ExamAttemptRepository attemptRepo = mock(ExamAttemptRepository.class);
+        GradebookPublishedItemRepository publishedRepo = mock(GradebookPublishedItemRepository.class);
+        service.setAssessmentRepositoriesForTest(examRepo, attemptRepo, publishedRepo);
+
+        // Scenario 1: Learner failed 1 required exam (55/100 < passScore 70/100) even if course overall average >= 5.0
+        Exam finalExam = new Exam();
+        finalExam.setId(77L);
+        finalExam.setTitle("Final Exam");
+        finalExam.setCourseWeight(BigDecimal.valueOf(100));
+        finalExam.setMaxScore(BigDecimal.valueOf(100));
+        finalExam.setPassScore(BigDecimal.valueOf(70));
+
+        ExamAttempt failedAttempt = new ExamAttempt();
+        failedAttempt.setExam(finalExam);
+        failedAttempt.setStatus(ExamAttemptStatus.SUBMITTED);
+        failedAttempt.setSubmittedAt(java.time.Instant.now());
+        failedAttempt.setMaxScore(BigDecimal.valueOf(100));
+        failedAttempt.setFinalScore(BigDecimal.valueOf(55));
+        failedAttempt.setPassScore(BigDecimal.valueOf(70));
+
+        when(examRepo.findByCourseLink(1L, null, null, false)).thenReturn(List.of(finalExam));
+        when(publishedRepo.findByCourse_IdAndStudent_IdOrderByPositionAsc(1L, 10L)).thenReturn(List.of());
+        when(attemptRepo.findAllByStudent_IdOrderByStartedAtDesc(10L)).thenReturn(List.of(failedAttempt));
+        when(assessments.canComplete(1L, 10L)).thenReturn(true);
+        when(assessments.grade(1L, 10L)).thenReturn(new CourseAssessmentService.Grade(BigDecimal.valueOf(5.5), "PASSED", List.of()));
+        when(assessments.assessmentOutcomes(1L, 10L)).thenReturn(java.util.Map.of(77L, "FAILED"));
+
+        CourseEnrollment enrollment = CourseEnrollment.builder()
+                .id(600L).user(studentA).course(course).isActive(true).build();
+        when(lessons.findByCourseIdOrdered(1L)).thenReturn(List.of(lesson1));
+        when(progress.findAllByEnrollment_Id(600L))
+                .thenReturn(List.of(LessonProgress.builder().lesson(lesson1).completed(true).build()));
+
+        service.issueIfCourseCompleted(enrollment);
+        verify(certificates, never()).save(any());
+
+        UUID token = UUID.randomUUID();
+        Certificate cert = Certificate.builder()
+                .id(99L).user(studentA).course(course)
+                .verificationToken(token).issuedAt(LocalDate.of(2026, 12, 1))
+                .status(CertificateStatus.ACTIVE).build();
+        when(certificates.findByVerificationToken(token)).thenReturn(Optional.of(cert));
+        when(certificates.findAllByUser_Id(10L)).thenReturn(List.of(cert));
+
+        assertFalse(service.verify(token).valid());
+        assertTrue(service.getMyCertificates(10L).isEmpty());
+    }
+
+    @Test
+    void passedIndividualExamsButInsufficientAverageStillBlocksCertificate() {
+        CourseEnrollment enrollment = CourseEnrollment.builder()
+                .id(601L).user(studentA).course(course).isActive(true).build();
+        when(lessons.findByCourseIdOrdered(1L)).thenReturn(List.of(lesson1));
+        when(progress.findAllByEnrollment_Id(601L))
+                .thenReturn(List.of(LessonProgress.builder().lesson(lesson1).completed(true).build()));
+        when(assessments.canComplete(1L, 10L)).thenReturn(false);
+        when(assessments.grade(1L, 10L))
+                .thenReturn(new CourseAssessmentService.Grade(BigDecimal.valueOf(4.5), "FAILED", List.of()));
+
+        service.issueIfCourseCompleted(enrollment);
+        verify(certificates, never()).save(any());
+    }
+
+    @Test
+    void allLessonsAndAllRequiredAssessmentsPassedIssuesCertificate() {
+        ExamRepository examRepo = mock(ExamRepository.class);
+        ExamAttemptRepository attemptRepo = mock(ExamAttemptRepository.class);
+        GradebookPublishedItemRepository publishedRepo = mock(GradebookPublishedItemRepository.class);
+        service.setAssessmentRepositoriesForTest(examRepo, attemptRepo, publishedRepo);
+
+        Exam finalExam = new Exam();
+        finalExam.setId(88L);
+        finalExam.setTitle("Final Exam");
+        finalExam.setCourseWeight(BigDecimal.valueOf(100));
+        finalExam.setMaxScore(BigDecimal.valueOf(100));
+        finalExam.setPassScore(BigDecimal.valueOf(70));
+
+        ExamAttempt passedAttempt = new ExamAttempt();
+        passedAttempt.setExam(finalExam);
+        passedAttempt.setStatus(ExamAttemptStatus.SUBMITTED);
+        passedAttempt.setSubmittedAt(java.time.Instant.now());
+        passedAttempt.setMaxScore(BigDecimal.valueOf(100));
+        passedAttempt.setFinalScore(BigDecimal.valueOf(85));
+        passedAttempt.setPassScore(BigDecimal.valueOf(70));
+
+        when(examRepo.findByCourseLink(1L, null, null, false)).thenReturn(List.of(finalExam));
+        when(publishedRepo.findByCourse_IdAndStudent_IdOrderByPositionAsc(1L, 10L)).thenReturn(List.of());
+        when(attemptRepo.findAllByStudent_IdOrderByStartedAtDesc(10L)).thenReturn(List.of(passedAttempt));
+        when(assessments.canComplete(1L, 10L)).thenReturn(true);
+        when(assessments.grade(1L, 10L)).thenReturn(new CourseAssessmentService.Grade(BigDecimal.valueOf(8.5), "PASSED", List.of()));
+        when(assessments.assessmentOutcomes(1L, 10L)).thenReturn(java.util.Map.of(88L, "PASSED"));
+
+        CourseEnrollment enrollment = CourseEnrollment.builder()
+                .id(602L).user(studentA).course(course).isActive(true).build();
+        when(lessons.findByCourseIdOrdered(1L)).thenReturn(List.of(lesson1));
+        when(progress.findAllByEnrollment_Id(602L))
+                .thenReturn(List.of(LessonProgress.builder().lesson(lesson1).completed(true).build()));
+        when(certificates.existsByUser_IdAndCourse_Id(10L, 1L)).thenReturn(false);
+        when(certificates.save(any(Certificate.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.issueIfCourseCompleted(enrollment);
+        verify(certificates, times(1)).save(any(Certificate.class));
     }
 }

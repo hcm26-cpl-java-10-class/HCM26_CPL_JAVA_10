@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
     AlertCircle,
     Check,
+    CheckCircle2,
     Copy,
     Download,
     Eye,
@@ -37,7 +38,12 @@ import { Label } from "@/components/ui/label";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { ExternalClass, Trainee } from "@/types";
-import { autoFitWorksheetColumns } from "@/utils/trainee-import.utils";
+import {
+    autoFitWorksheetColumns,
+    MAX_TRAINEE_FILE_BYTES,
+    MAX_TRAINEE_IMPORT_ROWS,
+    readTraineeFile,
+} from "@/utils/trainee-import.utils";
 import { formatFptStudentIdForSite, normalizeTraineeStatus, resolveTraineeStatusBadge } from "./TraineeModal";
 
 export interface TopicOption {
@@ -427,6 +433,34 @@ function normalizeHeaderLabel(value: string): string {
         .toLowerCase();
 }
 
+function normalizeComparableText(value: unknown): string {
+    return String(value ?? "")
+        .normalize("NFC")
+        .replace(/\u00A0/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+}
+
+interface TopicMarkImportPreviewRow {
+    excelRowNumber: number;
+    matchedTraineeId: number | null;
+    fullName: string;
+    email: string;
+    account: string;
+    topicCodeCell: string;
+    rawScores: Record<string, string>;
+    parsedScores: Record<string, number>;
+    cellErrors: Record<string, string>;
+    nameError?: string;
+    accountError?: string;
+    rowErrors: string[];
+    isDuplicate: boolean;
+    oldGpa: number | null;
+    newGpa: number | null;
+    isValid: boolean;
+}
+
 const STICKY_HEADER_CELL_CLASS =
     "sticky top-0 z-20 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 shadow-[inset_0_-1px_0_#e2e8f0] dark:bg-slate-900 dark:text-slate-200 dark:shadow-[inset_0_-1px_0_#334155]";
 
@@ -454,8 +488,15 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
     const [draftInputs, setDraftInputs] = useState<Record<string, string>>({});
     const [isSaving, setIsSaving] = useState(false);
     const [isLocking, setIsLocking] = useState(false);
-    const [importErrors, setImportErrors] = useState<string[]>([]);
-    const [isErrorModalOpen, setIsErrorModalOpen] = useState(false);
+
+    // All-or-Nothing Excel Import & Preview Modal state
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [importFile, setImportFile] = useState<File | null>(null);
+    const [importSchemaErrors, setImportSchemaErrors] = useState<string[]>([]);
+    const [importPreviewRows, setImportPreviewRows] = useState<TopicMarkImportPreviewRow[]>([]);
+    const [importMissingTrainees, setImportMissingTrainees] = useState<string[]>([]);
+    const [isValidatingImport, setIsValidatingImport] = useState(false);
+    const [importServerError, setImportServerError] = useState("");
 
     // 4-Digit Security PIN Lock / Unlock modal state
     const [confirmLockOpen, setConfirmLockOpen] = useState(false);
@@ -944,197 +985,404 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
         toast.success(`Exported ${parsedRows.length} topic mark records for ${activeSchema.code}.`);
     };
 
-    const handleImportMarkFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const resetImportPreviewState = () => {
+        setImportFile(null);
+        setImportSchemaErrors([]);
+        setImportPreviewRows([]);
+        setImportMissingTrainees([]);
+        setImportServerError("");
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
+    };
+
+    const handleOpenImportModal = () => {
         if (isTopicLocked) return;
-        const file = event.target.files?.[0];
-        if (!file) return;
+        resetImportPreviewState();
+        setIsImportModalOpen(true);
+    };
+
+    const validateImportMarkFile = async (file: File) => {
+        setImportFile(file);
+        setImportSchemaErrors([]);
+        setImportPreviewRows([]);
+        setImportMissingTrainees([]);
+        setImportServerError("");
+        setIsValidatingImport(true);
 
         try {
-            const buffer = await file.arrayBuffer();
+            if (file.size === 0 || file.size > MAX_TRAINEE_FILE_BYTES) {
+                setImportSchemaErrors(["Chọn tệp Excel/CSV có dữ liệu và dung lượng tối đa 2 MB."]);
+                return;
+            }
+
+            const buffer = await readTraineeFile(file);
             const workbook = read(buffer, { type: "array" });
             const firstSheetName = workbook.SheetNames[0];
             const worksheet = firstSheetName ? workbook.Sheets[firstSheetName] : undefined;
 
             if (!worksheet) {
-                setImportErrors(["The uploaded Excel file contains no readable worksheet."]);
-                setIsErrorModalOpen(true);
+                setImportSchemaErrors(["Tệp Excel không có trang tính (worksheet) hợp lệ."]);
                 return;
             }
 
-            const rawMatrix = utils.sheet_to_json<unknown[]>(worksheet, {
+            const fullMatrix = utils.sheet_to_json<unknown[]>(worksheet, {
                 header: 1,
                 defval: "",
-                blankrows: false,
+                blankrows: true,
             });
 
-            if (rawMatrix.length < 2) {
-                setImportErrors(["The uploaded file contains no trainee mark rows to import."]);
-                setIsErrorModalOpen(true);
+            const isRowCompletelyEmpty = (cells: unknown[] | undefined) =>
+                !cells || cells.every((c) => String(c ?? "").trim() === "");
+
+            let lastNonBlankIdx = fullMatrix.length - 1;
+            while (lastNonBlankIdx >= 1 && isRowCompletelyEmpty(fullMatrix[lastNonBlankIdx])) {
+                lastNonBlankIdx--;
+            }
+
+            if (lastNonBlankIdx < 1 || isRowCompletelyEmpty(fullMatrix[0])) {
+                setImportSchemaErrors(["Tệp tải lên không có dòng dữ liệu học viên nào."]);
                 return;
             }
 
+            if (lastNonBlankIdx > MAX_TRAINEE_IMPORT_ROWS) {
+                setImportSchemaErrors([
+                    `Tệp vượt quá giới hạn tối đa ${MAX_TRAINEE_IMPORT_ROWS} dòng dữ liệu.`,
+                ]);
+                return;
+            }
+
+            const rawMatrix = fullMatrix.slice(0, lastNonBlankIdx + 1);
             const rawHeaders = (rawMatrix[0] ?? []).map((cell) => String(cell ?? "").trim());
             const lowerHeaders = rawHeaders.map((h) => h.toLowerCase());
             const normalizedHeaders = rawHeaders.map((h) => normalizeHeaderLabel(h));
 
-            const findColIdx = (candidates: string[]) =>
-                lowerHeaders.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+            const findHeaderIndex = (candidates: readonly string[]) =>
+                lowerHeaders.findIndex((h) =>
+                    candidates.some((c) => h === c || normalizeHeaderLabel(h) === c),
+                );
 
-            const nameIdx = findColIdx(["full name", "fullname", "student", "trainee"]);
-            const emailIdx = findColIdx(["personal email", "email"]);
-            const accountIdx = findColIdx(["account", "fpt account"]);
+            const nameIdx = findHeaderIndex([
+                "full name",
+                "fullname",
+                "student",
+                "student name",
+                "họ tên",
+                "họ và tên",
+                "trainee",
+            ]);
+            const emailIdx = findHeaderIndex(["personal email", "email", "mail"]);
+            const accountIdx = findHeaderIndex(["account", "fpt account", "student id", "mã học viên"]);
+            const topicCodeIdx = findHeaderIndex(["topic code", "mã chuyên đề", "thematic code"]);
 
-            const dynamicColIndices: Array<{ col: DynamicAssessmentColumn; idx: number }> = [];
-            const missingSchemaErrors: string[] = [];
+            const schemaErrors: string[] = [];
+            if (nameIdx < 0 && emailIdx < 0 && accountIdx < 0) {
+                schemaErrors.push(
+                    "Thiếu cột định danh học viên (Personal Email, Account hoặc Full Name).",
+                );
+            }
+
+            const matchedColByKey = new Map<string, number>();
+            const usedHeaderIndices = new Set<number>();
 
             for (const col of activeSchema.columns) {
                 const exactLabel = `${col.name} (${col.weight}%)`.toLowerCase();
-                const normName = normalizeHeaderLabel(col.name);
-                let idx = lowerHeaders.findIndex((h) => h === exactLabel);
+                const exactIdx = lowerHeaders.findIndex(
+                    (h, idx) => !usedHeaderIndices.has(idx) && h === exactLabel,
+                );
+                if (exactIdx !== -1) {
+                    matchedColByKey.set(col.key, exactIdx);
+                    usedHeaderIndices.add(exactIdx);
+                }
+            }
+
+            const dynamicColIndices: Array<{ col: DynamicAssessmentColumn; idx: number }> = [];
+            for (const col of activeSchema.columns) {
+                let idx = matchedColByKey.get(col.key) ?? -1;
                 if (idx === -1) {
+                    const normColName = normalizeHeaderLabel(col.name);
                     idx = normalizedHeaders.findIndex(
-                        (h) => h === normName || (normName.length > 0 && h.includes(normName)),
+                        (h, candidateIdx) => !usedHeaderIndices.has(candidateIdx) && h === normColName,
                     );
+                    if (idx !== -1) {
+                        matchedColByKey.set(col.key, idx);
+                        usedHeaderIndices.add(idx);
+                    }
                 }
                 if (idx === -1) {
-                    missingSchemaErrors.push(
-                        `Missing column '${col.name} (${col.weight}%)' expected for topic ${activeSchema.code}.`,
+                    schemaErrors.push(
+                        `Thiếu cột đầu điểm bắt buộc '${col.name} (${col.weight}%)' theo cấu hình chuyên đề ${activeSchema.code}.`,
                     );
                 } else {
                     dynamicColIndices.push({ col, idx });
                 }
             }
 
-            if (missingSchemaErrors.length > 0) {
-                setImportErrors([
-                    ...missingSchemaErrors,
-                    "Please download the latest template for this topic so all columns match H2 assessments.",
-                ]);
-                setIsErrorModalOpen(true);
+            if (schemaErrors.length > 0) {
+                setImportSchemaErrors(schemaErrors);
                 return;
             }
 
-            const errors: string[] = [];
-            const importedPayload: Record<string, { componentScores: Record<string, number> }> = {};
-
-            const parseScoreCell = (
-                rawVal: unknown,
-                colLabel: string,
-                excelRowNumber: number,
-                traineeLabel: string,
-            ): number | null => {
-                const str = String(rawVal ?? "").trim();
-                if (!str) {
-                    errors.push(
-                        `Row ${excelRowNumber} (${traineeLabel}) — Column '${colLabel}': Score cannot be empty.`,
-                    );
-                    return null;
-                }
-                const num = Number(str);
-                if (!Number.isFinite(num)) {
-                    errors.push(
-                        `Row ${excelRowNumber} (${traineeLabel}) — Column '${colLabel}': Score '${str}' is not a valid number.`,
-                    );
-                    return null;
-                }
-                if (num < 0 || num > 10) {
-                    errors.push(
-                        `Row ${excelRowNumber} (${traineeLabel}) — Column '${colLabel}': Score ${num} must be between 0 and 10.`,
-                    );
-                    return null;
-                }
-                return Math.round(num * 10) / 10;
-            };
+            const previewRows: TopicMarkImportPreviewRow[] = [];
+            const firstSeenRowByTraineeId = new Map<number, number>();
+            const presentTraineeIds = new Set<number>();
 
             for (let i = 1; i < rawMatrix.length; i++) {
                 const rowCells = rawMatrix[i] ?? [];
-                const excelRowNum = i + 1;
+                const excelRowNumber = i + 1;
                 const rawName = nameIdx >= 0 ? String(rowCells[nameIdx] ?? "").trim() : "";
-                const rawEmail = emailIdx >= 0 ? String(rowCells[emailIdx] ?? "").trim().toLowerCase() : "";
-                const rawAccount = accountIdx >= 0 ? String(rowCells[accountIdx] ?? "").trim().toLowerCase() : "";
-
-                if (!rawName && !rawEmail && !rawAccount) continue;
-
-                const matchedRow = parsedRows.find(
-                    (r) =>
-                        (rawEmail && r.email.toLowerCase() === rawEmail) ||
-                        (rawAccount && r.account.toLowerCase() === rawAccount) ||
-                        (rawName && (r.trainee.fullName ?? "").trim().toLowerCase() === rawName.toLowerCase()),
+                const rawEmail = emailIdx >= 0 ? String(rowCells[emailIdx] ?? "").trim() : "";
+                const rawAccount = accountIdx >= 0 ? String(rowCells[accountIdx] ?? "").trim() : "";
+                const rawTopicCell = topicCodeIdx >= 0 ? String(rowCells[topicCodeIdx] ?? "").trim() : "";
+                const hasAnyScoreCell = dynamicColIndices.some(
+                    ({ idx }) => String(rowCells[idx] ?? "").trim() !== "",
                 );
 
-                const label = rawName || rawEmail || rawAccount || `Row ${excelRowNum}`;
-                if (!matchedRow) {
-                    errors.push(
-                        `Row ${excelRowNum} (${label}): Trainee does not exist in the current class's Trainee List.`,
-                    );
+                if (!rawName && !rawEmail && !rawAccount && !hasAnyScoreCell) {
+                    previewRows.push({
+                        excelRowNumber,
+                        matchedTraineeId: null,
+                        fullName: "—",
+                        email: "",
+                        account: "—",
+                        topicCodeCell: rawTopicCell,
+                        rawScores: {},
+                        parsedScores: {},
+                        cellErrors: {},
+                        rowErrors: ["Dòng dữ liệu bị bỏ trống"],
+                        isDuplicate: false,
+                        oldGpa: null,
+                        newGpa: null,
+                        isValid: false,
+                    });
                     continue;
                 }
 
-                const nextScores: Record<string, number> = {};
-                let rowValid = true;
+                const lowerEmail = rawEmail.toLowerCase();
+                const lowerAccount = rawAccount.toLowerCase();
+                const normName = normalizeComparableText(rawName);
 
-                for (const { col, idx } of dynamicColIndices) {
-                    const parsedVal = parseScoreCell(rowCells[idx], col.name, excelRowNum, label);
-                    if (parsedVal === null) {
-                        rowValid = false;
+                // Deterministic lookup priority: Account -> Personal Email -> Full Name
+                let matchedRow: (typeof parsedRows)[number] | undefined;
+                if (lowerAccount) {
+                    matchedRow = parsedRows.find((r) => {
+                        const traineeCode = (r.trainee.fptAccount ?? r.trainee.code ?? "").trim().toLowerCase();
+                        return r.account.toLowerCase() === lowerAccount || traineeCode === lowerAccount;
+                    });
+                }
+                if (!matchedRow && lowerEmail) {
+                    matchedRow = parsedRows.find((r) => r.email.toLowerCase() === lowerEmail);
+                }
+                if (!matchedRow && normName) {
+                    matchedRow = parsedRows.find(
+                        (r) => normalizeComparableText(r.trainee.fullName) === normName,
+                    );
+                }
+
+                const rowErrors: string[] = [];
+                let nameError: string | undefined;
+                let accountError: string | undefined;
+
+                if (rawTopicCell && rawTopicCell.toUpperCase() !== activeSchema.code.toUpperCase()) {
+                    rowErrors.push(
+                        `Sai mã chuyên đề '${rawTopicCell}' (đang chọn '${activeSchema.code}')`,
+                    );
+                }
+
+                let isDuplicate = false;
+                if (!matchedRow) {
+                    rowErrors.push(`Học viên không thuộc danh sách lớp ${classCodeLabel}`);
+                } else {
+                    presentTraineeIds.add(matchedRow.trainee.id);
+                    const traineeCode = (matchedRow.trainee.fptAccount ?? matchedRow.trainee.code ?? "")
+                        .trim()
+                        .toLowerCase();
+
+                    // Strict cross-field identity check: modifying Full Name / Email / Account for an existing trainee row fails validation
+                    if (
+                        rawName &&
+                        normalizeComparableText(rawName) !== normalizeComparableText(matchedRow.trainee.fullName)
+                    ) {
+                        const expectedName = matchedRow.trainee.fullName || "";
+                        nameError = `Không khớp (đúng: ${expectedName})`;
+                        rowErrors.push(
+                            `Họ tên '${rawName}' không khớp với hồ sơ lớp (đúng: '${expectedName}')`,
+                        );
+                    }
+                    if (
+                        rawEmail &&
+                        matchedRow.email &&
+                        lowerEmail !== matchedRow.email.toLowerCase()
+                    ) {
+                        rowErrors.push(
+                            `Email '${rawEmail}' không khớp với học viên '${matchedRow.trainee.fullName}' (đúng: '${matchedRow.email}')`,
+                        );
+                    }
+                    if (
+                        rawAccount &&
+                        lowerAccount !== matchedRow.account.toLowerCase() &&
+                        lowerAccount !== traineeCode
+                    ) {
+                        accountError = `Không khớp (đúng: ${matchedRow.account})`;
+                        rowErrors.push(
+                            `Account '${rawAccount}' không khớp với học viên '${matchedRow.trainee.fullName}' (đúng: '${matchedRow.account}')`,
+                        );
+                    }
+
+                    const prevRow = firstSeenRowByTraineeId.get(matchedRow.trainee.id);
+                    if (prevRow !== undefined) {
+                        isDuplicate = true;
+                        rowErrors.push(`Trùng lặp học viên với dòng ${prevRow}`);
                     } else {
-                        nextScores[col.key] = parsedVal;
+                        firstSeenRowByTraineeId.set(matchedRow.trainee.id, excelRowNumber);
                     }
                 }
 
-                if (rowValid) {
-                    importedPayload[String(matchedRow.trainee.id)] = {
-                        componentScores: nextScores,
-                    };
+                const rawScores: Record<string, string> = {};
+                const parsedScores: Record<string, number> = {};
+                const cellErrors: Record<string, string> = {};
+
+                for (const { col, idx } of dynamicColIndices) {
+                    const rawStr = String(rowCells[idx] ?? "").trim();
+                    rawScores[col.key] = rawStr;
+                    if (!rawStr) {
+                        cellErrors[col.key] = "Trống";
+                        rowErrors.push(`${col.name}: Không được để trống`);
+                        continue;
+                    }
+                    const normalizedNumStr = rawStr.replace(",", ".");
+                    const isNumericFormat = /^-?\d+(?:\.\d+)?$/.test(normalizedNumStr);
+                    const num = isNumericFormat ? Number(normalizedNumStr) : Number.NaN;
+                    if (!Number.isFinite(num)) {
+                        cellErrors[col.key] = "Sai định dạng";
+                        rowErrors.push(`${col.name}: '${rawStr}' không phải số hợp lệ`);
+                        continue;
+                    }
+                    if (num < 0 || num > 10) {
+                        cellErrors[col.key] = "Ngoài [0, 10]";
+                        rowErrors.push(`${col.name}: Điểm ${num} phải trong khoảng 0 – 10`);
+                        continue;
+                    }
+                    parsedScores[col.key] = Math.round(num * 10) / 10;
                 }
+
+                const isValid =
+                    Boolean(matchedRow) &&
+                    !isDuplicate &&
+                    !nameError &&
+                    !accountError &&
+                    rowErrors.length === 0 &&
+                    Object.keys(cellErrors).length === 0;
+
+                previewRows.push({
+                    excelRowNumber,
+                    matchedTraineeId: matchedRow?.trainee.id ?? null,
+                    fullName: rawName || matchedRow?.trainee.fullName || "—",
+                    email: rawEmail || matchedRow?.email || "",
+                    account: rawAccount || matchedRow?.account || "—",
+                    topicCodeCell: rawTopicCell,
+                    rawScores,
+                    parsedScores,
+                    cellErrors,
+                    nameError,
+                    accountError,
+                    rowErrors,
+                    isDuplicate,
+                    oldGpa: matchedRow?.totalGpa ?? null,
+                    newGpa: isValid ? calculateDynamicTopicGpa(parsedScores, activeSchema.columns) : null,
+                    isValid,
+                });
             }
 
-            if (errors.length > 0) {
-                setImportErrors(errors);
-                setIsErrorModalOpen(true);
+            if (previewRows.length === 0) {
+                setImportSchemaErrors(["Không tìm thấy dòng dữ liệu học viên nào để nhập."]);
                 return;
             }
 
-            if (Object.keys(importedPayload).length === 0) {
-                setImportErrors(["No matching trainee rows found in the uploaded file."]);
-                setIsErrorModalOpen(true);
-                return;
-            }
+            const missingTrainees = parsedRows
+                .filter((r) => !presentTraineeIds.has(r.trainee.id))
+                .map((r) => `${r.trainee.fullName} (${r.account})`);
 
-            const ok = await persistTopicRecords(
-                activeSchema.code,
-                "excel_import",
-                importedPayload,
-                `Imported ${Object.keys(importedPayload).length} Topic Marks for ${activeSchema.code}.`,
-            );
-            if (ok) {
-                const nextTopicRecords: Record<number, DynamicTraineeTopicRecord> = {
-                    ...topicBaselineRecords,
-                };
-                for (const [idStr, item] of Object.entries(importedPayload)) {
-                    const tid = Number(idStr);
-                    nextTopicRecords[tid] = {
-                        componentScores: item.componentScores,
-                        totalGpa: calculateDynamicTopicGpa(item.componentScores, activeSchema.columns),
-                    };
-                }
-                const nextState: ClassTopicMarkHydratedState = {
-                    ...markState,
-                    recordsByTopic: {
-                        ...markState.recordsByTopic,
-                        [activeSchema.code]: nextTopicRecords,
-                    },
-                };
-                classTopicMarkStore[classKey] = nextState;
-                setMarkState(nextState);
-            }
+            setImportMissingTrainees(missingTrainees);
+            setImportPreviewRows(previewRows);
         } catch {
-            setImportErrors(["Failed to parse the Excel file. Please use the provided template."]);
-            setIsErrorModalOpen(true);
+            setImportSchemaErrors([
+                "Không thể đọc tệp Excel/CSV. Vui lòng sử dụng đúng tệp mẫu của chuyên đề này.",
+            ]);
         } finally {
-            if (fileInputRef.current) {
-                fileInputRef.current.value = "";
+            setIsValidatingImport(false);
+        }
+    };
+
+    const handleImportFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        if (isTopicLocked) return;
+        const file = event.target.files?.[0];
+        if (!file) return;
+        await validateImportMarkFile(file);
+    };
+
+    const importSummary = useMemo(() => {
+        const total = importPreviewRows.length;
+        const valid = importPreviewRows.filter((r) => r.isValid).length;
+        const duplicates = importPreviewRows.filter((r) => r.isDuplicate).length;
+        const invalid = total - valid;
+        const missingCount = importMissingTrainees.length;
+        const canConfirm =
+            Boolean(importFile) &&
+            !isValidatingImport &&
+            importSchemaErrors.length === 0 &&
+            total > 0 &&
+            valid === total &&
+            missingCount === 0;
+        return { total, valid, invalid, duplicates, missingCount, canConfirm };
+    }, [importFile, importMissingTrainees.length, importPreviewRows, importSchemaErrors.length, isValidatingImport]);
+
+    const handleConfirmImportMarks = async () => {
+        if (isTopicLocked || !importSummary.canConfirm) return;
+        setImportServerError("");
+
+        const importedPayload: Record<string, { componentScores: Record<string, number> }> = {};
+        for (const row of importPreviewRows) {
+            if (row.matchedTraineeId !== null && row.isValid) {
+                importedPayload[String(row.matchedTraineeId)] = {
+                    componentScores: row.parsedScores,
+                };
             }
+        }
+
+        const ok = await persistTopicRecords(
+            activeSchema.code,
+            "excel_import",
+            importedPayload,
+            `Đã nhập thành công ${Object.keys(importedPayload).length} bảng điểm cho ${activeSchema.code}.`,
+        );
+
+        if (ok) {
+            const nextTopicRecords: Record<number, DynamicTraineeTopicRecord> = {
+                ...topicBaselineRecords,
+            };
+            for (const [idStr, item] of Object.entries(importedPayload)) {
+                const tid = Number(idStr);
+                nextTopicRecords[tid] = {
+                    componentScores: item.componentScores,
+                    totalGpa: calculateDynamicTopicGpa(item.componentScores, activeSchema.columns),
+                };
+            }
+            const nextState: ClassTopicMarkHydratedState = {
+                ...markState,
+                recordsByTopic: {
+                    ...markState.recordsByTopic,
+                    [activeSchema.code]: nextTopicRecords,
+                },
+            };
+            classTopicMarkStore[classKey] = nextState;
+            setMarkState(nextState);
+            setIsImportModalOpen(false);
+            resetImportPreviewState();
+        } else {
+            setImportServerError(
+                "Backend từ chối lưu theo nguyên tắc All-or-Nothing. Vui lòng kiểm tra lại dữ liệu tệp.",
+            );
         }
     };
 
@@ -1149,14 +1397,6 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
             data-testid="topic-mark-view"
             className="flex flex-1 min-h-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950"
         >
-            <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                aria-label="Chọn tệp điểm"
-                className="hidden"
-                onChange={handleImportMarkFile}
-            />
 
             {/* 1. Top Header Bar */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -1213,7 +1453,7 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                     <button
                         type="button"
                         disabled={isTopicLocked}
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={handleOpenImportModal}
                         title={isTopicLocked ? "Unlock marks with 4-digit PIN before importing" : undefined}
                         className={cn(
                             "inline-flex items-center gap-1.5 text-sm font-medium transition-colors",
@@ -1762,30 +2002,293 @@ export function TraineeTopicMarkView({ classItem, trainees, onBack }: TraineeTop
                 </DialogContent>
             </Dialog>
 
-            {/* All-or-Nothing Import Validation Error Modal */}
-            <Dialog open={isErrorModalOpen} onOpenChange={setIsErrorModalOpen}>
-                <DialogContent className="sm:max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-red-600">
-                            <AlertCircle className="size-5" aria-hidden />
-                            Tệp điểm không hợp lệ
+            {/* Modal D: All-or-Nothing Excel Import & Preview Modal */}
+            <Dialog
+                open={isImportModalOpen}
+                onOpenChange={(open) => {
+                    if (isSaving) return;
+                    setIsImportModalOpen(open);
+                    if (!open) {
+                        resetImportPreviewState();
+                    }
+                }}
+            >
+                <DialogContent className="max-h-[90vh] w-[94vw] max-w-[1150px] grid-cols-1 overflow-x-hidden overflow-y-auto p-6 sm:max-w-[1150px]">
+                    <DialogHeader className="min-w-0 pr-8">
+                        <DialogTitle className="flex items-center gap-2">
+                            <Upload className="size-4 text-[#283593] dark:text-blue-400" aria-hidden />
+                            <span>Nhập điểm chuyên đề từ Excel ({activeSchema.code})</span>
                         </DialogTitle>
-                        <DialogDescription>
-                            Tệp có dòng không hợp lệ. Chưa có điểm nào được thay đổi.
+                        <DialogDescription className="whitespace-normal break-words text-sm leading-relaxed">
+                            Kiểm tra toàn bộ tệp trước khi lưu theo nguyên tắc{" "}
+                            <strong>All-or-Nothing</strong>: 100% dòng học viên và cột đầu điểm động phải hợp lệ mới được phép lưu vào hệ thống.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="max-h-60 overflow-y-auto rounded-md border border-red-200 bg-red-50/60 p-3 text-xs text-red-800 space-y-1.5">
-                        {importErrors.map((err, idx) => (
-                            <div key={idx} className="flex items-start gap-1.5">
-                                <span className="font-bold">•</span>
-                                <span>{err}</span>
+
+                    <div className="min-w-0 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+                            <div>
+                                <h3 className="text-sm font-semibold">
+                                    1. Tải tệp mẫu động ({activeSchema.columns.length} cột • {activeSchema.totalWeight}%)
+                                </h3>
+                                <p className="text-xs text-muted-foreground">
+                                    Tệp mẫu chứa sẵn danh sách học viên lớp {classCodeLabel} và đúng các cột đánh giá của chuyên đề {activeSchema.code}.
+                                </p>
                             </div>
-                        ))}
+                            <Button type="button" variant="outline" onClick={handleDownloadTemplate}>
+                                <Download className="mr-1.5 size-3.5" aria-hidden />
+                                Tải tệp mẫu
+                            </Button>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="topic-mark-excel-file">
+                                2. Chọn tệp bảng điểm (.xlsx, .xls, .csv — tối đa 2 MB / {MAX_TRAINEE_IMPORT_ROWS} dòng)
+                            </Label>
+                            <input
+                                ref={fileInputRef}
+                                id="topic-mark-excel-file"
+                                type="file"
+                                accept=".xlsx,.xls,.csv"
+                                aria-label="Chọn tệp điểm"
+                                className="sr-only"
+                                disabled={isValidatingImport || isSaving}
+                                onChange={handleImportFileChange}
+                            />
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <div className="flex h-9 w-full max-w-md items-center gap-2.5 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs">
+                                    <button
+                                        type="button"
+                                        disabled={isValidatingImport || isSaving}
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className="shrink-0 cursor-pointer rounded bg-muted px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted/80 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        Chọn tệp
+                                    </button>
+                                    <span className="truncate text-sm text-muted-foreground">
+                                        {importFile ? importFile.name : "Chưa chọn tệp nào"}
+                                    </span>
+                                </div>
+                                {isValidatingImport ? (
+                                    <span role="status" className="text-xs text-muted-foreground">
+                                        Đang kiểm tra dữ liệu tệp...
+                                    </span>
+                                ) : null}
+                            </div>
+                        </div>
+
+                        {importServerError ? (
+                            <div
+                                role="alert"
+                                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                            >
+                                {importServerError}
+                            </div>
+                        ) : null}
+
+                        {importSchemaErrors.length > 0 ? (
+                            <div
+                                data-testid="topic-import-schema-errors"
+                                role="alert"
+                                className="space-y-1.5 rounded-md border border-rose-200 bg-rose-50/80 p-3 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
+                            >
+                                <div className="flex items-center gap-1.5 font-semibold">
+                                    <AlertCircle className="size-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden />
+                                    <span>Bị từ chối theo nguyên tắc All-or-Nothing (lỗi cấu trúc / tệp không hợp lệ):</span>
+                                </div>
+                                {importSchemaErrors.map((err, idx) => (
+                                    <div key={idx} className="flex items-start gap-1.5 pl-5">
+                                        <span className="font-bold">•</span>
+                                        <span>{err}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : null}
+
+                        {importPreviewRows.length > 0 ? (
+                            <>
+                                <div
+                                    data-testid="topic-import-summary"
+                                    className="flex flex-wrap items-center gap-3 text-sm"
+                                    aria-live="polite"
+                                >
+                                    <span className="font-medium">
+                                        Tổng số dòng: {importSummary.total}/{parsedRows.length} · Hợp lệ: {importSummary.valid} · Không hợp lệ:{" "}
+                                        {importSummary.invalid} · Trùng lặp: {importSummary.duplicates}
+                                        {importSummary.missingCount > 0 ? ` · Thiếu học viên: ${importSummary.missingCount}` : ""}
+                                    </span>
+                                </div>
+
+                                {importSummary.invalid > 0 || importSummary.missingCount > 0 ? (
+                                    <div
+                                        data-testid="topic-import-rejected-banner"
+                                        role="alert"
+                                        className="flex items-start gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
+                                    >
+                                        <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden />
+                                        <div className="space-y-1">
+                                            <div>
+                                                <span className="font-semibold">Bị từ chối theo nguyên tắc All-or-Nothing: </span>
+                                                {importSummary.invalid > 0
+                                                    ? `Phát hiện ${importSummary.invalid} dòng không hợp lệ / sai thông tin / trùng lặp.`
+                                                    : null}{" "}
+                                                Chưa có bất kỳ điểm số nào bị thay đổi — vui lòng sửa đầy đủ rồi tải lại tệp.
+                                            </div>
+                                            {importSummary.missingCount > 0 ? (
+                                                <div className="font-medium">
+                                                    • Thiếu {importSummary.missingCount}/{parsedRows.length} học viên của lớp{" "}
+                                                    {classCodeLabel} trong tệp:{" "}
+                                                    {importMissingTrainees.slice(0, 6).join(", ")}
+                                                    {importMissingTrainees.length > 6
+                                                        ? ` và ${importMissingTrainees.length - 6} học viên khác`
+                                                        : ""}
+                                                    .
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div
+                                        data-testid="topic-import-ready-banner"
+                                        role="status"
+                                        className="flex items-start gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-300"
+                                    >
+                                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                                        <div>
+                                            <span className="font-semibold">Đạt kiểm tra All-or-Nothing: </span>
+                                            Cả {importSummary.total} dòng học viên và {activeSchema.columns.length} cột đầu điểm đều hợp lệ 100%, sẵn sàng lưu vào H2.
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="max-h-[340px] w-full overflow-auto rounded-md border fams-scrollbar">
+                                    <table
+                                        aria-label="Xem trước bảng điểm nhập"
+                                        className="w-full min-w-[780px] caption-bottom border-collapse text-xs"
+                                    >
+                                        <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-[inset_0_-1px_0_#e2e8f0] dark:bg-slate-900 dark:shadow-[inset_0_-1px_0_#334155]">
+                                            <TableRow className="hover:bg-transparent">
+                                                <TableHead className="w-12 px-2 py-2 text-center font-semibold">Dòng</TableHead>
+                                                <TableHead className="w-24 px-2 py-2 font-semibold">Kết quả</TableHead>
+                                                <TableHead className="min-w-36 px-2 py-2 font-semibold">Họ tên</TableHead>
+                                                <TableHead className="w-24 px-2 py-2 font-semibold">Account</TableHead>
+                                                {activeSchema.columns.map((col) => (
+                                                    <TableHead
+                                                        key={col.key}
+                                                        className="min-w-24 px-2 py-2 text-center font-semibold whitespace-nowrap"
+                                                    >
+                                                        {col.name} ({col.weight}%)
+                                                    </TableHead>
+                                                ))}
+                                                <TableHead className="w-20 px-2 py-2 text-center font-semibold whitespace-nowrap">
+                                                    GPA mới
+                                                </TableHead>
+                                                <TableHead className="min-w-44 px-2 py-2 font-semibold">Chi tiết lỗi</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {importPreviewRows.map((row) => (
+                                                <TableRow
+                                                    key={row.excelRowNumber}
+                                                    className={cn(
+                                                        "border-b border-slate-100 dark:border-slate-800/70",
+                                                        !row.isValid && "bg-rose-50/50 dark:bg-rose-950/20",
+                                                    )}
+                                                >
+                                                    <TableCell className="px-2 py-2 text-center font-medium">
+                                                        {row.excelRowNumber}
+                                                    </TableCell>
+                                                    <TableCell className="px-2 py-2">
+                                                        {row.isValid ? (
+                                                            <Badge className="bg-emerald-100 px-1.5 py-0.5 text-[11px] text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                                                Hợp lệ
+                                                            </Badge>
+                                                        ) : row.isDuplicate ? (
+                                                            <Badge variant="destructive" className="px-1.5 py-0.5 text-[11px]">
+                                                                Trùng lặp
+                                                            </Badge>
+                                                        ) : (
+                                                            <Badge variant="destructive" className="px-1.5 py-0.5 text-[11px]">
+                                                                Lỗi
+                                                            </Badge>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="px-2 py-2 font-medium">
+                                                        <span
+                                                            className={cn(
+                                                                row.nameError &&
+                                                                    "inline-block rounded border border-rose-400 bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-700 dark:border-rose-700 dark:bg-rose-950/70 dark:text-rose-300",
+                                                            )}
+                                                            title={row.nameError}
+                                                        >
+                                                            {row.fullName}
+                                                        </span>
+                                                    </TableCell>
+                                                    <TableCell className="px-2 py-2 text-muted-foreground">
+                                                        <span
+                                                            className={cn(
+                                                                row.accountError &&
+                                                                    "inline-block rounded border border-rose-400 bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-700 dark:border-rose-700 dark:bg-rose-950/70 dark:text-rose-300",
+                                                            )}
+                                                            title={row.accountError}
+                                                        >
+                                                            {row.account || "—"}
+                                                        </span>
+                                                    </TableCell>
+                                                    {activeSchema.columns.map((col) => {
+                                                        const cellErr = row.cellErrors[col.key];
+                                                        return (
+                                                            <TableCell key={col.key} className="px-2 py-2 text-center tabular-nums">
+                                                                <span
+                                                                    className={cn(
+                                                                        "inline-block min-w-10 rounded px-1.5 py-0.5",
+                                                                        cellErr
+                                                                            ? "border border-rose-400 bg-rose-100 font-semibold text-rose-700 dark:border-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
+                                                                            : "text-foreground",
+                                                                    )}
+                                                                    title={cellErr}
+                                                                >
+                                                                    {row.rawScores[col.key] || "—"}
+                                                                </span>
+                                                            </TableCell>
+                                                        );
+                                                    })}
+                                                    <TableCell className="px-2 py-2 text-center font-semibold tabular-nums">
+                                                        {row.newGpa !== null ? row.newGpa.toFixed(1) : "—"}
+                                                    </TableCell>
+                                                    <TableCell className="px-2 py-2 text-xs text-rose-700 dark:text-rose-300">
+                                                        {row.rowErrors.length > 0 ? row.rowErrors.join("; ") : "—"}
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </table>
+                                </div>
+                            </>
+                        ) : null}
                     </div>
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setIsErrorModalOpen(false)}>
-                            <Check className="mr-1.5 size-3.5" aria-hidden />
-                            Đóng
+
+                    <DialogFooter className="pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isSaving}
+                            onClick={() => {
+                                setIsImportModalOpen(false);
+                                resetImportPreviewState();
+                            }}
+                        >
+                            Hủy
+                        </Button>
+                        <Button
+                            type="button"
+                            data-testid="confirm-topic-import-btn"
+                            disabled={!importSummary.canConfirm || isSaving || isTopicLocked}
+                            onClick={() => void handleConfirmImportMarks()}
+                            className="gap-1.5 bg-[#283593] text-white hover:bg-[#1a237e] dark:bg-blue-600 dark:hover:bg-blue-500"
+                        >
+                            <Check className="size-3.5" aria-hidden />
+                            <span>{isSaving ? "Đang lưu..." : "Xác nhận nhập điểm"}</span>
                         </Button>
                     </DialogFooter>
                 </DialogContent>

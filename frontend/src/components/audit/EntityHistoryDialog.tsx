@@ -19,6 +19,7 @@ interface EntityHistoryDialogProps {
   entityType: string;
   entityId: string | number | null;
   onClose: () => void;
+  contentClassName?: string;
 }
 
 const HISTORY_PAGE_SIZE = 10;
@@ -74,6 +75,7 @@ export function EntityHistoryDialog({
   entityType,
   entityId,
   onClose,
+  contentClassName,
 }: EntityHistoryDialogProps) {
   const [page, setPage] = useState(0);
 
@@ -98,7 +100,9 @@ export function EntityHistoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent
+        className={`max-h-[85vh] overflow-y-auto sm:max-w-2xl ${contentClassName ?? ""}`}
+      >
         <DialogHeader>
           <DialogTitle>
             History: {entityType} #{entityId}

@@ -49,31 +49,59 @@ class CourseStarterDataTest {
         initializer=new CourseDataInitializer(courses,categories,users,sections,lessons);
     }
 
-    @Test void tenPublishedStartersAndIdempotentCurriculaWithoutAssessments() {
+    @Test void twelvePublishedStartersAndIdempotentCurriculaWithRequestedAssessmentLessons() {
         initializer.run();
-        assertEquals(10,courseRows.size()); assertEquals(20,sectionRows.size()); assertEquals(100,lessonRows.size());
+        assertEquals(12,courseRows.size()); assertEquals(24,sectionRows.size()); assertEquals(120,lessonRows.size());
         for(Course course:courseRows.values()) {
             assertEquals(CourseStatus.PUBLISHED,course.getStatus()); assertTrue(course.getIsActive()); assertTrue(course.getIsFree());
             assertFalse(course.getCategories().isEmpty()); assertNotNull(course.getInstructorUser());
             assertEquals(2,sectionRows.values().stream().filter(s -> s.getCourse()==course).count());
             assertEquals(10,lessonRows.values().stream().filter(l -> l.getSection().getCourse()==course).count());
         }
-        assertEquals(Set.of(LessonContentType.VIDEO,LessonContentType.AUDIO,LessonContentType.TEXT,LessonContentType.DOCUMENT,LessonContentType.LINK),lessonRows.values().stream().map(Lesson::getContentType).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of(LessonContentType.VIDEO,LessonContentType.AUDIO,LessonContentType.TEXT,LessonContentType.DOCUMENT,LessonContentType.LINK,LessonContentType.QUIZ,LessonContentType.EXAM),lessonRows.values().stream().map(Lesson::getContentType).collect(java.util.stream.Collectors.toSet()));
         initializer.run();
-        assertEquals(10,courseRows.size());assertEquals(20,sectionRows.size());assertEquals(100,lessonRows.size());
-        verify(courses,times(10)).save(any());verify(sections,times(20)).save(any());verify(lessons,times(100)).save(any());
+        assertEquals(12,courseRows.size());assertEquals(24,sectionRows.size());assertEquals(120,lessonRows.size());
+        verify(courses,times(12)).save(any());verify(sections,times(24)).save(any());verify(lessons,times(120)).save(any());
+    }
+
+    @Test void newCoursesHaveRequestedStructureVideosAndPreviouslyUnrepresentedCategories() {
+        initializer.run();
+        var names=Set.of("Human-Centered Interface Design","Machine Learning Workflow Essentials");
+        var oldCoverage=courseRows.values().stream().filter(c -> !names.contains(c.getName())).flatMap(c -> c.getCategories().stream()).map(Category::getCode).collect(java.util.stream.Collectors.toSet());
+        assertEquals(Set.of("JAVA","WEB_DEV","PROGRAMMING","DATA_ANALYSIS"),oldCoverage);
+        assertEquals(12,categoryRows.size());
+        for (String name:names) {
+            Course course=courseRows.get(name);
+            String code=name.startsWith("Human")?"UI_UX":"MACHINE_LEARNING";
+            assertEquals(Set.of(code),course.getCategories().stream().map(Category::getCode).collect(java.util.stream.Collectors.toSet()));
+            assertFalse(oldCoverage.contains(code));assertNotNull(categoryRows.get(code).getParent());
+            var outline=sectionRows.values().stream().filter(section -> section.getCourse()==course).toList();
+            assertEquals(Set.of(0,1),outline.stream().map(Section::getOrderIndex).collect(java.util.stream.Collectors.toSet()));
+            for (Section section:outline) {
+                var content=lessonRows.values().stream().filter(lesson -> lesson.getSection()==section).toList();
+                assertEquals(5,content.size());assertEquals(Set.of(0,1,2,3,4),content.stream().map(Lesson::getOrderIndex).collect(java.util.stream.Collectors.toSet()));
+                assertEquals(1,content.stream().filter(lesson -> lesson.getContentType()==LessonContentType.VIDEO).count());
+            }
+            var content=lessonRows.values().stream().filter(lesson -> lesson.getSection().getCourse()==course).toList();
+            assertEquals(1,content.stream().filter(lesson -> lesson.getContentType()==LessonContentType.QUIZ).count());
+            assertEquals(2,content.stream().filter(lesson -> lesson.getContentType()==LessonContentType.EXAM).count());
+            assertEquals(7,content.stream().filter(lesson -> !CourseAssessmentService.isAssessment(lesson)).count());
+        }
+        var videos=lessonRows.values().stream().filter(l -> names.contains(l.getSection().getCourse().getName()) && l.getContentType()==LessonContentType.VIDEO).toList();
+        assertEquals(4,videos.size());videos.forEach(l -> assertEquals("https://www.youtube.com/watch?v=QDia3e12czc",l.getContentUrl()));
     }
 
     @Test void preservesEditsAndImportedCoursesWhileRepairingMissingRecords() {
         initializer.run();
-        Course edited=courseRows.get("REST API Development");edited.setDescription("My edited course");edited.setStatus(CourseStatus.DRAFT);edited.setIsActive(false);edited.getCategories().clear();
+        Course edited=courseRows.get("REST API Development");edited.setThumbnailUrl("https://example.org/custom-cover.png");edited.setDescription("My edited course");edited.setStatus(CourseStatus.DRAFT);edited.setIsActive(false);edited.getCategories().clear();
         Section section=sectionRows.values().stream().filter(s -> s.getCourse()==edited).findFirst().orElseThrow();section.setTitle("My edited section");section.setIsActive(false);
         Lesson lesson=lessonRows.values().stream().filter(l -> l.getSection()==section).findFirst().orElseThrow();lesson.setTitle("My edited lesson");lesson.setContentUrl("https://example.org/edited");lesson.setIsActive(false);
         Lesson removed=lessonRows.values().stream().filter(l -> l!=lesson).findFirst().orElseThrow();lessonRows.remove(removed.getId());
-        Course imported=new Course();imported.setName("Imported course");imported.setDescription("Keep me");courses.save(imported);
+        Course imported=new Course();imported.setName("Imported course");imported.setDescription("Keep me");imported.setStatus(CourseStatus.PUBLISHED);imported.setIsActive(true);courses.save(imported);
+        when(courses.findAll()).thenReturn(new ArrayList<>(courseRows.values()));
         initializer.run();
-        assertEquals(11,courseRows.size());assertEquals(20,sectionRows.size());assertEquals(100,lessonRows.size());
-        assertEquals("My edited course",edited.getDescription());assertEquals(CourseStatus.DRAFT,edited.getStatus());assertFalse(edited.getIsActive());assertTrue(edited.getCategories().isEmpty());
+        assertEquals(13,courseRows.size());assertEquals(24,sectionRows.size());assertEquals(120,lessonRows.size());
+        assertEquals("https://example.org/custom-cover.png",edited.getThumbnailUrl());assertEquals("My edited course",edited.getDescription());assertEquals(CourseStatus.DRAFT,edited.getStatus());assertFalse(edited.getIsActive());assertTrue(edited.getCategories().isEmpty());
         assertEquals("My edited section",section.getTitle());assertFalse(section.getIsActive());assertEquals("My edited lesson",lesson.getTitle());assertEquals("https://example.org/edited",lesson.getContentUrl());assertFalse(lesson.getIsActive());assertEquals("Keep me",imported.getDescription());
     }
 

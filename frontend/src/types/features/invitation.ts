@@ -42,6 +42,8 @@ export interface InvitationDTO extends BaseDTO {
     sourceType?: string | null;
     /** Lớp (course) dùng làm nguồn khi tạo lời mời hàng loạt. */
     sourceCourseId?: number | null;
+    /** Loại lời mời: ASSESSMENT hoặc INTERVIEW. */
+    invitationType?: "ASSESSMENT" | "INTERVIEW" | string | null;
 }
 
 export interface InvitationCreateRequest {
@@ -50,6 +52,7 @@ export interface InvitationCreateRequest {
 
     availableFrom?: string;
     expiresAt?: string;
+    invitationType?: "ASSESSMENT" | "INTERVIEW" | string;
 }
 
 export interface BatchInvitationItemResult {

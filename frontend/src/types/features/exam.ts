@@ -148,6 +148,9 @@ export interface ExamDTO {
   headTurnAngleDeg?: number | null;
   headTurnSeconds?: number | null;
   fastSubmitPercent?: number | null;
+  /** AI warning thresholds (%): amber from aiMediumThreshold, red from aiHighThreshold. Default 30 / 70. */
+  aiMediumThreshold?: number | null;
+  aiHighThreshold?: number | null;
   // Tu danh gia / danh gia cheo (UFR-EXM-012)
   selfReviewEnabled?: boolean;
   peerReviewEnabled?: boolean;

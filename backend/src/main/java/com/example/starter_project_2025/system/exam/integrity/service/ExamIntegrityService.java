@@ -313,8 +313,7 @@ public class ExamIntegrityService {
         }
         if (best == null) return;
         r.setAiPercent(best);
-        r.setAiLevel(best >= com.example.starter_project_2025.system.exam.integrity.ai.AiContentDetector.HIGH ? "HIGH"
-                : best >= com.example.starter_project_2025.system.exam.integrity.ai.AiContentDetector.MEDIUM ? "MEDIUM" : "LOW");
+        r.setAiLevel(a.getExam().aiLevelOf(best));
         if (signals != null) r.setAiSignals(java.util.Arrays.asList(signals.split(" \\| ")));
     }
 

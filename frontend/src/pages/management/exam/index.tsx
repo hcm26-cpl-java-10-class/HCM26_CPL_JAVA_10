@@ -1,5 +1,6 @@
 import { invalidateAssessmentViews } from "@/utils/assessment-queries";
 import { examApi } from "@/api";
+import { pendingGradingApi } from "@/api/features/pending-grading.api";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,13 +22,14 @@ import {
 } from "@/components/ui/select";
 import { EXAM_CATEGORY_LABEL, type ExamCategory, type ExamDTO } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, BookOpen, CalendarClock, ClipboardCheck, Clock, Download, ListChecks, Plus, Search, Trophy, Upload, User } from "lucide-react";
+import { BookmarkPlus, BookOpen, CalendarClock, ClipboardCheck, Clock, Download, ListChecks, Plus, Search, Sparkles, Trophy, Upload, User } from "lucide-react";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ExamConfigFields } from "./ExamConfigFields";
 import { ExportExamModal } from "./components/ExportExamModal";
 import { ImportExamModal } from "./components/ImportExamModal";
+import { VoiceExamDialog } from "./components/VoiceExamDialog";
 import {
   buildExamRequest,
   DEFAULT_CONFIG,
@@ -105,6 +107,7 @@ export default function ExamManagementPage() {
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isExportOpen, setExportOpen] = useState(false);
   const [isImportOpen, setImportOpen] = useState(false);
+  const [isVoiceOpen, setVoiceOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDuration, setNewDuration] = useState("60");
   const [cfg, setCfg] = useState<ExamConfigForm>(DEFAULT_CONFIG);
@@ -136,6 +139,13 @@ export default function ExamManagementPage() {
         },
       ),
   });
+
+  const pendingQuery = useQuery({
+    queryKey: ["exam-pending-grading-count"],
+    queryFn: () => pendingGradingApi.count(),
+    staleTime: 30_000,
+  });
+  const pendingCount = pendingQuery.data ?? 0;
 
   const createExamMutation = useMutation({
     mutationFn: () => examApi.create(buildExamRequest(newTitle, newDuration, cfg, true)),
@@ -186,6 +196,11 @@ export default function ExamManagementPage() {
               Create Exam
             </Button>
 
+            <Button variant="outline" onClick={() => setVoiceOpen(true)}>
+              <Sparkles className="mr-2 size-4" />
+              Create with AI
+            </Button>
+
             <Button
               variant="outline"
               onClick={() => setImportOpen(true)}
@@ -211,6 +226,23 @@ export default function ExamManagementPage() {
             </Button>
           </div>
         </header>
+
+        {pendingQuery.isSuccess && (
+          <div
+            className={`flex items-center gap-3 rounded-lg border border-l-4 bg-card p-4 ${
+              pendingCount > 0 ? "border-l-amber-500" : "border-l-emerald-500"
+            }`}
+            data-testid="pending-grading-card"
+          >
+            <ClipboardCheck className={`size-6 ${pendingCount > 0 ? "text-amber-600" : "text-emerald-600"}`} />
+            <div>
+              <p className="text-2xl font-semibold tabular-nums leading-none">{pendingCount}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {pendingCount === 1 ? "attempt" : "attempts"} with essay / coding answers waiting to be graded
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative w-full max-w-md">
@@ -424,6 +456,7 @@ export default function ExamManagementPage() {
         }}
       />
 
+      <VoiceExamDialog open={isVoiceOpen} onOpenChange={setVoiceOpen} />
       <ImportExamModal
         open={isImportOpen}
         onOpenChange={setImportOpen}

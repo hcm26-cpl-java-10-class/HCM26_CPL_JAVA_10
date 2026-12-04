@@ -5,6 +5,7 @@ import com.example.starter_project_2025.config.startup.StartupMutation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
+import org.springframework.core.annotation.Order;
 
 import com.example.starter_project_2025.system.question.core.dto.CodeSpecDTO;
 import com.example.starter_project_2025.system.question.core.service.CodeSpecSupport;
@@ -19,6 +20,7 @@ import com.example.starter_project_2025.system.question.core.domain.QuestionRepo
 import com.example.starter_project_2025.system.question.core.domain.QuestionType;
 
 @Component
+@Order(29) // The question bank must exist before ExamDataInitializer (31) on a fresh database.
 @RequiredArgsConstructor
 @StartupMutation
 public class QuestionDataInitializer implements CommandLineRunner {

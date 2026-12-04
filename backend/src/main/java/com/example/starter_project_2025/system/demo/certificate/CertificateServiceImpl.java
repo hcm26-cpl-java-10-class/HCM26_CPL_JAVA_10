@@ -20,6 +20,13 @@ import com.example.starter_project_2025.system.demo.lesson.Lesson;
 import com.example.starter_project_2025.system.demo.lesson.LessonRepository;
 import com.example.starter_project_2025.system.demo.progress.LessonProgress;
 import com.example.starter_project_2025.system.demo.progress.LessonProgressRepository;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttempt;
+import com.example.starter_project_2025.system.exam.attempt.domain.ExamAttemptRepository;
+import com.example.starter_project_2025.system.exam.core.domain.Exam;
+import com.example.starter_project_2025.system.exam.core.domain.ExamRepository;
+import com.example.starter_project_2025.system.exam.gradebook.GradebookPublishedItem;
+import com.example.starter_project_2025.system.exam.gradebook.GradebookPublishedItemRepository;
+import com.example.starter_project_2025.system.exam.grading.service.ExamScoring;
 import com.example.starter_project_2025.system.notification.NotificationService;
 import com.example.starter_project_2025.system.rbac.user.User;
 import com.example.starter_project_2025.system.rbac.user.UserRepository;
@@ -65,11 +72,33 @@ public class CertificateServiceImpl
     CourseCompletionRuleService rules;
 
     /**
-     * Optional injection so existing unit-test constructors remain binary-compatible.
+     * Optional injections so existing unit-test constructors remain binary-compatible.
      */
     @NonFinal
     @Autowired(required = false)
     NotificationService notificationService;
+
+    @NonFinal
+    @Autowired(required = false)
+    ExamRepository examRepository;
+
+    @NonFinal
+    @Autowired(required = false)
+    ExamAttemptRepository examAttemptRepository;
+
+    @NonFinal
+    @Autowired(required = false)
+    GradebookPublishedItemRepository gradebookPublishedItemRepository;
+
+    void setAssessmentRepositoriesForTest(
+            ExamRepository examRepository,
+            ExamAttemptRepository examAttemptRepository,
+            GradebookPublishedItemRepository gradebookPublishedItemRepository
+    ) {
+        this.examRepository = examRepository;
+        this.examAttemptRepository = examAttemptRepository;
+        this.gradebookPublishedItemRepository = gradebookPublishedItemRepository;
+    }
 
     @Override
     protected BaseCrudRepository<Certificate, Long> getRepository() {
@@ -248,7 +277,7 @@ public class CertificateServiceImpl
 
         Course course = certificate.getCourse();
         CertificateStatus effectiveStatus = certificate.effectiveStatus();
-        boolean isValid = effectiveStatus == CertificateStatus.ACTIVE;
+        boolean isValid = isCurrentlyValid(certificate);
 
         List<String> skills = course.getCategories() == null
                 ? List.of()
@@ -285,7 +314,7 @@ public class CertificateServiceImpl
     public List<CertificateDTO> getMyCertificates(Long userId) {
         return certificateRepository.findAllByUser_Id(userId)
                 .stream()
-                .filter(cert -> cert.effectiveStatus() == CertificateStatus.ACTIVE)
+                .filter(this::isCurrentlyValid)
                 .map(certificateMapper::toResponse)
                 .toList();
     }
@@ -309,6 +338,9 @@ public class CertificateServiceImpl
         if (certificate.effectiveStatus() == CertificateStatus.REVOKED) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificate has been revoked");
         }
+        if (!isCurrentlyValid(certificate)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course assessment requirements have not been passed");
+        }
         return certificateMapper.toResponse(certificate);
     }
 
@@ -322,7 +354,7 @@ public class CertificateServiceImpl
 
         Set<Long> certifiedCourseIds = new HashSet<>();
         for (Certificate cert : certificateRepository.findAllByUser_Id(userId)) {
-            if (cert.effectiveStatus() == CertificateStatus.ACTIVE && cert.getCourse() != null) {
+            if (isCurrentlyValid(cert) && cert.getCourse() != null) {
                 certifiedCourseIds.add(cert.getCourse().getId());
             }
         }
@@ -354,7 +386,11 @@ public class CertificateServiceImpl
 
             CourseAssessmentService.Grade grade = assessments.grade(course.getId(), userId);
             boolean planReady = assessments.plan(course.getId()).ready();
-            boolean assessmentsPassed = ("NO_ASSESSMENTS".equals(grade.status()) || "PASSED".equals(grade.status())) && planReady;
+            boolean failedAnyRequired = hasFailedRequiredAssessment(course.getId(), userId);
+            String effectiveExamStatus = failedAnyRequired ? "FAILED" : grade.status();
+            boolean assessmentsPassed = !failedAnyRequired
+                    && ("NO_ASSESSMENTS".equals(grade.status()) || "PASSED".equals(grade.status()))
+                    && planReady;
 
             List<String> missing = new ArrayList<>();
             if (total == 0) {
@@ -365,9 +401,9 @@ public class CertificateServiceImpl
 
             if (!planReady) {
                 missing.add("Course assessment grading plan is being finalized by instructor");
-            } else if ("FAILED".equals(grade.status())) {
-                String scoreStr = grade.overallScore() != null ? grade.overallScore() + "/10" : "below 5.0/10";
-                missing.add("Pass required course assessments (current grade: " + scoreStr + ", minimum 5.0/10)");
+            } else if (failedAnyRequired) {
+                String scoreStr = grade.overallScore() != null ? grade.overallScore() + "/10" : "below passing score";
+                missing.add("Pass all required course assessments and meet the minimum overall passing score (current grade: " + scoreStr + ")");
             } else if ("IN_PROGRESS".equals(grade.status())) {
                 missing.add("Complete all required graded quizzes/exams");
             } else if ("AWAITING_RESULTS".equals(grade.status())) {
@@ -383,7 +419,7 @@ public class CertificateServiceImpl
                     completed,
                     total,
                     progressPercent,
-                    grade.status(),
+                    effectiveExamStatus,
                     grade.overallScore(),
                     planReady,
                     eligibleNow,
@@ -531,12 +567,122 @@ public class CertificateServiceImpl
         return null;
     }
 
+    private boolean isCurrentlyValid(Certificate certificate) {
+        if (certificate == null || certificate.effectiveStatus() != CertificateStatus.ACTIVE) {
+            return false;
+        }
+        if (certificate.getCourse() == null || certificate.getUser() == null) {
+            return false;
+        }
+        return !hasFailedRequiredAssessment(certificate.getCourse().getId(), certificate.getUser().getId());
+    }
+
+    /**
+     * Certificate-specific eligibility rule (isolated inside the certificate module):
+     * 1. Learner must complete 100% of active lessons in the course.
+     * 2. Course overall assessment eligibility ({@code assessments.canComplete}) must pass
+     *    (covers weighted average >= passing threshold and complete assessment plan).
+     * 3. Learner must NOT have failed any required (weighted) assessment individually.
+     */
     private boolean eligible(CourseEnrollment enrollment) {
-        var active = lessonRepository.findByCourseIdOrdered(enrollment.getCourse().getId()).stream()
+        Long courseId = enrollment.getCourse().getId();
+        Long userId = enrollment.getUser().getId();
+        var active = lessonRepository.findByCourseIdOrdered(courseId).stream()
                 .filter(CourseAssessmentService::activeLesson).toList();
         var completed = lessonProgressRepository.findAllByEnrollment_Id(enrollment.getId()).stream()
                 .filter(LessonProgress::isCompleted).map(p -> p.getLesson().getId()).toList();
-        return !active.isEmpty() && active.stream().allMatch(l -> completed.contains(l.getId()))
-                && assessments.canComplete(enrollment.getCourse().getId(), enrollment.getUser().getId());
+        boolean allLessonsCompleted = !active.isEmpty()
+                && active.stream().allMatch(l -> completed.contains(l.getId()));
+
+        return allLessonsCompleted
+                && assessments.canComplete(courseId, userId)
+                && !hasFailedRequiredAssessment(courseId, userId);
+    }
+
+    /**
+     * Checks within the certificate module whether the learner has failed the overall
+     * course grade OR failed any individual required (weighted) assessment.
+     */
+    boolean hasFailedRequiredAssessment(Long courseId, Long userId) {
+        if (courseId == null || userId == null) {
+            return false;
+        }
+
+        // 1. Check course overall grade (e.g., passed individual exams, but weighted average < 5.0)
+        CourseAssessmentService.Grade grade = assessments.grade(courseId, userId);
+        if (grade != null && "FAILED".equals(grade.status())) {
+            return true;
+        }
+
+        // 2. Collect required (weighted > 0%) exam IDs & verify per-exam passScore directly
+        Set<Long> requiredExamIds = new HashSet<>();
+        if (examRepository != null) {
+            List<Exam> linkedExams = examRepository.findByCourseLink(courseId, null, null, false);
+            List<Exam> requiredExams = linkedExams.stream()
+                    .filter(e -> e.getId() != null
+                            && e.getCourseWeight() != null
+                            && e.getCourseWeight().signum() > 0)
+                    .toList();
+
+            if (!requiredExams.isEmpty()) {
+                for (Exam exam : requiredExams) {
+                    requiredExamIds.add(exam.getId());
+                }
+
+                Map<Long, GradebookPublishedItem> publishedByExamId = new HashMap<>();
+                if (gradebookPublishedItemRepository != null) {
+                    for (GradebookPublishedItem item : gradebookPublishedItemRepository
+                            .findByCourse_IdAndStudent_IdOrderByPositionAsc(courseId, userId)) {
+                        if (item.getExamId() != null) {
+                            publishedByExamId.put(item.getExamId(), item);
+                        }
+                    }
+                }
+
+                Map<Long, ExamAttempt> bestAttempts = examAttemptRepository != null
+                        ? CourseAssessmentService.best(examAttemptRepository.findAllByStudent_IdOrderByStartedAtDesc(userId))
+                        : Map.of();
+
+                for (Exam exam : requiredExams) {
+                    GradebookPublishedItem publishedItem = publishedByExamId.get(exam.getId());
+                    if (publishedItem != null && publishedItem.getScore() != null) {
+                        if (exam.getPassScore() != null) {
+                            BigDecimal max = exam.getMaxScore() != null && exam.getMaxScore().signum() > 0
+                                    ? exam.getMaxScore() : BigDecimal.TEN;
+                            BigDecimal normalizedPass = exam.getPassScore()
+                                    .multiply(BigDecimal.TEN)
+                                    .divide(max, 10, RoundingMode.HALF_UP);
+                            if (publishedItem.getScore().compareTo(normalizedPass) < 0) {
+                                return true;
+                            }
+                        }
+                        continue;
+                    }
+
+                    ExamAttempt bestAttempt = bestAttempts.get(exam.getId());
+                    if (bestAttempt != null && Boolean.FALSE.equals(ExamScoring.passed(bestAttempt))) {
+                        return true;
+                    }
+                }
+            }
+        } else if (grade != null && grade.items() != null) {
+            for (var item : grade.items()) {
+                if (item.examId() != null && item.gradeWeight() != null && item.gradeWeight().signum() > 0) {
+                    requiredExamIds.add(item.examId());
+                }
+            }
+        }
+
+        // 3. Also check assessmentOutcomes for any FAILED required assessment
+        Map<Long, String> outcomes = assessments.assessmentOutcomes(courseId, userId);
+        if (outcomes != null && !outcomes.isEmpty()) {
+            for (Map.Entry<Long, String> entry : outcomes.entrySet()) {
+                boolean isRequired = requiredExamIds.isEmpty() || requiredExamIds.contains(entry.getKey());
+                if (isRequired && "FAILED".equals(entry.getValue())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }
