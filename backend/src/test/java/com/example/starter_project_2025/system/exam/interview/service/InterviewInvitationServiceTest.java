@@ -5,7 +5,7 @@ import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.demo.course.Course;
 import com.example.starter_project_2025.system.demo.course.CourseRepository;
 import com.example.starter_project_2025.system.demo.department.Department;
-import com.example.starter_project_2025.system.demo.department.DepartmentRepository;
+import com.example.starter_project_2025.system.demo.department.DepartmentService;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentService;
 import com.example.starter_project_2025.system.exam.core.service.ExamAccessGuard;
 import com.example.starter_project_2025.system.exam.interview.domain.*;
@@ -45,7 +45,7 @@ class InterviewInvitationServiceTest {
     @Mock
     private CourseEnrollmentService courseEnrollmentService;
     @Mock
-    private DepartmentRepository departmentRepository;
+    private DepartmentService departmentService;
 
     private InterviewInvitationService service;
 
@@ -57,7 +57,7 @@ class InterviewInvitationServiceTest {
                 userRepository,
                 courseRepository,
                 courseEnrollmentService,
-                departmentRepository,
+                departmentService,
                 new ExamAccessGuard()
         );
     }
@@ -144,7 +144,7 @@ class InterviewInvitationServiceTest {
         assertEquals(1, courseRes.invitedCount());
         assertEquals(1, courseRes.failedCount());
 
-        when(departmentRepository.findById(8L)).thenReturn(Optional.of(new Department()));
+        when(departmentService.requireAccessibleDepartment(8L, null)).thenReturn(new Department());
         when(userRepository.findActiveStudentsByDepartmentId(8L)).thenReturn(List.of(member));
 
         var deptRes = service.inviteByDepartment(

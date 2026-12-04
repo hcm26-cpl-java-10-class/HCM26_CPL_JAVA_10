@@ -6,7 +6,7 @@ import com.example.starter_project_2025.system.demo.course.CourseRepository;
 import com.example.starter_project_2025.system.demo.course.CourseStatus;
 import com.example.starter_project_2025.system.demo.department.Department;
 import com.example.starter_project_2025.system.demo.department.DepartmentMemberDTO;
-import com.example.starter_project_2025.system.demo.department.DepartmentRepository;
+import com.example.starter_project_2025.system.demo.department.DepartmentService;
 import com.example.starter_project_2025.system.demo.lesson.LessonRepository;
 import com.example.starter_project_2025.system.demo.progress.LessonProgressRepository;
 import com.example.starter_project_2025.system.notification.NotificationService;
@@ -32,7 +32,7 @@ public class CourseEnrollmentService {
     private final CourseEnrollmentRepository enrollmentRepository;
     private final CourseRepository courseRepository;
     private final UserRepository userRepository;
-    private final DepartmentRepository departmentRepository;
+    private final DepartmentService departmentService;
     private final LessonRepository lessonRepository;
     private final LessonProgressRepository progressRepository;
     private final NotificationService notificationService;
@@ -397,8 +397,7 @@ public class CourseEnrollmentService {
     }
 
     private Department getDepartment(Long departmentId) {
-        return departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Department not found"));
+        return departmentService.requireAccessibleDepartment(departmentId);
     }
 
     private Course getAvailableCourse(Long courseId) {

@@ -4,7 +4,7 @@ import com.example.starter_project_2025.exception.BadRequestException;
 import com.example.starter_project_2025.exception.ResourceNotFoundException;
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.demo.course.CourseRepository;
-import com.example.starter_project_2025.system.demo.department.DepartmentRepository;
+import com.example.starter_project_2025.system.demo.department.DepartmentService;
 import com.example.starter_project_2025.system.demo.enrollment.CourseEnrollmentService;
 import com.example.starter_project_2025.system.exam.core.service.ExamAccessGuard;
 import com.example.starter_project_2025.system.exam.interview.domain.*;
@@ -34,7 +34,7 @@ public class InterviewInvitationService {
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final CourseEnrollmentService courseEnrollmentService;
-    private final DepartmentRepository departmentRepository;
+    private final DepartmentService departmentService;
     private final ExamAccessGuard examAccessGuard;
 
     @Autowired(required = false)
@@ -190,8 +190,7 @@ public class InterviewInvitationService {
     ) {
         InterviewSession session = requireInvitableSession(sessionId, principal);
         Long departmentId = request.targetId();
-        departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Department not found"));
+        departmentService.requireAccessibleDepartment(departmentId, principal.getTenantId());
 
         List<User> members = userRepository.findActiveStudentsByDepartmentId(departmentId);
         Map<Long, User> membersById = new LinkedHashMap<>();
