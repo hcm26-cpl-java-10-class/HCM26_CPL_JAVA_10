@@ -100,6 +100,34 @@ public class RecordedInterviewInvitation extends BaseEntity {
     @Column(name = "token_expires_at", nullable = false)
     Instant tokenExpiresAt;
 
+    @Column(name = "starts_at")
+    Instant startsAt;
+
+    @Column(name = "duration_minutes")
+    Integer durationMinutes;
+
+    @Column(name = "violation_limit", nullable = false, columnDefinition = "integer default 5")
+    @lombok.Builder.Default
+    Integer violationLimit = 5;
+
+    @Column(name = "question_scoring_enabled", nullable = false, columnDefinition = "boolean default false")
+    @lombok.Builder.Default
+    Boolean questionScoringEnabled = false;
+
+    @Column(name = "interview_started_at")
+    Instant interviewStartedAt;
+
+    @jakarta.persistence.Lob
+    @Column(name = "answers_json")
+    String answersJson;
+
+    @jakarta.persistence.Lob
+    @Column(name = "violation_events_json")
+    String violationEventsJson;
+
+    @Column(name = "failure_reason", length = 500)
+    String failureReason;
+
     @Column(name = "camera_consent_at")
     Instant cameraConsentAt;
 

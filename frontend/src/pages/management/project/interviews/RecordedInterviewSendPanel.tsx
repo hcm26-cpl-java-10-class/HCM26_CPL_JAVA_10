@@ -21,6 +21,11 @@ type SelectedQuestion = {
   sourceLabel: string;
 };
 
+function dateTimeLocalValue(date: Date) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
 function questionTypeLabel(type: RecordedInterviewQuestionOption["type"]) {
   switch (type) {
     case "MULTIPLE_CHOICE":
@@ -42,6 +47,10 @@ export function RecordedInterviewSendPanel() {
   const [channel, setChannel] = useState<"system" | "email">("system");
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [title, setTitle] = useState("");
+  const [startsAt, setStartsAt] = useState(() => dateTimeLocalValue(new Date(Date.now() + 5 * 60_000)));
+  const [expiresAt, setExpiresAt] = useState(() => dateTimeLocalValue(new Date(Date.now() + 7 * 24 * 60 * 60_000)));
+  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [violationLimit, setViolationLimit] = useState(5);
   const [selectedUsers, setSelectedUsers] = useState<InterviewUserOption[]>([]);
   const [emailInput, setEmailInput] = useState("");
   const [recipientSearch, setRecipientSearch] = useState("");
@@ -97,6 +106,14 @@ export function RecordedInterviewSendPanel() {
     mutationFn: () => {
       if (!title.trim()) throw new Error("Enter a clear title for this interview invitation.");
       if (title.trim().length > 120) throw new Error("The invitation title must be 120 characters or fewer.");
+      const startInstant = new Date(startsAt).getTime();
+      const expiryInstant = new Date(expiresAt).getTime();
+      if (!Number.isFinite(startInstant) || startInstant < Date.now() - 30_000) {
+        throw new Error("Choose a start time that is now or later.");
+      }
+      if (!Number.isFinite(expiryInstant) || expiryInstant <= startInstant) {
+        throw new Error("The invitation expiry must be after its start time.");
+      }
       if (selectedQuestions.length === 0) throw new Error("Add at least one question before sending.");
       if (selectedQuestions.length > 50) throw new Error("An interview can contain at most 50 questions.");
       if (channel === "system" && selectedUsers.length === 0) throw new Error("Select at least one student.");
@@ -111,6 +128,10 @@ export function RecordedInterviewSendPanel() {
       }
       return mockInterviewApi.createQuestionBasedRecordedInterviewInvitations({
         title: title.trim(),
+        startsAt: new Date(startsAt).toISOString(),
+        expiresAt: new Date(expiresAt).toISOString(),
+        durationMinutes,
+        violationLimit,
         questions: selectedQuestions.map(({ questionBankId, prompt }) => questionBankId == null
           ? { prompt }
           : { questionBankId }),
@@ -282,6 +303,30 @@ export function RecordedInterviewSendPanel() {
           />
           <span id="invitation-title-hint" className="text-xs font-normal text-muted-foreground" aria-live="polite">{title.length}/120 characters</span>
         </label>
+
+        <section className="grid gap-4 rounded-2xl border bg-slate-50/60 p-4 dark:bg-slate-900/30 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-sm font-medium">
+            Invitation opens
+            <Input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            Invitation expires
+            <Input type="datetime-local" min={startsAt} value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            Interview duration (minutes)
+            <Input type="number" min={5} max={180} value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))} />
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            Stop after violations
+            <select className="h-10 rounded-md border bg-background px-3 text-sm font-normal" value={violationLimit} onChange={(event) => setViolationLimit(Number(event.target.value))}>
+              {[3, 4, 5].map((limit) => <option key={limit} value={limit}>{limit} violations</option>)}
+            </select>
+          </label>
+          <p className="text-xs leading-5 text-muted-foreground sm:col-span-2">
+            The timer starts on the student's first consent and remains tied to the server start time after refresh. Supported browser checks record tab/full-screen changes and camera loss; face counting is not enabled.
+          </p>
+        </section>
 
         <section className="space-y-3">
           <div>
@@ -643,6 +688,8 @@ export function RecordedInterviewSendPanel() {
           <dl className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border bg-background p-3"><dt className="text-xs text-muted-foreground">Interview title</dt><dd className="mt-1 font-medium">{title.trim()}</dd></div>
             <div className="rounded-xl border bg-background p-3"><dt className="text-xs text-muted-foreground">Questions</dt><dd className="mt-1 font-medium">{selectedQuestions.length}</dd></div>
+            <div className="rounded-xl border bg-background p-3"><dt className="text-xs text-muted-foreground">Opens / expires</dt><dd className="mt-1 font-medium">{new Date(startsAt).toLocaleString()} / {new Date(expiresAt).toLocaleString()}</dd></div>
+            <div className="rounded-xl border bg-background p-3"><dt className="text-xs text-muted-foreground">Duration / violation limit</dt><dd className="mt-1 font-medium">{durationMinutes} minutes / {violationLimit}</dd></div>
             <div className="rounded-xl border bg-background p-3"><dt className="text-xs text-muted-foreground">Recipients</dt><dd className="mt-1 font-medium">{channel === "system" ? `${selectedUsers.length} students` : `${addresses.length} email address(es)`}</dd></div>
             <div className="rounded-xl border bg-background p-3"><dt className="text-xs text-muted-foreground">Primary reviewer</dt><dd className="mt-1 font-medium">{selectedReviewer?.name ?? "Invitation creator"}</dd></div>
           </dl>

@@ -44,7 +44,7 @@ function joinTranscript(...parts: string[]) {
   return parts.map((part) => part.trim()).filter(Boolean).join(" ");
 }
 
-export function useLiveSpeechRecognition(enabled: boolean) {
+export function useLiveSpeechRecognition(enabled: boolean, language?: string) {
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [status, setStatus] = useState<LiveSpeechRecognitionStatus>("idle");
@@ -53,12 +53,14 @@ export function useLiveSpeechRecognition(enabled: boolean) {
   const pauseRequestedRef = useRef(false);
   const recognitionFailedRef = useRef(false);
   const restartTimerRef = useRef<number | null>(null);
+  const restartAttemptsRef = useRef(0);
   const completedTranscriptRef = useRef("");
   const currentSessionTranscriptRef = useRef("");
   const startRef = useRef<() => void>(() => undefined);
 
   const start = useCallback(() => {
     if (!enabled) return;
+    if (!shouldRunRef.current) restartAttemptsRef.current = 0;
     shouldRunRef.current = true;
     pauseRequestedRef.current = false;
     if (recognitionRef.current) {
@@ -77,7 +79,7 @@ export function useLiveSpeechRecognition(enabled: boolean) {
     recognitionFailedRef.current = false;
     currentSessionTranscriptRef.current = "";
     const recognition = new Recognition();
-    recognition.lang = navigator.language || "en-US";
+    recognition.lang = language || navigator.language || "en-US";
     recognition.continuous = true;
     recognition.interimResults = true;
     recognitionRef.current = recognition;
@@ -93,12 +95,19 @@ export function useLiveSpeechRecognition(enabled: boolean) {
         (result.isFinal ? finalParts : interimParts).push(text);
       }
       currentSessionTranscriptRef.current = finalParts.join(" ");
+      if (finalParts.length > 0) restartAttemptsRef.current = 0;
       setTranscript(joinTranscript(completedTranscriptRef.current, currentSessionTranscriptRef.current));
       setInterimTranscript(interimParts.join(" "));
     };
 
     recognition.onerror = (event) => {
       if (recognitionRef.current !== recognition || event.error === "no-speech" || event.error === "aborted") {
+        return;
+      }
+      if (event.error === "network" && shouldRunRef.current && restartAttemptsRef.current < 5) {
+        restartAttemptsRef.current += 1;
+        recognitionFailedRef.current = false;
+        setStatus("error");
         return;
       }
       recognitionFailedRef.current = true;
@@ -119,11 +128,12 @@ export function useLiveSpeechRecognition(enabled: boolean) {
       setInterimTranscript("");
 
       if (shouldRunRef.current) {
-        setStatus("listening");
+        setStatus(restartAttemptsRef.current > 0 ? "error" : "listening");
+        const delay = Math.min(5000, 300 * (2 ** restartAttemptsRef.current));
         restartTimerRef.current = window.setTimeout(() => {
           restartTimerRef.current = null;
           if (shouldRunRef.current) startRef.current();
-        }, 300);
+        }, delay);
       } else if (pauseRequestedRef.current) {
         setStatus("paused");
       } else if (recognitionFailedRef.current) {
@@ -142,7 +152,7 @@ export function useLiveSpeechRecognition(enabled: boolean) {
       recognitionFailedRef.current = true;
       setStatus("error");
     }
-  }, [enabled]);
+  }, [enabled, language]);
 
   useEffect(() => {
     startRef.current = start;
@@ -220,7 +230,7 @@ export function useLiveSpeechRecognition(enabled: boolean) {
     transcript,
     interimTranscript,
     status,
-    language: typeof navigator === "undefined" ? "en-US" : navigator.language || "en-US",
+    language: language || (typeof navigator === "undefined" ? "en-US" : navigator.language || "en-US"),
     start,
     pause,
     resume,

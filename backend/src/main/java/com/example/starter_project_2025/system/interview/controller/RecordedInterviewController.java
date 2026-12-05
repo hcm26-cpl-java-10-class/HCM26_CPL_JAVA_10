@@ -2,6 +2,8 @@ package com.example.starter_project_2025.system.interview.controller;
 
 import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewCreateRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewAnswerRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewBulkPublishRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewAnalysisDTO;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewDTO;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewInvitationCreateRequest;
@@ -13,6 +15,8 @@ import com.example.starter_project_2025.system.interview.dto.RecordedInterviewSc
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewScorecardRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewSubmitRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewTranscriptPreviewDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewViolationRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewViolationResultDTO;
 import com.example.starter_project_2025.system.interview.dto.InterviewUserOptionDTO;
 import com.example.starter_project_2025.system.interview.service.RecordedInterviewService;
 import jakarta.validation.Valid;
@@ -141,6 +145,24 @@ public class RecordedInterviewController {
         return service.consentMine(id, principal, request.aiProcessingConsent());
     }
 
+    @PutMapping("/mine/{id}/answers")
+    @PreAuthorize("hasAuthority('INTERVIEW_READ')")
+    public RecordedInterviewAnswerRequest saveMineAnswer(
+            @PathVariable Long id,
+            @Valid @RequestBody RecordedInterviewAnswerRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.saveAnswerMine(id, request, principal);
+    }
+
+    @PostMapping("/mine/{id}/violations")
+    @PreAuthorize("hasAuthority('INTERVIEW_READ')")
+    public RecordedInterviewViolationResultDTO recordMineViolation(
+            @PathVariable Long id,
+            @Valid @RequestBody RecordedInterviewViolationRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.recordViolationMine(id, request, principal);
+    }
+
     @PostMapping("/mine/{id}/transcript-preview")
     @PreAuthorize("hasAuthority('INTERVIEW_READ')")
     public RecordedInterviewTranscriptPreviewDTO previewMyTranscript(
@@ -164,7 +186,8 @@ public class RecordedInterviewController {
             @PathVariable Long id,
             @Valid @RequestBody(required = false) RecordedInterviewSubmitRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return service.submitMine(id, principal, request == null ? 0 : request.focusViolationCount());
+        return service.submitMine(id, principal, request == null ? 0 : request.focusViolationCount(),
+                request != null && request.terminatedForViolation());
     }
 
     @GetMapping("/{id}/video")
@@ -215,6 +238,21 @@ public class RecordedInterviewController {
             @Valid @RequestBody RecordedInterviewScorecardRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
         return service.saveScorecard(id, request, principal);
+    }
+
+    @PostMapping("/{id}/scorecard/reopen")
+    @PreAuthorize("hasAuthority('INTERVIEW_MANAGE')")
+    public RecordedInterviewScorecardDTO reopenScorecard(
+            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        return service.reopenScorecard(id, principal);
+    }
+
+    @PostMapping("/publish-batch")
+    @PreAuthorize("hasAuthority('INTERVIEW_PUBLISH') or hasAuthority('INTERVIEW_MANAGE')")
+    public List<RecordedInterviewScorecardDTO> publishBatch(
+            @Valid @RequestBody RecordedInterviewBulkPublishRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return service.publishScorecards(request.invitationIds(), principal);
     }
 
     @PostMapping("/{id}/publish")

@@ -53,6 +53,10 @@ public class RecordedInterviewScorecard extends BaseEntity {
     @Column(name = "scores_json")
     String scoresJson;
 
+    @jakarta.persistence.Lob
+    @Column(name = "question_scores_json")
+    String questionScoresJson;
+
     @Column(name = "submitted_at")
     Instant submittedAt;
 

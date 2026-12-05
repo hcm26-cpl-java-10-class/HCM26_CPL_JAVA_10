@@ -4,5 +4,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 public record RecordedInterviewSubmitRequest(
-        @Min(0) @Max(1000) int focusViolationCount
+        @Min(0) @Max(1000) int focusViolationCount,
+        boolean terminatedForViolation
 ) { }

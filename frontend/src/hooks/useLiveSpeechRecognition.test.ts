@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { useLiveSpeechRecognition } from "./useLiveSpeechRecognition";
 
 type TestSpeechResult = ArrayLike<{ transcript: string }> & { isFinal: boolean };
@@ -34,12 +34,18 @@ class FakeSpeechRecognition {
     Object.defineProperty(event, "results", { value: results });
     this.onresult?.(event);
   }
+
+  emitError(error: string) {
+    const event = Object.assign(new Event("error"), { error });
+    this.onerror?.(event);
+  }
 }
 
 const originalSpeechRecognition = Object.getOwnPropertyDescriptor(window, "SpeechRecognition");
 const originalWebkitSpeechRecognition = Object.getOwnPropertyDescriptor(window, "webkitSpeechRecognition");
 
 afterEach(() => {
+  vi.useRealTimers();
   FakeSpeechRecognition.instances = [];
   if (originalSpeechRecognition) {
     Object.defineProperty(window, "SpeechRecognition", originalSpeechRecognition);
@@ -87,4 +93,28 @@ it("reports when live speech recognition is unavailable", () => {
   act(() => result.current.start());
 
   expect(result.current.status).toBe("unsupported");
+});
+
+it("retries transient speech network errors using the selected language", () => {
+  vi.useFakeTimers();
+  Object.defineProperty(window, "SpeechRecognition", {
+    configurable: true,
+    value: FakeSpeechRecognition,
+  });
+  const { result } = renderHook(() => useLiveSpeechRecognition(true, "vi-VN"));
+
+  act(() => result.current.start());
+  const firstRecognition = FakeSpeechRecognition.instances[0];
+  expect(firstRecognition?.lang).toBe("vi-VN");
+
+  act(() => {
+    firstRecognition?.emitError("network");
+    firstRecognition?.onend?.();
+  });
+  expect(result.current.status).toBe("error");
+
+  act(() => vi.advanceTimersByTime(600));
+  expect(FakeSpeechRecognition.instances).toHaveLength(2);
+  expect(result.current.status).toBe("listening");
+  vi.useRealTimers();
 });

@@ -22,6 +22,7 @@ import { ADMIN_ROLE, normalizeRole } from "@/utils/rbac.utils";
 import { describeApiError } from "@/utils/api-error.utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   Archive,
   ArrowLeft,
   Ban,
@@ -60,6 +61,11 @@ function scorecardDraft(value: RecordedInterviewScorecard): RecordedInterviewSco
     overallFeedback: value.overallFeedback ?? "",
     recommendation: value.recommendation ?? "",
     submit: false,
+    questionScores: (value.questionScores ?? []).map((score) => ({
+      questionNumber: score.questionNumber,
+      score: score.score,
+      feedback: score.feedback ?? "",
+    })),
     scores: value.scores.map((score) => ({
       competencyName: score.competencyName,
       score: score.score,
@@ -74,8 +80,12 @@ export default function RecordedInterviewManagementPage() {
   const { invitationId: invitationIdParam } = useParams();
   const { hasPermission, activeRole } = usePermissions();
   const canPublish = hasPermission("INTERVIEW_PUBLISH") || hasPermission("INTERVIEW_MANAGE");
+  const canManage = hasPermission("INTERVIEW_MANAGE");
   const canDeleteVideo = normalizeRole(activeRole) === ADMIN_ROLE && hasPermission("INTERVIEW_MANAGE");
   const [video, setVideo] = useState<{ id: number; url: string } | null>(null);
+  const [showVideo, setShowVideo] = useState(false);
+  const [showViolationLog, setShowViolationLog] = useState(false);
+  const [selectedForPublish, setSelectedForPublish] = useState<Set<number>>(() => new Set());
   const parsedInvitationId = invitationIdParam == null ? null : Number(invitationIdParam);
   const selectedId = parsedInvitationId != null && Number.isSafeInteger(parsedInvitationId) && parsedInvitationId > 0
     ? parsedInvitationId
@@ -106,6 +116,8 @@ export default function RecordedInterviewManagementPage() {
       return matchesSearch && (statusFilter === "ALL" || row.status === statusFilter);
     });
   }, [listSearch, rows, statusFilter]);
+  const publishableVisibleRows = visibleRows.filter((row) =>
+    row.scorecardSubmitted && !row.feedbackPublished && row.reviewAllowed);
   const selectedInvitation = rows.find((row) => row.id === selectedId);
   const selectedVideoAvailable = selectedInvitation?.videoAvailable;
   const analysisQuery = useQuery({
@@ -164,21 +176,37 @@ export default function RecordedInterviewManagementPage() {
       description: describeApiError(error).message,
     }),
   });
+  const bulkPublishMutation = useMutation({
+    mutationFn: (ids: number[]) => mockInterviewApi.publishRecordedInterviewFeedbackBatch(ids),
+    onSuccess: async (published) => {
+      setSelectedForPublish(new Set());
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded"] }),
+        queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded-mine"] }),
+      ]);
+      toast.success(`${published.length} interview result(s) published.`);
+    },
+    onError: (error: unknown) => toast.error("Could not publish the selected results", {
+      description: describeApiError(error).message,
+    }),
+  });
   const analyzeMutation = useMutation({
     mutationFn: (id: number) => mockInterviewApi.analyzeRecordedInterview(id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded"] });
-      toast.success("AI analysis queued", {
-        description: "The transcript and reviewer suggestions will appear here when processing finishes.",
+      toast.success("AI scoring analysis started", {
+        description: "The single AI scoring button will become available to apply suggestions when processing finishes.",
       });
     },
-    onError: (error: unknown) => toast.error(describeApiError(error).message),
+    onError: (error: unknown) => toast.error("Could not start AI scoring analysis", {
+      description: describeApiError(error).message,
+    }),
   });
 
   useEffect(() => () => { if (video) URL.revokeObjectURL(video.url); }, [video]);
 
   useEffect(() => {
-    if (selectedId == null || !selectedVideoAvailable) return;
+    if (selectedId == null || !selectedVideoAvailable || !showVideo) return;
 
     let active = true;
     void mockInterviewApi.getRecordedInterviewVideo(selectedId)
@@ -193,11 +221,12 @@ export default function RecordedInterviewManagementPage() {
       .catch(() => {
         if (!active) return;
         setVideo(null);
+        setShowVideo(false);
         toast.error("The video is unavailable. You can still review or publish a saved scorecard.");
       });
 
     return () => { active = false; };
-  }, [selectedId, selectedVideoAvailable]);
+  }, [selectedId, selectedVideoAvailable, showVideo]);
 
   const deleteVideoMutation = useMutation({
     mutationFn: (id: number) => mockInterviewApi.deleteRecordedInterviewVideo(id),
@@ -215,6 +244,7 @@ export default function RecordedInterviewManagementPage() {
 
   function openReview(id: number) {
     setVideo(null);
+    setShowVideo(false);
     navigate(`/mock-interviews/recordings/${id}`);
   }
 
@@ -326,6 +356,14 @@ export default function RecordedInterviewManagementPage() {
               <Badge variant="outline" className="rounded-full border-slate-300 bg-background px-3 py-1 tabular-nums dark:border-slate-700" aria-live="polite">
                 {visibleRows.length}{visibleRows.length !== rows.length ? ` of ${rows.length}` : ""} {rows.length === 1 ? "invitation" : "invitations"}
               </Badge>
+              {canPublish && !archivedView && <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={!publishableVisibleRows.length} onClick={() => setSelectedForPublish(new Set(publishableVisibleRows.map((row) => row.id)))}>
+                  Select ready ({publishableVisibleRows.length})
+                </Button>
+                <Button type="button" size="sm" disabled={!selectedForPublish.size || bulkPublishMutation.isPending} onClick={() => bulkPublishMutation.mutate([...selectedForPublish])}>
+                  <Send className="mr-2 size-4" />{bulkPublishMutation.isPending ? "Publishing…" : `Publish selected (${selectedForPublish.size})`}
+                </Button>
+              </div>}
             </div>
           </CardHeader>
           <CardContent className="space-y-4 p-4 sm:p-6">
@@ -381,6 +419,12 @@ export default function RecordedInterviewManagementPage() {
                       {visibleRows.map((row, index) => (
                         <article key={row.id} className={`rounded-2xl border p-4 transition-all duration-200 hover:shadow-sm motion-reduce:transition-none ${selectedId === row.id ? "border-slate-900 bg-slate-50/70 dark:border-slate-200 dark:bg-slate-900/60" : "bg-background"}`}>
                           <div className="flex items-start justify-between gap-3">
+                            {canPublish && row.scorecardSubmitted && !row.feedbackPublished && row.reviewAllowed && <input aria-label={`Select ${row.recipientName} for publication`} type="checkbox" checked={selectedForPublish.has(row.id)} onChange={(event) => setSelectedForPublish((current) => {
+                              const next = new Set(current);
+                              if (event.target.checked) next.add(row.id);
+                              else next.delete(row.id);
+                              return next;
+                            })} />}
                             <div className="flex min-w-0 items-start gap-3">
                               <span className="grid size-8 shrink-0 place-items-center rounded-full border text-xs font-semibold tabular-nums">{index + 1}</span>
                               <div className="min-w-0">
@@ -406,11 +450,17 @@ export default function RecordedInterviewManagementPage() {
                     <div className="hidden overflow-x-auto rounded-xl border xl:block">
                       <table className="w-full min-w-[1180px] text-left text-sm">
                         <thead className="sticky top-0 bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                          <tr>{["#", "Recipient", "Interview", "Reviewer", "Status", "Submitted", "Video expires", "Feedback", "Actions"].map((label) => <th key={label} className="p-3 font-medium">{label}</th>)}</tr>
+                          <tr><th className="p-3 font-medium">Publish</th>{["#", "Recipient", "Interview", "Reviewer", "Status", "Submitted", "Video expires", "Feedback", "Actions"].map((label) => <th key={label} className="p-3 font-medium">{label}</th>)}</tr>
                         </thead>
                         <tbody>
                           {visibleRows.map((row, index) => (
                             <tr key={row.id} className={`border-t transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-900/50 ${selectedId === row.id ? "bg-slate-50 dark:bg-slate-900/70" : ""}`}>
+                              <td className="p-3">{canPublish && row.scorecardSubmitted && !row.feedbackPublished && row.reviewAllowed && <input aria-label={`Select ${row.recipientName} for publication`} type="checkbox" checked={selectedForPublish.has(row.id)} onChange={(event) => setSelectedForPublish((current) => {
+                                const next = new Set(current);
+                                if (event.target.checked) next.add(row.id);
+                                else next.delete(row.id);
+                                return next;
+                              })} />}</td>
                               <td className="p-3 tabular-nums">{index + 1}</td>
                               <td className="p-3"><p className="font-medium">{row.recipientName}</p><p className="text-xs text-muted-foreground">{row.recipientEmail}</p></td>
                               <td className="p-3">{row.interviewTypeName}</td>
@@ -456,37 +506,70 @@ export default function RecordedInterviewManagementPage() {
               <div className="flex flex-wrap gap-2">
                 <Badge variant="outline" className="border-slate-600 bg-white/5 text-slate-100">{selectedInvitation.status.replace(/_/g, " ")}</Badge>
                 <Badge variant="outline" className="border-slate-600 bg-white/5 text-slate-100">AI {selectedInvitation.aiAnalysisStatus.replace(/_/g, " ")}</Badge>
+                {selectedInvitation.failureReason && <Badge variant="outline" className="border-slate-600 bg-white/5 text-slate-100">Auto-stopped</Badge>}
               </div>
             </div>
-            <dl className="relative mt-5 grid gap-3 border-t border-white/10 pt-4 text-sm sm:grid-cols-3">
+            <dl className="relative mt-5 grid gap-3 border-t border-white/10 pt-4 text-sm sm:grid-cols-4">
               <div><dt className="text-slate-400">Submitted</dt><dd className="mt-1 font-medium">{dateLabel(selectedInvitation.submittedAt)}</dd></div>
+              <div><dt className="text-slate-400">Reviewer completed</dt><dd className="mt-1 font-medium">{dateLabel(selectedInvitation.scorecardSubmittedAt)}</dd></div>
               <div><dt className="text-slate-400">Reviewer</dt><dd className="mt-1 font-medium">{selectedInvitation.assignedReviewerName ?? "Invitation creator"}</dd></div>
               <div><dt className="text-slate-400">Video expires</dt><dd className="mt-1 font-medium">{dateLabel(selectedInvitation.videoExpiresAt)}</dd></div>
             </dl>
+            {selectedInvitation.failureReason && <p className="relative mt-3 rounded-lg border border-white/20 bg-white/5 p-3 text-sm">{selectedInvitation.failureReason}</p>}
+            {selectedInvitation.violationEvents.length > 0 && <Button type="button" size="sm" variant="outline" className="relative mt-3 border-slate-600 bg-slate-900/60 text-slate-100 hover:bg-slate-800" onClick={() => setShowViolationLog(true)}>
+              <AlertCircle className="mr-2 size-4" />View violation log ({selectedInvitation.violationEvents.length})
+            </Button>}
           </header>
-          <RecordedInterviewAnalysisPanel
-            invitation={selectedInvitation}
-            analysis={analysisQuery.data}
-            isLoading={analysisQuery.isFetching}
-            isError={analysisQuery.isError}
-            isAnalyzing={analyzeMutation.isPending}
-            onAnalyze={() => analyzeMutation.mutate(selectedId)}
-            onRetry={() => void analysisQuery.refetch()}
-          />
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
             <div className="space-y-5">
               <Card className="rounded-2xl">
                 <CardHeader><CardTitle>Video review</CardTitle><CardDescription>Recording #{selectedId}. The student can see feedback only after you publish it.</CardDescription></CardHeader>
-                <CardContent>{video?.id === selectedId ? <div className="space-y-3"><video className="max-h-[70vh] w-full rounded-xl bg-black" controls src={video.url} /><a className="inline-flex items-center text-sm underline underline-offset-4" href={video.url} target="_blank" rel="noreferrer">Open video in new tab <ExternalLink className="ml-1 size-3" /></a></div> : <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{selectedInvitation?.status === "SUBMITTED" && !selectedInvitation.videoAvailable ? "An Admin deleted this video. The submission and scorecard remain on record." : "Video preview is unavailable or expired. The scorecard remains available for reviewing saved work."}</p>}</CardContent>
+                <CardContent className="space-y-3">
+                  {video?.id === selectedId && showVideo ? (
+                    <>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setShowVideo(false)}>
+                        <ChevronDown className="mr-2 size-4 rotate-180" />Hide student video
+                      </Button>
+                      <video className="max-h-[70vh] w-full rounded-xl bg-black" controls src={video.url} />
+                      <a className="inline-flex items-center text-sm underline underline-offset-4" href={video.url} target="_blank" rel="noreferrer">Open video in new tab <ExternalLink className="ml-1 size-3" /></a>
+                    </>
+                  ) : (
+                    <div className="space-y-3 rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+                      <p>{selectedInvitation.status === "SUBMITTED" && !selectedInvitation.videoAvailable ? "An Admin deleted this video. The submission and scorecard remain on record." : "Show the student's video only when you are ready to review it."}</p>
+                      <Button type="button" variant="outline" disabled={!selectedInvitation.videoAvailable} onClick={() => setShowVideo((current) => !current)}>
+                        <Video className="mr-2 size-4" />{showVideo ? "Hide student video" : "Show student video"}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
               </Card>
-              {analysisQuery.data && <RecordedInterviewTranscriptPanel analysis={analysisQuery.data} />}
+              <RecordedInterviewTranscriptPanel invitation={selectedInvitation} analysis={analysisQuery.data} />
             </div>
-            <RecordedInterviewScorecardEditor key={selectedId} invitationId={selectedId} canPublish={canPublish} analysis={analysisQuery.data} onPublished={() => void invitationsQuery.refetch()} />
+            <RecordedInterviewScorecardEditor
+              key={selectedId}
+              invitation={selectedInvitation}
+              canPublish={canPublish}
+              canManage={canManage}
+              analysis={analysisQuery.data}
+              isAnalyzing={analyzeMutation.isPending}
+              onAnalyze={() => analyzeMutation.mutate(selectedId)}
+              onPublished={() => void invitationsQuery.refetch()}
+            />
           </div>
             </div>}
           </>
         )}
       </main>
+      <Dialog open={showViolationLog} onOpenChange={setShowViolationLog}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Student interview event log</DialogTitle><DialogDescription>Events are stored with timestamps and kept alongside the submitted evidence.</DialogDescription></DialogHeader>
+          <ol className="max-h-80 space-y-2 overflow-auto">
+            {(selectedInvitation?.violationEvents ?? []).map((event, index) => <li key={`${event.occurredAt}-${index}`} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-sm"><span>{event.description}</span><time className="text-xs text-muted-foreground">{dateLabel(event.occurredAt)}</time></li>)}
+            {(selectedInvitation?.violationEvents ?? []).length === 0 && <li className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">No rule violations recorded.</li>}
+          </ol>
+          <DialogFooter><Button onClick={() => setShowViolationLog(false)}>Close</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={deleteTarget != null}
         title="Delete this recording video?"
@@ -543,161 +626,71 @@ export default function RecordedInterviewManagementPage() {
   );
 }
 
-function RecordedInterviewAnalysisPanel({
+function RecordedInterviewTranscriptPanel({
   invitation,
   analysis,
-  isLoading,
-  isError,
-  isAnalyzing,
-  onAnalyze,
-  onRetry,
 }: {
   invitation: RecordedInterviewInvitation;
   analysis?: RecordedInterviewAnalysis;
-  isLoading: boolean;
-  isError: boolean;
-  isAnalyzing: boolean;
-  onAnalyze: () => void;
-  onRetry: () => void;
 }) {
-  return (
-    <Card className="rounded-2xl">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2"><BrainCircuit className="size-5" />AI analysis and scoring suggestions</CardTitle>
-        <CardDescription>AI output is advisory only. Review its suggestions alongside the video and transcript, then enter and approve the final scorecard yourself.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {analysis ? <>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-slate-50 p-4 dark:bg-slate-900">
-            <p className="text-sm">Model: {analysis.model} · Analyzed {dateLabel(analysis.analyzedAt)}</p>
-            <Badge variant="outline" className="border-slate-300 dark:border-slate-700">Screen interruptions: {analysis.focusViolationCount}</Badge>
-          </div>
-          {analysis.proposals.length > 0 ? (
-            <details className="group rounded-xl border">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-medium [&::-webkit-details-marker]:hidden">
-                <span>AI scoring proposals ({analysis.proposals.length})</span>
-                <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" />
-              </summary>
-              <div className="space-y-2 border-t p-4">
-                {analysis.proposals.map((proposal, index) => (
-                  <article key={`${proposal.competencyName}-${index}`} className="rounded-xl border p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-medium">{proposal.competencyName}</p>
-                      <Badge variant="outline" className="border-slate-300 dark:border-slate-700">Question {proposal.questionNumber} · {proposal.score}/{proposal.maxScore} · {proposal.confidence} confidence</Badge>
-                    </div>
-                    <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{proposal.feedback}</p>
-                  </article>
-                ))}
-              </div>
-            </details>
-          ) : <p className="rounded-lg border p-3 text-sm text-muted-foreground">Gemini returned no score proposals. Review the transcript and score manually.</p>}
-          {(analysis.overallFeedbackSuggestion || analysis.recommendationSuggestion) && (
-            <div className="space-y-2 rounded-xl border bg-slate-50 p-4 dark:bg-slate-900">
-              <h3 className="font-medium">Overall AI suggestions</h3>
-              {analysis.recommendationSuggestion && <p className="text-sm"><span className="font-medium">Recommendation:</span> {analysis.recommendationSuggestion}</p>}
-              {analysis.overallFeedbackSuggestion && <p className="whitespace-pre-wrap text-sm"><span className="font-medium">Feedback:</span> {analysis.overallFeedbackSuggestion}</p>}
-            </div>
-          )}
-        </> : isLoading ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Loading saved analysis…</p>
-        ) : isError ? (
-          <div role="alert" className="space-y-2 text-sm"><p>Saved AI analysis could not be loaded.</p><Button size="sm" variant="outline" onClick={onRetry}>Retry</Button></div>
-        ) : invitation.aiAnalysisStatus === "QUEUED"
-          || invitation.aiAnalysisStatus === "PROCESSING"
-          || invitation.aiAnalysisStatus === "RETRY_WAIT" ? (
-          <div role="status" className="flex items-start gap-3 rounded-xl border p-4">
-            <LoaderCircle className="mt-0.5 size-4 animate-spin" />
-            <div>
-              <p className="text-sm font-medium">
-                {invitation.aiAnalysisStatus === "RETRY_WAIT"
-                  ? "AI analysis will retry automatically."
-                  : invitation.aiAnalysisStatus === "QUEUED"
-                    ? "AI analysis is queued."
-                    : "AI is processing the recording."}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Attempt {invitation.aiAnalysisAttempts} of 3. This panel updates when a transcript is ready.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3 rounded-xl border border-dashed p-4">
-            <p className="text-sm text-muted-foreground">
-              {invitation.aiAnalysisStatus === "NOT_CONSENTED"
-                ? "The student did not opt in to AI processing. Review the recording and score manually while the video is available."
-                : invitation.aiAnalysisStatus === "FAILED"
-                  ? `${invitation.aiAnalysisError ?? "AI analysis could not be completed."} ${invitation.videoAvailable ? "You can retry it." : "The video is no longer available for a retry."}`
-                  : invitation.videoAvailable
-                    ? "AI transcription and reviewer-only scoring suggestions will be generated automatically after submission. You can also queue or retry the analysis here."
-                    : "No transcript is saved and the video is unavailable, so AI analysis cannot be generated."}
-            </p>
-            {!invitation.transcriptAvailable && invitation.videoAvailable
-              && invitation.aiAnalysisStatus !== "NOT_CONSENTED" && (
-              <Button onClick={onAnalyze} disabled={isAnalyzing}>
-                <BrainCircuit className="mr-2 size-4" />{isAnalyzing
-                  ? "Queueing analysis…"
-                  : invitation.aiAnalysisStatus === "FAILED" ? "Retry AI analysis" : "Queue AI analysis"}
-              </Button>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function RecordedInterviewTranscriptPanel({ analysis }: { analysis: RecordedInterviewAnalysis }) {
-  const [openQuestionNumber, setOpenQuestionNumber] = useState<number | null>(
-    analysis.transcripts[0]?.questionNumber ?? null,
-  );
+  const transcripts = new Map((analysis?.transcripts ?? []).map((item) => [item.questionNumber, item]));
+  const answers = new Map(invitation.answers.map((item) => [item.questionNumber, item]));
 
   return (
     <Card className="rounded-2xl">
       <CardHeader>
         <CardTitle>Student answers</CardTitle>
-        <CardDescription>AI-generated transcript of the student’s spoken answers.</CardDescription>
+        <CardDescription>Question text, saved speech transcript, and reviewer score are shown together for every question.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {analysis.transcripts.length > 0 ? analysis.transcripts.map((transcript) => (
-          <article key={transcript.questionNumber} className="overflow-hidden rounded-xl border">
-            <button
-              type="button"
-              aria-expanded={openQuestionNumber === transcript.questionNumber}
-              aria-controls={`recorded-interview-answer-${transcript.questionNumber}`}
-              className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none dark:hover:bg-slate-900"
-              onClick={() => setOpenQuestionNumber((current) =>
-                current === transcript.questionNumber ? null : transcript.questionNumber,
-              )}
-            >
-              <span className="min-w-0">
-                <span className="block font-medium">Question {transcript.questionNumber}</span>
-                <span className="mt-1 block truncate text-sm text-muted-foreground">{transcript.question}</span>
-              </span>
-              <ChevronDown className={`size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${openQuestionNumber === transcript.questionNumber ? "rotate-180" : ""}`} />
-            </button>
-            {openQuestionNumber === transcript.questionNumber && (
-              <div id={`recorded-interview-answer-${transcript.questionNumber}`} className="space-y-2 border-t p-4">
-                <p className="whitespace-pre-wrap text-sm leading-6">{transcript.answer || "No answer could be transcribed."}</p>
-                {!transcript.speechDetected && <p className="text-xs text-muted-foreground">{transcript.reviewNote || "No speech was confidently detected for this answer."}</p>}
-              </div>
-            )}
+        {invitation.questions.length > 0 ? invitation.questions.map((question, index) => {
+          const questionNumber = index + 1;
+          const transcript = transcripts.get(questionNumber);
+          const savedAnswer = answers.get(questionNumber);
+          const answerText = transcript?.answer || savedAnswer?.answer || "";
+          return <article key={questionNumber} className="space-y-3 rounded-xl border p-4">
+            <div className="space-y-1">
+              <p className="font-medium">Question {questionNumber}{savedAnswer?.submitted ? " · Submitted" : ""}</p>
+              <p className="whitespace-pre-wrap text-sm leading-6">{question}</p>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
+              <p className="text-xs font-medium text-muted-foreground">Student answer transcript</p>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{answerText || "No answer was submitted for this question."}</p>
+              {transcript && !transcript.speechDetected && <p className="mt-2 text-xs text-muted-foreground">{transcript.reviewNote || "No speech was confidently detected for this answer."}</p>}
+              {savedAnswer?.updatedAt && <p className="mt-2 text-xs text-muted-foreground">Last saved {dateLabel(savedAnswer.updatedAt)}</p>}
+            </div>
           </article>
-        )) : (
-          <p className="rounded-lg border p-3 text-sm text-muted-foreground">No answers could be transcribed.</p>
-        )}
+        }) : <p className="rounded-lg border p-3 text-sm text-muted-foreground">No questions were saved for this interview.</p>}
       </CardContent>
     </Card>
   );
 }
 
-function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, onPublished }: { invitationId: number; canPublish: boolean; analysis?: RecordedInterviewAnalysis; onPublished: () => void }) {
+function RecordedInterviewScorecardEditor({
+  invitation,
+  canPublish,
+  canManage,
+  analysis,
+  isAnalyzing,
+  onAnalyze,
+  onPublished,
+}: {
+  invitation: RecordedInterviewInvitation;
+  canPublish: boolean;
+  canManage: boolean;
+  analysis?: RecordedInterviewAnalysis;
+  isAnalyzing: boolean;
+  onAnalyze: () => void;
+  onPublished: () => void;
+}) {
+  const invitationId = invitation.id;
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["mock-interviews", "recorded-scorecard", invitationId],
     queryFn: () => mockInterviewApi.getRecordedInterviewScorecard(invitationId),
   });
   const [draftOverride, setDraftOverride] = useState<RecordedInterviewScorecardRequest | null>(null);
-  const [confirmAction, setConfirmAction] = useState<"submit" | "publish" | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"submit" | "publish" | "reopen" | null>(null);
   const [openScoreIndex, setOpenScoreIndex] = useState<number | null>(0);
   const draft = draftOverride ?? (query.data ? scorecardDraft(query.data) : null);
 
@@ -726,17 +719,39 @@ function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, 
     },
     onError: () => toast.error("Could not publish feedback. Submit the complete scorecard first."),
   });
+  const reopenMutation = useMutation({
+    mutationFn: () => mockInterviewApi.reopenRecordedInterviewScorecard(invitationId),
+    onSuccess: async () => {
+      setDraftOverride(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded-scorecard", invitationId] }),
+        queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded"] }),
+        queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded-mine"] }),
+      ]);
+      toast.success("Scorecard reopened. The revision is recorded in the audit history.");
+    },
+    onError: (error: unknown) => toast.error("Could not reopen the scorecard", {
+      description: describeApiError(error).message,
+    }),
+  });
 
   if (query.isPending) return <Card><CardContent className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" />Loading scorecard…</CardContent></Card>;
   if (query.isError || !query.data || !draft) return <Card><CardContent className="space-y-3 p-6" role="alert"><p>Could not load the scoring rubric for this recording.</p><Button variant="outline" onClick={() => void query.refetch()}>Retry</Button></CardContent></Card>;
 
   const locked = Boolean(query.data.submittedAt || query.data.publishedAt);
-  const busy = saveMutation.isPending || publishMutation.isPending;
+  const busy = saveMutation.isPending || publishMutation.isPending || reopenMutation.isPending;
   const hasAiSuggestions = Boolean(analysis && (
     analysis.proposals.length > 0
     || analysis.overallFeedbackSuggestion
     || analysis.recommendationSuggestion
   ));
+  const aiProcessing = isAnalyzing
+    || invitation.aiAnalysisStatus === "QUEUED"
+    || invitation.aiAnalysisStatus === "PROCESSING"
+    || invitation.aiAnalysisStatus === "RETRY_WAIT";
+  const canGenerateAi = invitation.videoAvailable
+    && invitation.aiAnalysisStatus !== "NOT_CONSENTED"
+    && (!analysis || invitation.aiAnalysisStatus === "FAILED");
   const scoredCriteria = draft.scores.flatMap((score, index) => {
     const criterion = query.data.scores[index];
     return score.score != null && criterion != null && criterion.maxScore > 0
@@ -751,7 +766,14 @@ function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, 
   const updateScore = (index: number, changes: Partial<RecordedInterviewScorecardRequest["scores"][number]>) => {
     setDraftOverride((current) => {
       const base = current ?? (query.data ? scorecardDraft(query.data) : null);
-      return base ? { ...base, scores: base.scores.map((item, itemIndex) => itemIndex === index ? { ...item, ...changes } : item) } : null;
+      if (!base) return null;
+      const scores = base.scores.map((item, itemIndex) => itemIndex === index ? { ...item, ...changes } : item);
+      const questionScores = invitation.questionScoringEnabled
+        ? base.questionScores.map((item, itemIndex) => itemIndex === index
+          ? { ...item, score: changes.score === undefined ? item.score : changes.score, feedback: changes.feedback ?? item.feedback }
+          : item)
+        : base.questionScores;
+      return { ...base, scores, questionScores };
     });
   };
   const applyAiSuggestions = () => {
@@ -769,6 +791,14 @@ function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, 
             ? { ...item, score: suggestion.score, feedback: suggestion.feedback }
             : item;
         }),
+        questionScores: invitation.questionScoringEnabled
+          ? base.questionScores.map((item) => {
+            const suggestion = suggestions.get(`Question ${item.questionNumber}`);
+            return suggestion
+              ? { ...item, score: suggestion.score, feedback: suggestion.feedback }
+              : item;
+          })
+          : base.questionScores,
         overallFeedback: analysis.overallFeedbackSuggestion || base.overallFeedback,
         recommendation: supportedRecommendations.includes(analysis.recommendationSuggestion)
           ? analysis.recommendationSuggestion
@@ -782,13 +812,22 @@ function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, 
   <Card className="rounded-2xl">
     <CardHeader><CardTitle>Interview scorecard</CardTitle><CardDescription>{query.data.publishedAt ? `Published ${dateLabel(query.data.publishedAt)}` : query.data.submittedAt ? "Submitted and ready to publish" : "Save a draft, then submit and publish when review is complete."}</CardDescription></CardHeader>
     <CardContent className="space-y-5">
-      {hasAiSuggestions && !locked && <div className="flex flex-col gap-3 rounded-xl border bg-slate-50 p-4 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
+      {!locked && <div className="flex flex-col gap-3 rounded-xl border bg-slate-50 p-4 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-medium">AI scoring suggestions</p>
-          <p className="text-sm text-muted-foreground">Apply available scores, criterion feedback, and overall feedback to the draft at once. Review before saving.</p>
+          <p className="text-sm text-muted-foreground">Generate suggestions if needed, then apply them to the draft in one step. Review all AI output before saving.</p>
         </div>
-        <Button type="button" className="shrink-0" disabled={busy} onClick={applyAiSuggestions}>
-          <BrainCircuit className="mr-2 size-4" />Apply AI suggestions to all
+        <Button
+          type="button"
+          className="shrink-0"
+          disabled={busy || isAnalyzing || aiProcessing || (!hasAiSuggestions && !canGenerateAi)}
+          onClick={hasAiSuggestions ? applyAiSuggestions : onAnalyze}
+        >
+          <BrainCircuit className="mr-2 size-4" />{hasAiSuggestions
+            ? "Apply AI suggestions to all"
+            : aiProcessing ? "AI analysis processing…"
+              : canGenerateAi ? "Generate AI suggestions"
+                : "AI suggestions unavailable"}
         </Button>
       </div>}
       <div className="space-y-3 rounded-xl border bg-slate-50 p-4 dark:bg-slate-900">
@@ -836,7 +875,10 @@ function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, 
       <label className="grid gap-1 text-sm">Recommendation<select className="h-10 rounded-md border bg-background px-3" disabled={locked} value={draft.recommendation} onChange={(event) => setDraftOverride({ ...draft, recommendation: event.target.value })}><option value="">Select a recommendation</option><option value="Strong Hire">Strong Hire</option><option value="Hire">Hire</option><option value="Hold">Hold</option><option value="No Hire">No Hire</option></select></label>
       <label className="grid gap-1 text-sm">Overall feedback<textarea className="min-h-28 rounded-md border bg-background p-3" maxLength={5000} disabled={locked} value={draft.overallFeedback} onChange={(event) => setDraftOverride({ ...draft, overallFeedback: event.target.value })} placeholder="Summarize strengths, growth areas, and next steps." /></label>
       <label className="grid gap-1 text-sm">Private reviewer notes<textarea className="min-h-20 rounded-md border bg-background p-3" maxLength={10000} disabled={locked} value={draft.privateNotes} onChange={(event) => setDraftOverride({ ...draft, privateNotes: event.target.value })} placeholder="Only reviewers can see these notes." /></label>
-      {!locked ? <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => saveMutation.mutate(false)}><Save className="mr-2 size-4" />Save draft</Button><Button disabled={busy} onClick={() => setConfirmAction("submit")}><Send className="mr-2 size-4" />Submit scorecard</Button></div> : query.data.publishedAt ? <p className="rounded-lg border bg-slate-50 p-3 text-sm dark:bg-slate-900">Feedback is visible to the student.</p> : canPublish ? <Button disabled={busy} onClick={() => setConfirmAction("publish")}><Send className="mr-2 size-4" />Publish feedback to student</Button> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">Scorecard submitted. A user with publish permission can share it with the student.</p>}
+      {!locked ? <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => saveMutation.mutate(false)}><Save className="mr-2 size-4" />Save draft</Button><Button disabled={busy} onClick={() => setConfirmAction("submit")}><Send className="mr-2 size-4" />Complete review</Button></div> : <div className="flex flex-wrap items-center gap-2">
+        {query.data.publishedAt ? <p className="rounded-lg border bg-slate-50 p-3 text-sm dark:bg-slate-900">Feedback is visible to the student.</p> : canPublish ? <Button disabled={busy} onClick={() => setConfirmAction("publish")}><Send className="mr-2 size-4" />Publish feedback to student</Button> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">Review complete. A user with publish permission can share it with the student.</p>}
+        {canManage && <Button variant="outline" disabled={busy} onClick={() => setConfirmAction("reopen")}><RotateCcw className="mr-2 size-4" />Reopen for revision</Button>}
+      </div>}
     </CardContent>
   </Card>
   <Dialog
@@ -847,11 +889,13 @@ function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, 
   >
     <DialogContent showCloseButton={!busy}>
       <DialogHeader>
-        <DialogTitle>{confirmAction === "submit" ? "Submit and lock scorecard?" : "Publish feedback to student?"}</DialogTitle>
+        <DialogTitle>{confirmAction === "submit" ? "Complete this review?" : confirmAction === "reopen" ? "Reopen this scorecard?" : "Publish feedback to student?"}</DialogTitle>
         <DialogDescription>
           {confirmAction === "submit"
-            ? "After submission, this scorecard cannot be edited. Check all competency scores and feedback before you continue."
-            : "The student will see the overall and competency feedback. Private reviewer notes will remain hidden."}
+            ? "This completes reviewer scoring but does not publish the result to the student. A manager can reopen it for revision later."
+            : confirmAction === "reopen"
+              ? "The scorecard will become editable and any published feedback will be withdrawn until it is reviewed and published again. This action is recorded in the audit history."
+              : "The student will see the overall and question-level feedback. Private reviewer notes will remain hidden."}
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>
@@ -864,11 +908,12 @@ function RecordedInterviewScorecardEditor({ invitationId, canPublish, analysis, 
             setConfirmAction(null);
             if (action === "submit") saveMutation.mutate(true);
             if (action === "publish") publishMutation.mutate();
+            if (action === "reopen") reopenMutation.mutate();
           }}
         >
           {busy
-            ? confirmAction === "submit" ? "Submitting…" : "Publishing…"
-            : confirmAction === "submit" ? "Submit scorecard" : "Publish feedback"}
+            ? confirmAction === "submit" ? "Completing…" : confirmAction === "reopen" ? "Reopening…" : "Publishing…"
+            : confirmAction === "submit" ? "Complete review" : confirmAction === "reopen" ? "Reopen scorecard" : "Publish feedback"}
         </Button>
       </DialogFooter>
     </DialogContent>

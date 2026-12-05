@@ -23,13 +23,29 @@ export interface RecordedInterviewInvitation {
   recipientName: string;
   recipientEmail: string;
   interviewTypeName: string;
+  questions: string[];
   status: "INVITED" | "RECORDING" | "SUBMITTED" | "CANCELLED" | "EXPIRED";
   createdAt: string;
+  startsAt: string | null;
+  invitationExpiresAt: string;
+  durationMinutes: number;
+  violationLimit: number;
+  questionScoringEnabled: boolean;
+  interviewStartedAt: string | null;
   submittedAt: string | null;
+  scorecardSubmittedAt: string | null;
   videoExpiresAt: string | null;
   videoAvailable: boolean;
   transcriptAvailable: boolean;
   focusViolationCount: number;
+  failureReason: string | null;
+  violationEvents: RecordedInterviewViolation[];
+  answers: Array<{
+    questionNumber: number;
+    answer: string;
+    submitted: boolean;
+    updatedAt: string;
+  }>;
   scorecardSubmitted: boolean;
   feedbackPublished: boolean;
   archived: boolean;
@@ -39,6 +55,19 @@ export interface RecordedInterviewInvitation {
   aiAnalysisStatus: "NOT_REQUESTED" | "NOT_CONSENTED" | "QUEUED" | "PROCESSING" | "RETRY_WAIT" | "COMPLETED" | "FAILED";
   aiAnalysisAttempts: number;
   aiAnalysisError: string | null;
+}
+
+export interface RecordedInterviewViolation {
+  type: string;
+  occurredAt: string;
+  description: string;
+}
+
+export interface RecordedInterviewViolationResult {
+  event: RecordedInterviewViolation;
+  violationCount: number;
+  shouldTerminate: boolean;
+  failureReason: string | null;
 }
 
 export interface RecordedInterviewRecipientPage {
@@ -107,6 +136,7 @@ export interface RecordedInterviewPublic {
   questions: string[];
   status: string;
   feedbackPublishedAt: string | null;
+  overallPercent: number | null;
   videoAvailable: boolean;
   aiProcessingConsentGiven: boolean;
   overallFeedback: string | null;
@@ -118,11 +148,45 @@ export interface RecordedInterviewPublic {
     maxScore: number;
     feedback: string | null;
   }>;
+  startsAt: string | null;
+  invitationExpiresAt: string;
+  durationMinutes: number;
+  violationLimit: number;
+  questionScoringEnabled: boolean;
+  interviewStartedAt: string | null;
+  interviewDeadlineAt: string | null;
+  uploadedChunks: number;
+  focusViolationCount: number;
+  violationEvents: RecordedInterviewViolation[];
+  answers: Array<{
+    questionNumber: number;
+    answer: string;
+    submitted: boolean;
+    updatedAt: string;
+  }>;
+  questionScores: Array<{
+    questionNumber: number;
+    score: number | null;
+    feedback: string | null;
+  }>;
+  failureReason: string | null;
 }
 
 export const mockInterviewApi = {
   getTypes: async (): Promise<InterviewType[]> => {
     const response = await axiosInstance.get<InterviewType[]>("/interviews/types");
+    return response.data;
+  },
+  reopenRecordedInterviewScorecard: async (id: number): Promise<RecordedInterviewScorecard> => {
+    const response = await axiosInstance.post<RecordedInterviewScorecard>(
+      `/interviews/recorded/${id}/scorecard/reopen`,
+    );
+    return response.data;
+  },
+  publishRecordedInterviewFeedbackBatch: async (invitationIds: number[]): Promise<RecordedInterviewScorecard[]> => {
+    const response = await axiosInstance.post<RecordedInterviewScorecard[]>(
+      "/interviews/recorded/publish-batch", { invitationIds },
+    );
     return response.data;
   },
   createType: async (request: InterviewTypeRequest): Promise<InterviewType> => {
@@ -327,9 +391,34 @@ export const mockInterviewApi = {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
-  submitMyRecordedInterview: async (id: number, focusViolationCount: number): Promise<RecordedInterviewPublic> => {
+  saveMyRecordedInterviewAnswer: async (id: number, request: {
+    questionNumber: number; answer: string; submitted: boolean;
+  }): Promise<void> => {
+    await axiosInstance.put(`/interviews/recorded/mine/${id}/answers`, request);
+  },
+  saveRecordedInterviewAnswer: async (token: string, request: {
+    questionNumber: number; answer: string; submitted: boolean;
+  }): Promise<void> => {
+    await axiosInstance.put(`/public/interviews/recorded/${token}/answers`, request);
+  },
+  recordMyRecordedInterviewViolation: async (id: number, type: string): Promise<RecordedInterviewViolationResult> => {
+    const response = await axiosInstance.post<RecordedInterviewViolationResult>(
+      `/interviews/recorded/mine/${id}/violations`, { type },
+    );
+    return response.data;
+  },
+  recordRecordedInterviewViolation: async (token: string, type: string): Promise<RecordedInterviewViolationResult> => {
+    const response = await axiosInstance.post<RecordedInterviewViolationResult>(
+      `/public/interviews/recorded/${token}/violations`, { type },
+    );
+    return response.data;
+  },
+  submitMyRecordedInterview: async (
+    id: number, focusViolationCount: number, terminatedForViolation = false,
+  ): Promise<RecordedInterviewPublic> => {
     const response = await axiosInstance.post<RecordedInterviewPublic>(`/interviews/recorded/mine/${id}/submit`, {
       focusViolationCount,
+      terminatedForViolation,
     });
     return response.data;
   },
@@ -349,6 +438,10 @@ export const mockInterviewApi = {
   },
   createQuestionBasedRecordedInterviewInvitations: async (request: {
     title: string;
+    startsAt: string;
+    expiresAt: string;
+    durationMinutes: number;
+    violationLimit: number;
     questions: Array<{ questionBankId?: number; prompt?: string }>;
     recipients: Array<{ userId?: number; email?: string; name?: string }>;
     reviewerUserId?: number;
@@ -427,9 +520,12 @@ export const mockInterviewApi = {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
-  submitRecordedInterview: async (token: string, focusViolationCount: number): Promise<RecordedInterviewPublic> => {
+  submitRecordedInterview: async (
+    token: string, focusViolationCount: number, terminatedForViolation = false,
+  ): Promise<RecordedInterviewPublic> => {
     const response = await axiosInstance.post<RecordedInterviewPublic>(`/public/interviews/recorded/${token}/submit`, {
       focusViolationCount,
+      terminatedForViolation,
     });
     return response.data;
   },
