@@ -82,8 +82,6 @@ export default function RecordedInterviewManagementPage() {
   const canPublish = hasPermission("INTERVIEW_PUBLISH") || hasPermission("INTERVIEW_MANAGE");
   const canManage = hasPermission("INTERVIEW_MANAGE");
   const canDeleteVideo = normalizeRole(activeRole) === ADMIN_ROLE && hasPermission("INTERVIEW_MANAGE");
-  const [video, setVideo] = useState<{ id: number; url: string } | null>(null);
-  const [showVideo, setShowVideo] = useState(false);
   const [showViolationLog, setShowViolationLog] = useState(false);
   const [selectedForPublish, setSelectedForPublish] = useState<Set<number>>(() => new Set());
   const parsedInvitationId = invitationIdParam == null ? null : Number(invitationIdParam);
@@ -119,7 +117,6 @@ export default function RecordedInterviewManagementPage() {
   const publishableVisibleRows = visibleRows.filter((row) =>
     row.scorecardSubmitted && !row.feedbackPublished && row.reviewAllowed);
   const selectedInvitation = rows.find((row) => row.id === selectedId);
-  const selectedVideoAvailable = selectedInvitation?.videoAvailable;
   const analysisQuery = useQuery({
     queryKey: ["mock-interviews", "recorded-analysis", selectedId],
     queryFn: () => mockInterviewApi.getRecordedInterviewAnalysis(selectedId!),
@@ -132,7 +129,6 @@ export default function RecordedInterviewManagementPage() {
       await queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded"] });
       setCancelTarget(null);
       if (selectedId === id) {
-        setVideo(null);
         navigate("/mock-interviews/recordings");
       }
       toast.success("Invitation cancelled", {
@@ -152,7 +148,6 @@ export default function RecordedInterviewManagementPage() {
       ]);
       setArchiveTarget(null);
       if (selectedId === id) {
-        setVideo(null);
         navigate("/mock-interviews/recordings");
       }
       toast.success("Invitation archived", {
@@ -203,39 +198,10 @@ export default function RecordedInterviewManagementPage() {
     }),
   });
 
-  useEffect(() => () => { if (video) URL.revokeObjectURL(video.url); }, [video]);
-
-  useEffect(() => {
-    if (selectedId == null || !selectedVideoAvailable || !showVideo) return;
-
-    let active = true;
-    void mockInterviewApi.getRecordedInterviewVideo(selectedId)
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        if (!active) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        setVideo({ id: selectedId, url });
-      })
-      .catch(() => {
-        if (!active) return;
-        setVideo(null);
-        setShowVideo(false);
-        toast.error("The video is unavailable. You can still review or publish a saved scorecard.");
-      });
-
-    return () => { active = false; };
-  }, [selectedId, selectedVideoAvailable, showVideo]);
-
   const deleteVideoMutation = useMutation({
     mutationFn: (id: number) => mockInterviewApi.deleteRecordedInterviewVideo(id),
-    onSuccess: async (_, id) => {
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["mock-interviews", "recorded"] });
-      if (video?.id === id) {
-        URL.revokeObjectURL(video.url);
-        setVideo(null);
-      }
       setDeleteTarget(null);
       toast.success("Video deleted. The invitation and scorecard are preserved.");
     },
@@ -243,8 +209,6 @@ export default function RecordedInterviewManagementPage() {
   });
 
   function openReview(id: number) {
-    setVideo(null);
-    setShowVideo(false);
     navigate(`/mock-interviews/recordings/${id}`);
   }
 
@@ -520,31 +484,8 @@ export default function RecordedInterviewManagementPage() {
               <AlertCircle className="mr-2 size-4" />View violation log ({selectedInvitation.violationEvents.length})
             </Button>}
           </header>
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
-            <div className="space-y-5">
-              <Card className="rounded-2xl">
-                <CardHeader><CardTitle>Video review</CardTitle><CardDescription>Recording #{selectedId}. The student can see feedback only after you publish it.</CardDescription></CardHeader>
-                <CardContent className="space-y-3">
-                  {video?.id === selectedId && showVideo ? (
-                    <>
-                      <Button type="button" size="sm" variant="outline" onClick={() => setShowVideo(false)}>
-                        <ChevronDown className="mr-2 size-4 rotate-180" />Hide student video
-                      </Button>
-                      <video className="max-h-[70vh] w-full rounded-xl bg-black" controls src={video.url} />
-                      <a className="inline-flex items-center text-sm underline underline-offset-4" href={video.url} target="_blank" rel="noreferrer">Open video in new tab <ExternalLink className="ml-1 size-3" /></a>
-                    </>
-                  ) : (
-                    <div className="space-y-3 rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
-                      <p>{selectedInvitation.status === "SUBMITTED" && !selectedInvitation.videoAvailable ? "An Admin deleted this video. The submission and scorecard remain on record." : "Show the student's video only when you are ready to review it."}</p>
-                      <Button type="button" variant="outline" disabled={!selectedInvitation.videoAvailable} onClick={() => setShowVideo((current) => !current)}>
-                        <Video className="mr-2 size-4" />{showVideo ? "Hide student video" : "Show student video"}
-                      </Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-              <RecordedInterviewTranscriptPanel invitation={selectedInvitation} analysis={analysisQuery.data} />
-            </div>
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.4fr)]">
+            <RecordedInterviewVideoReview key={`${selectedId}-${selectedInvitation.videoAvailable}`} invitation={selectedInvitation} />
             <RecordedInterviewScorecardEditor
               key={selectedId}
               invitation={selectedInvitation}
@@ -626,6 +567,73 @@ export default function RecordedInterviewManagementPage() {
   );
 }
 
+function RecordedInterviewVideoReview({ invitation }: { invitation: RecordedInterviewInvitation }) {
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [showVideo, setShowVideo] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+
+  useEffect(() => {
+    if (!showVideo || !invitation.videoAvailable || videoUrl) return;
+    let active = true;
+    void mockInterviewApi.getRecordedInterviewVideo(invitation.id)
+      .then((blob) => {
+        if (active) setVideoUrl(URL.createObjectURL(blob));
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const apiError = describeApiError(cause, "Không thể tải video. Hãy thử lại.");
+        const detail = apiError.status === 404
+          ? "Video không có trên máy chủ hoặc đã hết hạn."
+          : apiError.kind === "upstream"
+            ? "Máy chủ chưa thể trả video. Hãy thử lại."
+            : apiError.kind === "network"
+              ? "Không thể nhận video. Kết nối có thể bị gián đoạn hoặc trình duyệt không đủ tài nguyên; hãy kiểm tra rồi thử lại."
+              : apiError.message;
+        const message = apiError.status ? `Không thể tải video (HTTP ${apiError.status}). ${detail}` : detail;
+        setShowVideo(false);
+        setVideoError(message);
+        toast.error("Không thể tải video", { description: message });
+      });
+    return () => { active = false; };
+  }, [invitation.id, invitation.videoAvailable, showVideo, videoUrl]);
+
+  return <Card className="overflow-hidden rounded-2xl shadow-sm xl:sticky xl:top-4">
+    <CardHeader className="border-b bg-slate-50/80 dark:bg-slate-900/50"><CardTitle className="flex items-center gap-2"><Video className="size-5" />Video review</CardTitle><CardDescription>Recording #{invitation.id}. The student can see feedback only after you publish it.</CardDescription></CardHeader>
+    <CardContent className="space-y-3">
+      {videoUrl && showVideo ? (
+        <div className="space-y-3 animate-in fade-in duration-300 motion-reduce:animate-none">
+          <Button type="button" size="sm" variant="outline" onClick={() => setShowVideo(false)}>
+            <ChevronDown className="mr-2 size-4 rotate-180" />Hide student video
+          </Button>
+          <video className="max-h-[70vh] w-full rounded-xl bg-black" controls src={videoUrl} onError={() => setPlaybackError("Trình duyệt không thể phát video này. Hãy mở trang bằng Chrome hoặc Edge.")} />
+          {playbackError && <p role="alert" className="text-sm">{playbackError}</p>}
+          <a className="inline-flex items-center text-sm underline underline-offset-4" href={videoUrl} target="_blank" rel="noreferrer">Open video in new tab <ExternalLink className="ml-1 size-3" /></a>
+        </div>
+      ) : (
+        <div className="space-y-3 rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+          <p>{invitation.status === "SUBMITTED" && !invitation.videoAvailable ? "An Admin deleted this video. The submission and scorecard remain on record." : "Show the student's video only when you are ready to review it."}</p>
+          {videoError && <p role="alert">{videoError}</p>}
+          {showVideo && <p role="status">Đang tải video…</p>}
+          <Button type="button" variant="outline" disabled={!invitation.videoAvailable} onClick={() => {
+            if (showVideo) {
+              setShowVideo(false);
+              return;
+            }
+            setVideoError(null);
+            setPlaybackError(null);
+            setShowVideo(true);
+          }}>
+            <Video className="mr-2 size-4" />{showVideo ? "Hủy tải video" : videoError ? "Thử tải lại video" : "Show student video"}
+          </Button>
+        </div>
+      )}
+    </CardContent>
+  </Card>;
+}
+
 function RecordedInterviewTranscriptPanel({
   invitation,
   analysis,
@@ -633,9 +641,6 @@ function RecordedInterviewTranscriptPanel({
   invitation: RecordedInterviewInvitation;
   analysis?: RecordedInterviewAnalysis;
 }) {
-  const transcripts = new Map((analysis?.transcripts ?? []).map((item) => [item.questionNumber, item]));
-  const answers = new Map(invitation.answers.map((item) => [item.questionNumber, item]));
-
   return (
     <Card className="rounded-2xl">
       <CardHeader>
@@ -643,27 +648,39 @@ function RecordedInterviewTranscriptPanel({
         <CardDescription>Question text, saved speech transcript, and reviewer score are shown together for every question.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {invitation.questions.length > 0 ? invitation.questions.map((question, index) => {
-          const questionNumber = index + 1;
-          const transcript = transcripts.get(questionNumber);
-          const savedAnswer = answers.get(questionNumber);
-          const answerText = transcript?.answer || savedAnswer?.answer || "";
-          return <article key={questionNumber} className="space-y-3 rounded-xl border p-4">
-            <div className="space-y-1">
-              <p className="font-medium">Question {questionNumber}{savedAnswer?.submitted ? " · Submitted" : ""}</p>
-              <p className="whitespace-pre-wrap text-sm leading-6">{question}</p>
-            </div>
-            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
-              <p className="text-xs font-medium text-muted-foreground">Student answer transcript</p>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{answerText || "No answer was submitted for this question."}</p>
-              {transcript && !transcript.speechDetected && <p className="mt-2 text-xs text-muted-foreground">{transcript.reviewNote || "No speech was confidently detected for this answer."}</p>}
-              {savedAnswer?.updatedAt && <p className="mt-2 text-xs text-muted-foreground">Last saved {dateLabel(savedAnswer.updatedAt)}</p>}
-            </div>
+        {invitation.questions.length > 0 ? invitation.questions.map((question, index) => (
+          <article key={index} className="space-y-3 rounded-xl border p-4">
+            <RecordedInterviewAnswerEvidence invitation={invitation} analysis={analysis} question={question} questionNumber={index + 1} />
           </article>
-        }) : <p className="rounded-lg border p-3 text-sm text-muted-foreground">No questions were saved for this interview.</p>}
+        )) : <p className="rounded-lg border p-3 text-sm text-muted-foreground">No questions were saved for this interview.</p>}
       </CardContent>
     </Card>
   );
+}
+
+function RecordedInterviewAnswerEvidence({
+  invitation, analysis, question, questionNumber,
+}: {
+  invitation: RecordedInterviewInvitation;
+  analysis?: RecordedInterviewAnalysis;
+  question: string;
+  questionNumber: number;
+}) {
+  const transcript = analysis?.transcripts.find((item) => item.questionNumber === questionNumber);
+  const savedAnswer = invitation.answers.find((item) => item.questionNumber === questionNumber);
+  const answerText = transcript?.answer || savedAnswer?.answer || "";
+  return <>
+    <div className="space-y-1">
+      <p className="font-medium">Question {questionNumber}{savedAnswer?.submitted ? " · Submitted" : ""}</p>
+      <p className="whitespace-pre-wrap text-sm leading-6">{question}</p>
+    </div>
+    <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
+      <p className="text-xs font-medium text-muted-foreground">Student answer transcript</p>
+      <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{answerText || "No answer was submitted for this question."}</p>
+      {transcript && !transcript.speechDetected && <p className="mt-2 text-xs text-muted-foreground">{transcript.reviewNote || "No speech was confidently detected for this answer."}</p>}
+      {savedAnswer?.updatedAt && <p className="mt-2 text-xs text-muted-foreground">Last saved {dateLabel(savedAnswer.updatedAt)}</p>}
+    </div>
+  </>;
 }
 
 function RecordedInterviewScorecardEditor({
@@ -691,7 +708,7 @@ function RecordedInterviewScorecardEditor({
   });
   const [draftOverride, setDraftOverride] = useState<RecordedInterviewScorecardRequest | null>(null);
   const [confirmAction, setConfirmAction] = useState<"submit" | "publish" | "reopen" | null>(null);
-  const [openScoreIndex, setOpenScoreIndex] = useState<number | null>(0);
+  const [openQuestion, setOpenQuestion] = useState<number | null>(1);
   const draft = draftOverride ?? (query.data ? scorecardDraft(query.data) : null);
 
   const saveMutation = useMutation({
@@ -736,7 +753,7 @@ function RecordedInterviewScorecardEditor({
   });
 
   if (query.isPending) return <Card><CardContent className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" />Loading scorecard…</CardContent></Card>;
-  if (query.isError || !query.data || !draft) return <Card><CardContent className="space-y-3 p-6" role="alert"><p>Could not load the scoring rubric for this recording.</p><Button variant="outline" onClick={() => void query.refetch()}>Retry</Button></CardContent></Card>;
+  if (query.isError || !query.data || !draft) return <div className="space-y-5"><Card><CardContent className="space-y-3 p-6" role="alert"><p>Could not load the scoring rubric for this recording.</p><Button variant="outline" onClick={() => void query.refetch()}>Retry</Button></CardContent></Card><RecordedInterviewTranscriptPanel invitation={invitation} analysis={analysis} /></div>;
 
   const locked = Boolean(query.data.submittedAt || query.data.publishedAt);
   const busy = saveMutation.isPending || publishMutation.isPending || reopenMutation.isPending;
@@ -769,7 +786,7 @@ function RecordedInterviewScorecardEditor({
       if (!base) return null;
       const scores = base.scores.map((item, itemIndex) => itemIndex === index ? { ...item, ...changes } : item);
       const questionScores = invitation.questionScoringEnabled
-        ? base.questionScores.map((item, itemIndex) => itemIndex === index
+        ? base.questionScores.map((item) => base.scores[index]?.competencyName === `Question ${item.questionNumber}`
           ? { ...item, score: changes.score === undefined ? item.score : changes.score, feedback: changes.feedback ?? item.feedback }
           : item)
         : base.questionScores;
@@ -807,15 +824,38 @@ function RecordedInterviewScorecardEditor({
     });
     toast.info(`AI suggestions applied to ${appliedCount} scoring criteria and available overall feedback. Review the draft before saving.`);
   };
+  const scoreFields = (index: number) => {
+    const score = draft.scores[index];
+    const criterion = query.data.scores[index];
+    const suggestion = analysis?.proposals.find((item) => item.competencyName === score.competencyName);
+    return <div className="space-y-3 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Weight {criterion?.weight} · Maximum {criterion?.maxScore}</p>
+        <span className="text-sm font-medium tabular-nums">{score.score ?? "—"} / {criterion?.maxScore}</span>
+      </div>
+      <label className="grid gap-1 text-xs text-muted-foreground">Score<input aria-label={`${score.competencyName} score`} className="h-9 w-24 rounded-md border bg-background px-2 text-sm text-foreground" type="number" min="0" max={criterion?.maxScore} step="0.5" disabled={locked} value={score.score ?? ""} onChange={(event) => updateScore(index, { score: event.target.value === "" ? null : Number(event.target.value) })} /></label>
+      {suggestion && <div className="space-y-2 rounded-lg border bg-slate-50 p-3 dark:bg-slate-900">
+        <p className="text-sm font-medium">AI suggestion: {suggestion.score} / {criterion?.maxScore}</p>
+        {suggestion.feedback && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{suggestion.feedback}</p>}
+        {!locked && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => updateScore(index, { score: suggestion.score, feedback: suggestion.feedback })}>
+          <BrainCircuit className="mr-2 size-4" />Apply AI suggestion
+        </Button>}
+      </div>}
+      <label className="grid gap-1 text-sm">Feedback<textarea aria-label={`${score.competencyName} feedback`} className="min-h-20 rounded-md border bg-background p-2" maxLength={2000} disabled={locked} value={score.feedback} onChange={(event) => updateScore(index, { feedback: event.target.value })} /></label>
+    </div>;
+  };
+  const questionScoreIndexes = new Set(invitation.questionScoringEnabled
+    ? invitation.questions.map((_, index) => draft.scores.findIndex((score) => score.competencyName === `Question ${index + 1}`)).filter((index) => index >= 0)
+    : []);
 
   return <>
-  <Card className="rounded-2xl">
-    <CardHeader><CardTitle>Interview scorecard</CardTitle><CardDescription>{query.data.publishedAt ? `Published ${dateLabel(query.data.publishedAt)}` : query.data.submittedAt ? "Submitted and ready to publish" : "Save a draft, then submit and publish when review is complete."}</CardDescription></CardHeader>
+  <Card className="overflow-hidden rounded-2xl shadow-sm">
+    <CardHeader className="border-b bg-slate-50/80 dark:bg-slate-900/50"><CardTitle>Student answers and review</CardTitle><CardDescription>{query.data.publishedAt ? `Published ${dateLabel(query.data.publishedAt)}` : query.data.submittedAt ? "Submitted and ready to publish" : "Review each answer, save a draft, then complete and publish your review."}</CardDescription></CardHeader>
     <CardContent className="space-y-5">
       {!locked && <div className="flex flex-col gap-3 rounded-xl border bg-slate-50 p-4 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-medium">AI scoring suggestions</p>
-          <p className="text-sm text-muted-foreground">Generate suggestions if needed, then apply them to the draft in one step. Review all AI output before saving.</p>
+          <p className="text-sm text-muted-foreground">AI only suggests scores and feedback. Choose whether to apply them and review your draft before saving.</p>
         </div>
         <Button
           type="button"
@@ -840,38 +880,38 @@ function RecordedInterviewScorecardEditor({
         </div>
         <p className="text-xs text-muted-foreground">{scoredCriteria.length} of {draft.scores.length} competencies scored</p>
       </div>
-      {draft.scores.map((score, index) => (
-      <section key={score.competencyName} className="overflow-hidden rounded-xl border">
-        <button
-          type="button"
-          aria-expanded={openScoreIndex === index}
-          aria-controls={`recorded-interview-score-${invitationId}-${index}`}
-          className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none dark:hover:bg-slate-900"
-          onClick={() => setOpenScoreIndex((current) => current === index ? null : index)}
-        >
-          <span className="min-w-0">
-            <span className="block font-medium">{score.competencyName}</span>
-            <span className="mt-1 block text-xs text-muted-foreground">Weight {query.data.scores[index]?.weight} · Maximum {query.data.scores[index]?.maxScore}</span>
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            <span className="text-sm tabular-nums">{score.score ?? "—"} / {query.data.scores[index]?.maxScore}</span>
-            <ChevronDown className={`size-4 transition-transform duration-150 motion-reduce:transition-none ${openScoreIndex === index ? "rotate-180" : ""}`} />
-          </span>
-        </button>
-        {openScoreIndex === index && (
-          <div id={`recorded-interview-score-${invitationId}-${index}`} className="space-y-3 border-t p-4">
+      <div className="space-y-3">
+        {invitation.questions.length > 0 ? invitation.questions.map((question, index) => {
+          const questionNumber = index + 1;
+          const scoreIndex = invitation.questionScoringEnabled
+            ? draft.scores.findIndex((score) => score.competencyName === `Question ${questionNumber}`)
+            : -1;
+          const isOpen = openQuestion === questionNumber;
+          const score = scoreIndex >= 0 ? draft.scores[scoreIndex] : null;
+          const maximum = scoreIndex >= 0 ? query.data.scores[scoreIndex]?.maxScore : null;
+          return <article key={questionNumber} aria-label={`Question ${questionNumber} review`} className="overflow-hidden rounded-xl border transition-colors duration-200 hover:border-slate-400 motion-reduce:transition-none">
+            <button type="button" aria-expanded={isOpen} aria-controls={`question-review-${invitationId}-${questionNumber}`} onClick={() => setOpenQuestion(isOpen ? null : questionNumber)} className="flex w-full items-center gap-3 p-4 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-slate-900">
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Question {questionNumber}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{question}</span></span>
+              {score && <span className="shrink-0 text-sm font-medium tabular-nums">{score.score ?? "—"} / {maximum}</span>}
+              <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`} />
+            </button>
+            {isOpen && <div id={`question-review-${invitationId}-${questionNumber}`} className="space-y-3 border-t p-4 animate-in fade-in duration-200 motion-reduce:animate-none">
+              <RecordedInterviewAnswerEvidence invitation={invitation} analysis={analysis} question={question} questionNumber={questionNumber} />
+              {scoreIndex >= 0 && scoreFields(scoreIndex)}
+            </div>}
+          </article>;
+        }) : <p className="rounded-lg border p-3 text-sm text-muted-foreground">No questions were saved for this interview.</p>}
+      </div>
+      {draft.scores.some((_, index) => !questionScoreIndexes.has(index)) && <div className="space-y-3">
+        <h3 className="font-medium">Scoring criteria</h3>
+        {draft.scores.map((score, index) => questionScoreIndexes.has(index) ? null : (
+          <section key={score.competencyName} className="space-y-3 rounded-xl border p-4">
+            <p className="font-medium">{score.competencyName}</p>
             {query.data.scores[index]?.competencyDescription && <p className="text-sm text-muted-foreground">{query.data.scores[index].competencyDescription}</p>}
-            <label className="grid gap-1 text-xs text-muted-foreground">Score<input aria-label={`${score.competencyName} score`} className="h-9 w-24 rounded-md border bg-background px-2 text-sm text-foreground" type="number" min="0" max={query.data.scores[index]?.maxScore} step="0.5" disabled={locked} value={score.score ?? ""} onChange={(event) => updateScore(index, { score: event.target.value === "" ? null : Number(event.target.value) })} /></label>
-            {analysis?.proposals.find((item) => item.competencyName === score.competencyName) && (
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-slate-50 p-3 dark:bg-slate-900">
-                <p className="text-sm">AI suggestion: {analysis.proposals.find((item) => item.competencyName === score.competencyName)?.score} / {query.data.scores[index]?.maxScore}</p>
-              </div>
-            )}
-            <label className="grid gap-1 text-sm">Feedback<textarea className="min-h-20 rounded-md border bg-background p-2" maxLength={2000} disabled={locked} value={score.feedback} onChange={(event) => updateScore(index, { feedback: event.target.value })} /></label>
-          </div>
-        )}
-      </section>
-      ))}
+            {scoreFields(index)}
+          </section>
+        ))}
+      </div>}
       <label className="grid gap-1 text-sm">Recommendation<select className="h-10 rounded-md border bg-background px-3" disabled={locked} value={draft.recommendation} onChange={(event) => setDraftOverride({ ...draft, recommendation: event.target.value })}><option value="">Select a recommendation</option><option value="Strong Hire">Strong Hire</option><option value="Hire">Hire</option><option value="Hold">Hold</option><option value="No Hire">No Hire</option></select></label>
       <label className="grid gap-1 text-sm">Overall feedback<textarea className="min-h-28 rounded-md border bg-background p-3" maxLength={5000} disabled={locked} value={draft.overallFeedback} onChange={(event) => setDraftOverride({ ...draft, overallFeedback: event.target.value })} placeholder="Summarize strengths, growth areas, and next steps." /></label>
       <label className="grid gap-1 text-sm">Private reviewer notes<textarea className="min-h-20 rounded-md border bg-background p-3" maxLength={10000} disabled={locked} value={draft.privateNotes} onChange={(event) => setDraftOverride({ ...draft, privateNotes: event.target.value })} placeholder="Only reviewers can see these notes." /></label>

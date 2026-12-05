@@ -6,7 +6,10 @@ import com.example.starter_project_2025.security.UserPrincipal;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewInvitation;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewAnalysisStatus;
 import com.example.starter_project_2025.system.interview.domain.RecordedInterviewStatus;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewAnswerRequest;
 import com.example.starter_project_2025.system.interview.dto.RecordedInterviewQuestionOptionDTO;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewViolationRequest;
+import com.example.starter_project_2025.system.interview.dto.RecordedInterviewViolationResultDTO;
 import com.example.starter_project_2025.system.interview.repository.InterviewTypeRepository;
 import com.example.starter_project_2025.system.interview.repository.RecordedInterviewInvitationRepository;
 import com.example.starter_project_2025.system.interview.repository.RecordedInterviewScorecardRepository;
@@ -148,6 +151,72 @@ class RecordedInterviewServiceTest {
         assertThrows(ConflictException.class, () -> service.archiveInvitation(INVITATION_ID, principal));
 
         verify(invitationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void savesSubmittedAnswerEvenWhenStudentLeavesItBlank() {
+        setField(service, "objectMapper", new ObjectMapper().findAndRegisterModules());
+        invitation.setStatus(RecordedInterviewStatus.RECORDING);
+        invitation.setInterviewStartedAt(Instant.now());
+        invitation.setQuestionsSnapshot("[\"Explain dependency injection.\"]");
+        when(invitationRepository.findByIdAndTenantIdAndRecipientUser_IdAndIsActiveTrue(
+                INVITATION_ID, TENANT_ID, ACTOR_ID))
+                .thenReturn(Optional.of(invitation));
+
+        RecordedInterviewAnswerRequest saved = service.saveAnswerMine(
+                INVITATION_ID, new RecordedInterviewAnswerRequest(1, "", true), principal);
+
+        assertEquals(1, saved.questionNumber());
+        assertEquals("", saved.answer());
+        assertTrue(saved.submitted());
+        assertTrue(invitation.getAnswersJson().contains("\"submitted\":true"));
+        verify(invitationRepository).saveAndFlush(invitation);
+    }
+
+    @Test
+    void savesFirstAnswerAndPreservesSubmittedAnswersAcrossLaterSaves() {
+        setField(service, "objectMapper", new ObjectMapper().findAndRegisterModules());
+        invitation.setStatus(RecordedInterviewStatus.RECORDING);
+        invitation.setInterviewStartedAt(Instant.now());
+        invitation.setQuestionsSnapshot("[\"First question\", \"Second question\"]");
+        when(invitationRepository.findByIdAndTenantIdAndRecipientUser_IdAndIsActiveTrue(
+                INVITATION_ID, TENANT_ID, ACTOR_ID))
+                .thenReturn(Optional.of(invitation));
+
+        service.saveAnswerMine(INVITATION_ID, new RecordedInterviewAnswerRequest(1, "First answer", true), principal);
+        service.saveAnswerMine(INVITATION_ID, new RecordedInterviewAnswerRequest(2, "Second answer", true), principal);
+        RecordedInterviewAnswerRequest lateDraft = service.saveAnswerMine(
+                INVITATION_ID, new RecordedInterviewAnswerRequest(1, "stale draft", false), principal);
+
+        assertEquals("First answer", lateDraft.answer());
+        assertTrue(lateDraft.submitted());
+        assertTrue(invitation.getAnswersJson().contains("First answer"));
+        assertTrue(invitation.getAnswersJson().contains("Second answer"));
+        assertFalse(invitation.getAnswersJson().contains("stale draft"));
+    }
+
+    @Test
+    void recordsFirstAndLaterViolationsUntilTheConfiguredLimit() {
+        setField(service, "objectMapper", new ObjectMapper().findAndRegisterModules());
+        invitation.setStatus(RecordedInterviewStatus.RECORDING);
+        invitation.setInterviewStartedAt(Instant.now());
+        invitation.setViolationLimit(3);
+        when(invitationRepository.findByIdAndTenantIdAndRecipientUser_IdAndIsActiveTrue(
+                INVITATION_ID, TENANT_ID, ACTOR_ID)).thenReturn(Optional.of(invitation));
+
+        RecordedInterviewViolationRequest request = new RecordedInterviewViolationRequest("TAB_SWITCH");
+        RecordedInterviewViolationResultDTO first = service.recordViolationMine(INVITATION_ID, request, principal);
+        RecordedInterviewViolationResultDTO second = service.recordViolationMine(INVITATION_ID, request, principal);
+        RecordedInterviewViolationResultDTO third = service.recordViolationMine(INVITATION_ID, request, principal);
+
+        assertEquals(1, first.violationCount());
+        assertFalse(first.shouldTerminate());
+        assertEquals(2, second.violationCount());
+        assertFalse(second.shouldTerminate());
+        assertEquals(3, third.violationCount());
+        assertTrue(third.shouldTerminate());
+        assertEquals(3, invitation.getFocusViolationCount());
+        assertTrue(invitation.getViolationEventsJson().contains("TAB_SWITCH"));
     }
 
     @Test

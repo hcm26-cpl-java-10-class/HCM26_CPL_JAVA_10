@@ -23,6 +23,7 @@ import {
   Check,
   CheckCircle2,
   Clock3,
+  ListChecks,
   LoaderCircle,
   Mic,
   Play,
@@ -110,7 +111,11 @@ function formatRemaining(seconds: number | null) {
 
 function interviewErrorMessage(error: unknown, fallback: string) {
   const described = describeApiError(error, fallback);
-  return described.kind === "validation" ? fallback : described.message;
+  const fieldMessages = Object.values(described.fieldErrors).flat();
+  if (fieldMessages.length > 0) return fieldMessages.join(" ");
+  return described.kind === "validation" && described.message === "Some of the entered values are not valid."
+    ? fallback
+    : described.message;
 }
 
 export default function RecordedInterviewResponsePage() {
@@ -144,7 +149,9 @@ export default function RecordedInterviewResponsePage() {
   const [answerDrafts, setAnswerDrafts] = useState(() => readLocalAnswers(interviewKey).answers);
   const [localStorageError] = useState(() => readLocalAnswers(interviewKey).error);
   const [savedAnswerNumbers, setSavedAnswerNumbers] = useState<Set<number>>(() => new Set());
+  const [savingAnswerNumbers, setSavingAnswerNumbers] = useState<Set<number>>(() => new Set());
   const [violationMessage, setViolationMessage] = useState("");
+  const [violationStatus, setViolationStatus] = useState<{ count: number; recorded: boolean; error?: string } | null>(null);
   const [showViolationWarning, setShowViolationWarning] = useState(false);
   const [showIncompleteWarning, setShowIncompleteWarning] = useState(false);
   const [showEmptyAnswerWarning, setShowEmptyAnswerWarning] = useState(false);
@@ -153,6 +160,7 @@ export default function RecordedInterviewResponsePage() {
   const [submitted, setSubmitted] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [answerError, setAnswerError] = useState<{ questionNumber: number; message: string } | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [clockNow, setClockNow] = useState(Date.now());
   const [finalizing, setFinalizing] = useState(false);
@@ -204,6 +212,7 @@ export default function RecordedInterviewResponsePage() {
       } else {
         await mockInterviewApi.saveRecordedInterviewAnswer(token, request);
       }
+      setAnswerError((current) => current?.questionNumber === questionNumber ? null : current);
       if (isSubmitted) setSavedAnswerNumbers((current) => new Set(current).add(questionNumber));
     };
     const previousSave = answerSaveQueuesRef.current.get(questionNumber) ?? Promise.resolve();
@@ -330,18 +339,18 @@ export default function RecordedInterviewResponsePage() {
         ? await mockInterviewApi.recordMyRecordedInterviewViolation(internalId, type)
         : await mockInterviewApi.recordRecordedInterviewViolation(token, type);
       violationCountRef.current = result.violationCount;
-      setViolationMessage(result.shouldTerminate
-        ? `${description} Cuộc phỏng vấn đã kết thúc do vi phạm quy định và đang được gửi cho người đánh giá.`
-        : `${description} Đây là cảnh báo. Nếu tiếp tục vi phạm, cuộc phỏng vấn có thể bị kết thúc.`);
+      setViolationStatus({ count: result.violationCount, recorded: true });
+      setViolationMessage(description);
       setShowViolationWarning(true);
       if (result.shouldTerminate) {
         terminatedForViolationRef.current = true;
         finishInterview(true);
       }
-    } catch {
+    } catch (cause) {
       const localCount = violationCountRef.current + 1;
       violationCountRef.current = localCount;
-      setViolationMessage(`${description} Đây là cảnh báo. Nếu tiếp tục vi phạm, cuộc phỏng vấn có thể bị kết thúc.`);
+      setViolationStatus({ count: localCount, recorded: false, error: interviewErrorMessage(cause, "Không thể ghi nhận vi phạm. Vui lòng liên hệ người giám sát.") });
+      setViolationMessage(description);
       setShowViolationWarning(true);
     }
   }, [finishInterview, internalId, pauseLiveSpeech, token]);
@@ -371,7 +380,10 @@ export default function RecordedInterviewResponsePage() {
     if (!answering || !recording || !currentTranscript) return;
     const timer = window.setTimeout(() => {
       void saveAnswer(currentQuestionNumber, currentTranscript, false).catch((cause) => {
-        setError(interviewErrorMessage(cause, "The live transcript is preserved in this browser, but could not yet sync to the server."));
+        setAnswerError({
+          questionNumber: currentQuestionNumber,
+          message: interviewErrorMessage(cause, "The live transcript is preserved in this browser, but could not yet sync to the server."),
+        });
       });
     }, 800);
     return () => window.clearTimeout(timer);
@@ -658,30 +670,40 @@ export default function RecordedInterviewResponsePage() {
     setAnswering(false);
     stopLiveSpeech();
     void saveAnswer(currentQuestionNumber, answer, false).catch((cause) => {
-      setError(interviewErrorMessage(cause, "The answer is saved locally but could not sync yet."));
+      setAnswerError({
+        questionNumber: currentQuestionNumber,
+        message: interviewErrorMessage(cause, "The answer is saved locally but could not sync yet."),
+      });
     });
   }
 
   async function saveSubmittedAnswer(questionNumber: number, answer: string) {
     setAnswerDrafts((current) => ({ ...current, [questionNumber]: answer }));
+    setSavingAnswerNumbers((current) => new Set(current).add(questionNumber));
     try {
       await saveAnswer(questionNumber, answer, true);
-      setAnswering(false);
-      stopLiveSpeech();
+      if (!finishAfterRecordingRef.current) {
+        setQuestionIndex((current) =>
+          current === questionNumber - 1 ? Math.min(current + 1, questionCount - 1) : current);
+      }
       toast.success(answer.trim()
-        ? `Answer ${questionNumber} saved.`
-        : `Question ${questionNumber} submitted without an answer.`);
+        ? `Câu trả lời số ${questionNumber} đã được lưu.`
+        : `Câu hỏi số ${questionNumber} đã được xác nhận không có câu trả lời.`);
     } catch (cause) {
-      const apiError = describeApiError(cause, "Câu trả lời chưa được lưu. Hãy thử lại.");
-      const fieldMessages = Object.values(apiError.fieldErrors).flat();
-      reportError(fieldMessages.length > 0 ? fieldMessages.join(" ")
-        : apiError.kind === "validation" ? "Câu trả lời chưa được lưu. Hãy thử lại."
-        : apiError.message);
+      const message = interviewErrorMessage(cause, "Câu trả lời chưa được lưu. Hãy thử lại.");
+      setAnswerError({ questionNumber, message });
+      toast.error("Interview needs attention", { description: message });
+    } finally {
+      setSavingAnswerNumbers((current) => {
+        const next = new Set(current);
+        next.delete(questionNumber);
+        return next;
+      });
     }
   }
 
   function submitAnswer() {
-    const answer = currentTranscript || answerFor(currentQuestionNumber);
+    const answer = answerFor(currentQuestionNumber);
     if (!answer.trim()) {
       setShowEmptyAnswerWarning(true);
       return;
@@ -718,6 +740,7 @@ export default function RecordedInterviewResponsePage() {
   const unanswered = data.questions.flatMap((_, index) =>
     answeredNumbers.has(index + 1) ? [] : [index + 1]);
   const responseStep = completed ? 3 : recording ? 2 : 1;
+  const savingCurrentAnswer = savingAnswerNumbers.has(currentQuestionNumber);
 
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-8">
@@ -779,7 +802,17 @@ export default function RecordedInterviewResponsePage() {
         </section>
       ) : (
         <>
-          {!recording && (
+          {!recording && finishAfterRecordingRef.current ? (
+            <Card className="rounded-2xl">
+              <CardHeader><CardTitle>Submitting interview</CardTitle><CardDescription>Your interview has ended. Keep this page open until your answers and video have been submitted.</CardDescription></CardHeader>
+              <CardContent className="space-y-3">
+                {error && <p role="alert" className="rounded-lg border p-3 text-sm">{error}</p>}
+                {finalizing || uploading
+                  ? <p role="status" className="text-sm text-muted-foreground">Saving answers and video…</p>
+                  : <Button onClick={() => finishInterview(terminatedForViolationRef.current)}>Retry submission</Button>}
+              </CardContent>
+            </Card>
+          ) : !recording && (
             <Card className="rounded-2xl">
               <CardHeader><CardTitle className="flex items-center gap-2"><Camera className="size-5" />Prepare for the interview</CardTitle><CardDescription>{data.interviewStartedAt ? "Continue your in-progress interview. The original server-side deadline continues after refresh." : "Check the instructions and consent, then start once. Your timer begins when the server accepts your consent."}</CardDescription></CardHeader>
               <CardContent className="space-y-4">
@@ -813,42 +846,93 @@ export default function RecordedInterviewResponsePage() {
           )}
 
           {recording && (
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-              <Card className="rounded-2xl transition-colors duration-200 hover:border-slate-500">
-                <CardHeader>
-                  <CardTitle>Question {currentQuestionNumber} of {questionCount}</CardTitle>
-                  <CardDescription>Answer by speaking only. Stop the microphone to review the transcript, then save the answer. You may revisit questions until submitting.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="min-h-36 rounded-xl border bg-slate-50 p-5 text-lg leading-8 dark:bg-slate-900">{data.questions[questionIndex]}</div>
-                  <section aria-label={`Spoken answer for question ${currentQuestionNumber}`} className="min-h-36 rounded-xl border bg-slate-50 p-4 dark:bg-slate-900">
-                    <div className="flex items-center justify-between gap-2 text-sm font-medium">
-                      <span>Live speech transcript</span>
-                      <span className="text-xs text-muted-foreground">{answering && liveSpeech.status === "listening" ? `Listening · ${speechLanguage}` : liveSpeech.status === "unsupported" ? "Not supported in this browser" : liveSpeech.status === "error" ? "Reconnecting or unavailable" : "Microphone stopped"}</span>
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
+              <Card className="overflow-hidden rounded-3xl shadow-sm">
+                <CardHeader className="border-b bg-slate-50/80 p-5 dark:bg-slate-900/50 sm:p-7">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Interview question</p>
+                      <CardTitle>Question {currentQuestionNumber} of {questionCount}</CardTitle>
                     </div>
-                    <p aria-live="polite" className="mt-3 whitespace-pre-wrap text-sm leading-6">
-                      {visibleAnswer || (aiProcessingConsent ? "Your spoken words will appear here." : "Enable optional speech-to-text consent to display a transcript. Your video recording can still capture spoken answers.")}
-                    </p>
-                    {liveSpeech.status === "error" && <p className="mt-3 text-xs text-muted-foreground">Speech recognition is retrying after a connection interruption. If it does not resume, check browser microphone permission and internet access, then record the answer again.</p>}
-                    {!aiProcessingConsent && <p className="mt-3 text-xs text-muted-foreground">Speech transcription requires the optional consent above.</p>}
-                  </section>
-                  {data.answers.find((answer) => answer.questionNumber === currentQuestionNumber)?.updatedAt && <p className="text-xs text-muted-foreground">Last saved {new Date(data.answers.find((answer) => answer.questionNumber === currentQuestionNumber)!.updatedAt).toLocaleTimeString()}</p>}
-                  <div className="flex flex-wrap gap-2">
-                    {!answering
-                      ? <Button disabled={!recording || pausedForFocus || finalizing || !aiProcessingConsent} onClick={startAnswering}><Mic className="mr-2 size-4" />{answeredNumbers.has(currentQuestionNumber) ? "Record answer again" : "Record spoken answer"}</Button>
-                      : <Button variant="outline" disabled={pausedForFocus || finalizing} onClick={stopAnswering}><Mic className="mr-2 size-4" />Stop recording answer</Button>}
-                    <Button variant="secondary" disabled={!recording || answering || pausedForFocus || finalizing} onClick={() => void submitAnswer()}>
-                      <CheckCircle2 className="mr-2 size-4" />Xác nhận nộp câu trả lời
-                    </Button>
+                    <span className="rounded-full border bg-background px-3 py-1 text-xs font-medium">
+                      {answeredNumbers.has(currentQuestionNumber) ? "Đã xác nhận" : "Chưa xác nhận"}
+                    </span>
                   </div>
-                  {error && <p role="alert" className="rounded-lg border p-3 text-sm text-muted-foreground">{error}</p>}
+                  <CardDescription className="mt-2">Answer by speaking only. Stop the microphone to review the transcript, then save the answer. You may revisit questions until submitting.</CardDescription>
+                </CardHeader>
+                <CardContent className="p-5 sm:p-7">
+                  <div key={currentQuestionNumber} className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none">
+                    <div className="rounded-2xl border bg-slate-50 p-5 dark:bg-slate-900/70 sm:p-6">
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Question {String(currentQuestionNumber).padStart(2, "0")}</p>
+                      <p className="min-h-24 whitespace-pre-wrap text-lg font-medium leading-8">{data.questions[questionIndex]}</p>
+                    </div>
+                    <section aria-label={`Spoken answer for question ${currentQuestionNumber}`} className="min-h-40 rounded-2xl border bg-background p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+                        <span className="flex items-center gap-2"><Mic className="size-4" />Live speech transcript</span>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{answering && liveSpeech.status === "listening" ? `Listening · ${speechLanguage}` : liveSpeech.status === "unsupported" ? "Not supported in this browser" : liveSpeech.status === "error" ? "Reconnecting or unavailable" : "Microphone stopped"}</span>
+                      </div>
+                      <p aria-live="polite" className="mt-4 whitespace-pre-wrap text-sm leading-7">
+                        {visibleAnswer || (aiProcessingConsent ? "Your spoken words will appear here." : "Enable optional speech-to-text consent to display a transcript. Your video recording can still capture spoken answers.")}
+                      </p>
+                      {liveSpeech.status === "error" && <p className="mt-3 text-xs text-muted-foreground">Speech recognition is retrying after a connection interruption. If it does not resume, check browser microphone permission and internet access, then record the answer again.</p>}
+                      {!aiProcessingConsent && <p className="mt-3 text-xs text-muted-foreground">Speech transcription requires the optional consent above.</p>}
+                    </section>
+                    {data.answers.find((answer) => answer.questionNumber === currentQuestionNumber)?.updatedAt && <p className="text-xs text-muted-foreground">Last saved {new Date(data.answers.find((answer) => answer.questionNumber === currentQuestionNumber)!.updatedAt).toLocaleTimeString()}</p>}
+                    <div className="flex flex-wrap gap-3">
+                      {!answering
+                        ? <Button className="min-h-11" disabled={!recording || pausedForFocus || finalizing || savingCurrentAnswer || !aiProcessingConsent} onClick={startAnswering}><Mic className="mr-2 size-4" />{answeredNumbers.has(currentQuestionNumber) ? "Record answer again" : "Record spoken answer"}</Button>
+                        : <Button className="min-h-11" variant="outline" disabled={pausedForFocus || finalizing} onClick={stopAnswering}><Mic className="mr-2 size-4" />Stop recording answer</Button>}
+                      <Button className="min-h-11" variant="secondary" disabled={!recording || answering || pausedForFocus || finalizing || savingCurrentAnswer} onClick={submitAnswer}>
+                        {savingCurrentAnswer ? <LoaderCircle className="mr-2 size-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="mr-2 size-4" />}{savingCurrentAnswer ? "Đang lưu câu trả lời…" : "Xác nhận nộp câu trả lời"}
+                      </Button>
+                    </div>
+                    {answeredNumbers.has(currentQuestionNumber) && answerError?.questionNumber !== currentQuestionNumber && (
+                      <p role="status" className="rounded-xl border bg-slate-50 p-3 text-sm text-muted-foreground dark:bg-slate-900/50">
+                        Câu trả lời số {currentQuestionNumber} đã được xác nhận trên máy chủ. Nếu ghi âm lại, hãy xác nhận để lưu câu trả lời mới.
+                      </p>
+                    )}
+                    {answerError?.questionNumber === currentQuestionNumber && <p role="alert" className="rounded-xl border p-3 text-sm text-muted-foreground">{answerError.message}</p>}
+                    {error && <p role="alert" className="rounded-xl border p-3 text-sm text-muted-foreground">{error}</p>}
+                  </div>
                 </CardContent>
               </Card>
 
-              <aside className="space-y-4">
-                <Card className="rounded-2xl transition-colors duration-200 hover:border-slate-500">
-                  <CardHeader className="p-4 pb-2"><CardTitle className="flex items-center gap-2 text-base"><Video className="size-4" />Camera</CardTitle></CardHeader>
-                  <CardContent className="space-y-3 p-4 pt-2">
+              <aside className="flex flex-col gap-4">
+                <Card role="region" aria-label="Interview progress and submission" className="rounded-2xl">
+                  <CardContent className="space-y-4 p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-sm font-medium"><Clock3 className="size-4" />Time remaining</span>
+                      <span className="font-mono text-xl font-semibold tabular-nums">{formatRemaining(secondsRemaining)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{secondsRemaining == null ? "The timer starts when the interview begins." : `Elapsed ${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, "0")}`}</p>
+                    <div className="space-y-2 border-t pt-4">
+                      <div className="flex items-center justify-between gap-2 text-sm font-medium"><span className="flex items-center gap-2"><ListChecks className="size-4" />Question navigation</span><span className="tabular-nums">{answeredNumbers.size} / {questionCount}</span></div>
+                      <div role="progressbar" aria-label="Submitted answers" aria-valuemin={0} aria-valuemax={questionCount} aria-valuenow={answeredNumbers.size} className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                        <div className="h-full rounded-full bg-slate-900 transition-[width] duration-300 motion-reduce:transition-none dark:bg-slate-100" style={{ width: `${questionCount ? (answeredNumbers.size / questionCount) * 100 : 0}%` }} />
+                      </div>
+                      <p className="text-xs leading-5 text-muted-foreground">Đã xác nhận: ô có dấu ✓. Chọn lại một câu để xem hoặc ghi âm lại.</p>
+                    </div>
+                    <div className="grid grid-cols-5 gap-2" aria-label="Question navigation">
+                      {data.questions.map((_, index) => {
+                        const number = index + 1;
+                        const isDone = answeredNumbers.has(number);
+                        return <Button key={number} size="sm" variant="outline" className={`relative h-10 tabular-nums transition-transform motion-reduce:transition-none ${isDone ? "border-slate-900 bg-slate-900 text-white hover:bg-slate-800 hover:text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200" : "bg-background"} ${questionIndex === index ? "ring-2 ring-slate-500 ring-offset-2 ring-offset-background" : ""}`} aria-label={`Question ${number}${isDone ? ", answered" : ""}`} aria-current={questionIndex === index ? "step" : undefined} disabled={!recording || finalizing} onClick={() => { if (answering) stopAnswering(); setQuestionIndex(index); }}>
+                          {number}{isDone && <Check aria-hidden="true" className="absolute right-1 top-1 size-3" />}
+                        </Button>;
+                      })}
+                    </div>
+                    <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                      <span>Submitted answers</span><span>{answeredNumbers.size} / {questionCount}</span>
+                    </div>
+                    <Button className="w-full" onClick={requestSubmit} disabled={!recording || finalizing || uploading || savingAnswerNumbers.size > 0}>
+                      <Send className="mr-2 size-4" />Submit interview
+                    </Button>
+                    <p className="text-xs leading-5 text-muted-foreground">Confirm each answer to save it before ending the interview.</p>
+                  </CardContent>
+                </Card>
+                <Card className="rounded-2xl lg:flex-1">
+                  <CardHeader className="p-5 pb-2"><CardTitle className="flex items-center gap-2 text-base"><Video className="size-4" />Camera</CardTitle></CardHeader>
+                  <CardContent className="space-y-3 p-5 pt-2">
                     {stream ? <video ref={videoRef} className="aspect-video w-full rounded-xl bg-black object-cover" autoPlay muted playsInline aria-label="Live interview recording" /> : <div className="grid aspect-video w-full place-items-center rounded-xl border border-dashed text-sm text-muted-foreground">Camera preview is unavailable</div>}
                     <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
                       <span className={`size-2 rounded-full ${recording && !pausedForFocus ? "animate-pulse bg-slate-200 motion-reduce:animate-none" : "bg-slate-500"}`} />
@@ -857,34 +941,6 @@ export default function RecordedInterviewResponsePage() {
                     {pausedForFocus && <p className="text-xs text-muted-foreground">Xác nhận tiếp tục trong hộp thoại cảnh báo để tiếp tục ghi hình.</p>}
                     {finalizing && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Saving video…</p>}
                     {!navigator.onLine && <p role="status" className="rounded-lg border p-3 text-xs text-muted-foreground">Offline: video chunks are queued and will upload when reconnected.</p>}
-                    {uploadErrorRef.current && !recording && <Button variant="outline" size="sm" className="w-full" onClick={() => finishInterview(terminatedForViolationRef.current)}>Retry video upload</Button>}
-                  </CardContent>
-                </Card>
-                <Card className="rounded-2xl">
-                  <CardContent className="space-y-4 p-4">
-                    <div className="flex items-center justify-between gap-2"><span className="flex items-center gap-2 text-sm font-medium"><Clock3 className="size-4" />Time remaining</span><span className="font-mono text-xl font-semibold tabular-nums">{formatRemaining(secondsRemaining)}</span></div>
-                    <p className="text-xs text-muted-foreground">{secondsRemaining == null ? "The timer starts when the interview begins." : `Elapsed ${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, "0")}`}</p>
-                    <div className="grid grid-cols-5 gap-2" aria-label="Question navigation">
-                      {data.questions.map((_, index) => {
-                        const number = index + 1;
-                        const isDone = answeredNumbers.has(number);
-                        return <Button key={number} size="sm" variant={isDone ? "secondary" : questionIndex === index ? "default" : "outline"} className={`tabular-nums ${isDone ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : ""}`} aria-label={`Question ${number}${isDone ? ", answered" : ""}`} aria-current={questionIndex === index ? "step" : undefined} disabled={!recording || finalizing} onClick={() => { if (answering) stopAnswering(); setQuestionIndex(index); }}>
-                          {number}
-                        </Button>;
-                      })}
-                    </div>
-                    <div className="flex items-center justify-between border-t pt-3 text-xs">
-                      <span>Submitted answers</span><span>{answeredNumbers.size} / {questionCount}</span>
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card className="rounded-2xl">
-                  <CardContent className="space-y-3 p-4">
-                    <p className="text-sm font-medium">Finish the interview</p>
-                    <p className="text-xs text-muted-foreground">Confirm each answer to save it before ending the interview.</p>
-                    <Button className="w-full" onClick={requestSubmit} disabled={!recording || finalizing || uploading}>
-                      <Send className="mr-2 size-4" />Submit interview
-                    </Button>
                   </CardContent>
                 </Card>
               </aside>
@@ -895,17 +951,17 @@ export default function RecordedInterviewResponsePage() {
       )}
 
       <Dialog open={showPreflightDialog} onOpenChange={setShowPreflightDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader className="min-w-0 pr-10">
             <DialogTitle>Test camera and microphone</DialogTitle>
             <DialogDescription>Hãy kiểm tra camera và micro. Bạn chỉ có thể bắt đầu phỏng vấn sau khi kiểm tra thành công.</DialogDescription>
           </DialogHeader>
           {preflightStream
-            ? <video ref={preflightVideoRef} className="aspect-video max-h-[60vh] w-full rounded-xl bg-black object-contain" autoPlay muted playsInline aria-label="Camera and microphone test" />
-            : <div className="grid aspect-video max-h-[60vh] w-full place-items-center rounded-xl border border-dashed text-sm text-muted-foreground">Ấn “Kiểm tra camera và micro” để xem hình ảnh và xác nhận thiết bị.</div>}
+            ? <video ref={preflightVideoRef} className="aspect-video max-h-[50vh] w-full min-w-0 rounded-xl bg-black object-contain" autoPlay muted playsInline aria-label="Camera and microphone test" />
+            : <div className="grid aspect-video max-h-[50vh] w-full min-w-0 place-items-center rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">Ấn “Kiểm tra camera và micro” để xem hình ảnh và xác nhận thiết bị.</div>}
           {preflightError && <p role="alert" className="rounded-lg border p-3 text-sm">{preflightError}</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={startingRecording || invitationExpired} onClick={() => void testDevices()}>
+          <DialogFooter className="min-w-0 sm:flex-wrap">
+            <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={startingRecording || invitationExpired} onClick={() => void testDevices()}>
               <Camera className="mr-2 size-4" /><Mic className="mr-2 size-4" />{deviceCheckPassed ? "Kiểm tra lại camera và micro" : "Kiểm tra camera và micro"}
             </Button>
             <Button type="button" disabled={!deviceCheckPassed || startingRecording} onClick={() => setShowPreflightDialog(false)}>Tiếp tục</Button>
@@ -956,6 +1012,20 @@ export default function RecordedInterviewResponsePage() {
               {violationMessage}
             </DialogDescription>
           </DialogHeader>
+          {violationStatus && (
+            <div className="space-y-3 rounded-xl border bg-slate-50 p-4 text-sm dark:bg-slate-900">
+              {violationStatus.recorded ? (
+                <>
+                  <p className="font-semibold">Số lần vi phạm: {violationStatus.count} / {data.violationLimit}</p>
+                  {terminatedForViolationRef.current
+                    ? <p>{submitted ? "Phỏng vấn đã kết thúc và kết quả đã được lưu trên hệ thống." : error && !finalizing && !uploading ? "Chưa thể lưu toàn bộ kết quả. Hãy kiểm tra kết nối và thử nộp lại." : "Phỏng vấn đang kết thúc; câu trả lời và video đang được lưu để người đánh giá xem xét."}</p>
+                    : <p>Còn {Math.max(0, data.violationLimit - violationStatus.count)} lần vi phạm nữa trước khi phỏng vấn kết thúc. Khi đó, hệ thống sẽ gửi phần đã làm cho người đánh giá; kết quả sẽ phản ánh phần bạn đã hoàn thành.</p>}
+                </>
+              ) : (
+                <><p>Chưa thể đồng bộ lần vi phạm này với máy chủ. Không thể xác định chính xác số lần còn lại.</p><p>{violationStatus.error}</p></>
+              )}
+            </div>
+          )}
           <DialogFooter>
             <Button className="min-h-11 px-6" onClick={() => terminatedForViolationRef.current ? setShowViolationWarning(false) : void resumeAfterFocus()}>
               {terminatedForViolationRef.current ? "Tôi đã hiểu" : "Tôi đã hiểu và tiếp tục phỏng vấn"}

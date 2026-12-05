@@ -865,7 +865,7 @@ public class RecordedInterviewService {
         if (answer.length() > 20000) {
             throw new BadRequestException("An interview answer cannot exceed 20,000 characters.");
         }
-        List<RecordedInterviewPublicDTO.AnswerDTO> answers = readAnswers(invitation);
+        List<RecordedInterviewPublicDTO.AnswerDTO> answers = new java.util.ArrayList<>(readAnswers(invitation));
         RecordedInterviewPublicDTO.AnswerDTO existingAnswer = answers.stream()
                 .filter(existing -> existing.questionNumber() == request.questionNumber())
                 .findFirst()
@@ -901,7 +901,7 @@ public class RecordedInterviewService {
         }
         RecordedInterviewViolationDTO event = new RecordedInterviewViolationDTO(
                 request.type(), Instant.now(), violationDescription(request.type()));
-        List<RecordedInterviewViolationDTO> events = readViolations(invitation);
+        List<RecordedInterviewViolationDTO> events = new ArrayList<>(readViolations(invitation));
         events.add(event);
         invitation.setViolationEventsJson(serializeJson(events, "Could not save the interview event log"));
         invitation.setFocusViolationCount(events.size());
