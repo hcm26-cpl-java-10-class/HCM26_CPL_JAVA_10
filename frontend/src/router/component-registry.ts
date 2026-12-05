@@ -162,9 +162,15 @@ export const ROLE_HOME_PATHS = [
 ] as const;
 
 export const routes: RouteConfig[] = [
-  { path: "/interviews", component: MockInterviewsPage, requiredPermission: "INTERVIEW_READ", isModuleDriven: true },
-  { path: "/student/interviews/:interviewId", component: StudentInterviewDetailPage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/mock-interviews", component: MockInterviewsPage, requiredPermission: "INTERVIEW_READ", isModuleDriven: true },
+  { path: "/student/mock-interviews/:interviewId", component: StudentInterviewDetailPage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/student/mock-interviews/recorded/:invitationId", component: RecordedInterviewResponsePage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/mock-interviews/recordings/:invitationId", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
+  { path: "/mock-interviews/recordings", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
+  { path: "/mock-interviews/record/:token", component: RecordedInterviewResponsePage, isPublic: true },
+  // Keep old recorded-interview links working; these paths do not overlap Live Interview routes.
   { path: "/student/interviews/recorded/:invitationId", component: RecordedInterviewResponsePage, requiredPermission: "INTERVIEW_READ" },
+  { path: "/interviews/recordings/:invitationId", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
   { path: "/interviews/recordings", component: RecordedInterviewManagementPage, requiredPermissions: ["INTERVIEW_SCORE", "INTERVIEW_MANAGE"] },
   { path: "/interviews/record/:token", component: RecordedInterviewResponsePage, isPublic: true },
   { path: "/trainers", component: TrainerManagementPage, requiredPermission: "TRAINER_READ" },

@@ -4,5 +4,6 @@ public enum RecordedInterviewStatus {
     INVITED,
     RECORDING,
     SUBMITTED,
+    CANCELLED,
     EXPIRED
 }

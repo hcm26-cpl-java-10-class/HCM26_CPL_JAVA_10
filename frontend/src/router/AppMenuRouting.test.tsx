@@ -19,7 +19,7 @@ vi.mock("@/hooks/useSidebarMenus", () => ({ useActiveModuleGroups: () => ({
             { id: 1, title: "Training Programs", url: "/programs", requiredPermission: "PROGRAM_READ" },
             { id: 2, title: "Kế hoạch môn học lớp", url: "/class-setup", requiredPermission: "CLASS_READ" },
             { id: 7, title: "Trainers", url: "/trainers", requiredPermission: "TRAINER_READ" },
-            { id: 8, title: "Mock Interviews", url: "/interviews", requiredPermission: "INTERVIEW_READ" },
+            { id: 8, title: "Mock Interviews", url: "/mock-interviews", requiredPermission: "INTERVIEW_READ" },
             { id: 9, title: "Technical Groups", url: "/technical-groups", requiredPermission: "TECHNICAL_GROUP_READ" }] },
         { id: 2, name: "Subject Management", modules: [{ id: 3, title: "Subjects", url: "/subjects", requiredPermission: "SUBJECT_READ" }] },
         { id: 3, name: "Training Operations", modules: [{ id: 4, title: "Class List", url: "/classes", requiredPermission: "SESSION_READ" }] },
@@ -59,6 +59,9 @@ beforeEach(() => {
     fakeHttp.on("get", "/interviews/sessions", []);
     fakeHttp.on("get", "/interviews/options/students", []);
     fakeHttp.on("get", "/interviews/options/interviewers", []);
+    fakeHttp.on("get", "/interviews/recorded", []);
+    fakeHttp.on("get", "/interviews/recorded/question-library", []);
+    fakeHttp.on("get", "/interviews/recorded/recipients", pageOf([]));
 });
 function renderApp(path: string, permissions = rights, role = "ADMIN") {
     window.history.replaceState({}, "", path);
@@ -114,13 +117,33 @@ it("navigates via the real Sidebar from Programs to Topics & Syllabus", async ()
     await waitFor(() => expect(window.location.pathname).toBe("/subjects"));
 });
 
-it("opens Mock Interviews from the Training Management menu and displays its empty state", async () => {
+it("opens Mock Interviews from the Training Management menu and displays the invitation form", async () => {
     const { user } = renderApp("/programs");
     const interviewsLink = await screen.findByRole("link", { name: "Mock Interviews" });
     await user.click(interviewsLink);
-    await waitFor(() => expect(window.location.pathname).toBe("/interviews"));
+    await waitFor(() => expect(window.location.pathname).toBe("/mock-interviews"));
     expect(await screen.findByRole("heading", { name: "Mock Interviews" })).toBeInTheDocument();
-    expect(await screen.findByText("No interviews yet")).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Recorded interviews" })).toBeInTheDocument();
+});
+
+it("keeps Mock Interview invitation management under its own route", async () => {
+    const permissions = [...rights, "INTERVIEW_READ", "INTERVIEW_MANAGE", "INTERVIEW_SCORE"];
+    const { user } = renderApp("/mock-interviews", permissions);
+    await user.click(await screen.findByRole("link", { name: "Manage recorded invitations" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/mock-interviews/recordings"));
+    expect(await screen.findByRole("heading", { name: "Recorded interviews" })).toBeInTheDocument();
+});
+
+it("opens scheduled Mock Interview details without using the Live Interview route", async () => {
+    fakeHttp.on("get", "/interviews/sessions/mine/42", {
+        id: 42, interviewTypeName: "Java practice", interviewerName: "Teacher One",
+        startsAt: "2030-06-01T10:00:00", timeZone: "Asia/Ho_Chi_Minh", meetingUrl: null,
+        status: "SCHEDULED", feedbackPublished: false, overallFeedback: null, recommendation: null, scores: [],
+    });
+    renderApp("/student/mock-interviews/42", [...rights, "INTERVIEW_READ"]);
+    expect(await screen.findByRole("heading", { name: "Java practice" })).toBeInTheDocument();
+    expect(screen.getByText("Your schedule and interviewer information.")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/student/mock-interviews/42");
 });
 
 it.each(["/programs", "/subjects", "/technical-groups", "/class-setup", "/menus", "/menu-groups"])("missing permissions at %s produce 403 rather than 404", async path => {

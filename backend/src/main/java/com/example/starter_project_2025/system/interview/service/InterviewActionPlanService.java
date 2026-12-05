@@ -93,7 +93,7 @@ public class InterviewActionPlanService {
                 List.of(interview.getStudent().getId()),
                 "A new mock interview practice action is available",
                 "Your interviewer added a follow-up action: " + saved.getTitle(),
-                "/student/interviews/" + interviewId);
+                "/student/mock-interviews/" + interviewId);
         return after;
     }
 

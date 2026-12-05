@@ -152,6 +152,12 @@ export interface RecordedInterviewScorecard {
   recommendation: string | null;
   submittedAt: string | null;
   publishedAt: string | null;
+  overallPercent: number | null;
+  questionScores: Array<{
+    questionNumber: number;
+    score: number | null;
+    feedback: string | null;
+  }>;
   scores: Array<{
     competencyName: string;
     competencyDescription: string | null;
@@ -168,6 +174,7 @@ export interface RecordedInterviewScorecardRequest {
   overallFeedback: string;
   recommendation: string;
   submit: boolean;
+  questionScores: Array<{ questionNumber: number; score: number | null; feedback: string }>;
   scores: Array<{ competencyName: string; score: number | null; feedback: string }>;
 }
 

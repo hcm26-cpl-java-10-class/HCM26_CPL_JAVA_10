@@ -40,7 +40,7 @@ import java.util.List;
         title = "Mock Interviews",
         group = "Training Management",
         icon = "users",
-        url = "/interviews",
+        url = "/mock-interviews",
         order = 80,
         permission = "INTERVIEW_READ")
 public class InterviewType extends BaseEntity {

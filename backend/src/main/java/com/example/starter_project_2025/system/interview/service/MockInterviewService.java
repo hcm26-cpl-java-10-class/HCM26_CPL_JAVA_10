@@ -405,7 +405,7 @@ public class MockInterviewService {
                 "Mock interview booking request",
                 student.getFullName() + " requested " + slot.getInterviewType().getName()
                         + " for " + after.startsAt() + " (" + after.timeZone() + ").",
-                "/interviews");
+                "/mock-interviews");
         return after;
     }
 
@@ -485,7 +485,7 @@ public class MockInterviewService {
                 "Mock interview request update",
                 "Your request for " + slot.getInterviewType().getName()
                         + " on " + after.startsAt() + " was not approved. You may request another open time.",
-                "/interviews");
+                "/mock-interviews");
         return after;
     }
 
@@ -526,7 +526,7 @@ public class MockInterviewService {
                 "Mock interview request withdrawn",
                 student.getFullName() + " withdrew the request for " + slot.getInterviewType().getName()
                         + " on " + after.startsAt() + ".",
-                "/interviews");
+                "/mock-interviews");
         return after;
     }
 
@@ -594,7 +594,7 @@ public class MockInterviewService {
                 List.of(schedule.student().getId(), schedule.interviewer().getId()),
                 "Mock interview updated",
                 "A mock interview is now scheduled for " + after.startsAt() + " (" + after.timeZone() + ").",
-                "/interviews");
+                "/mock-interviews");
         return after;
     }
 
@@ -624,7 +624,7 @@ public class MockInterviewService {
                 List.of(saved.getStudent().getId(), saved.getInterviewer().getId()),
                 "Mock interview cancelled",
                 "The mock interview scheduled for " + before.startsAt() + " has been cancelled.",
-                "/interviews");
+                "/mock-interviews");
         return after;
     }
 
@@ -801,7 +801,7 @@ public class MockInterviewService {
                 List.of(interview.getStudent().getId()),
                 "Mock interview feedback is available",
                 "Your interviewer has published feedback for your mock interview.",
-                "/student/interviews/" + interviewId);
+                "/student/mock-interviews/" + interviewId);
         return after;
     }
 
@@ -896,7 +896,7 @@ public class MockInterviewService {
                 List.of(schedule.student().getId(), schedule.interviewer().getId()),
                 "Mock interview scheduled",
                 "A mock interview is scheduled for " + after.startsAt() + " (" + after.timeZone() + ").",
-                "/interviews");
+                "/mock-interviews");
         return after;
     }
 
